@@ -17,6 +17,7 @@ import type {ImportedMedia} from '../media/libraryState';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import type {AnimeMetadataRecord, AnimeSubject} from './animeModels';
 import type {MetadataController} from './metadataController';
+import {allowedBangumiPosterUrl} from './metadataLibrary';
 
 type Props = {
   visible: boolean;
@@ -29,16 +30,6 @@ type Props = {
   accent: string;
   onClose: () => void;
 };
-
-function isBangumiPosterUrl(value: string | null): value is string {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === 'lain.bgm.tv';
-  } catch {
-    return false;
-  }
-}
 
 export function AnimeMetadataSheet({visible, media, records, controller, dark, foreground, secondary, accent, onClose}: Props) {
   const insets = useSafeAreaInsets();
@@ -209,17 +200,20 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
           {busy ? <ActivityIndicator accessibilityLabel="正在读取 Bangumi 资料" color={accent} style={styles.spinner} /> : null}
           {error ? <Text accessibilityRole="alert" style={[styles.error, dark ? styles.errorDark : styles.errorLight]}>{error}</Text> : null}
           {notice ? <Text style={[styles.copy, {color: secondary}]}>{notice}</Text> : null}
-          {results.map(subject => (
-            <Pressable key={subject.id} accessibilityRole="button" accessibilityLabel={`选择 ${subject.nameCn || subject.name}`} disabled={busy} onPress={() => choose(subject)} style={[styles.candidate, dark ? styles.candidateDark : styles.candidateLight]}>
-              {isBangumiPosterUrl(subject.posterUrl) && !posterFailures[subject.id] ? <Image source={{uri: subject.posterUrl}} onError={() => setPosterFailures(current => ({...current, [subject.id]: true}))} style={styles.posterImage} /> : <View style={[styles.posterFrame, styles.placeholder, dark ? styles.placeholderDark : styles.placeholderLight]}><Text style={{color: secondary}}>无海报</Text></View>}
-              <View style={styles.candidateCopy}>
-                <Text style={[styles.copyStrong, {color: foreground}]}>{subject.nameCn || subject.name}</Text>
-                {subject.nameCn && subject.nameCn !== subject.name ? <Text style={[styles.copy, {color: secondary}]}>{subject.name}</Text> : null}
-                <Text style={[styles.copy, {color: secondary}]}>{[subject.platform, subject.date, subject.totalEpisodes ? `${subject.totalEpisodes} 集` : '集数未知'].filter(Boolean).join(' · ')}</Text>
-                <Text style={[styles.copy, {color: secondary}]}>Bangumi · ID {subject.id}</Text>
-              </View>
-            </Pressable>
-          ))}
+          {results.map(subject => {
+            const posterUri = allowedBangumiPosterUrl(subject.posterUrl);
+            return (
+              <Pressable key={subject.id} accessibilityRole="button" accessibilityLabel={`选择 ${subject.nameCn || subject.name}`} disabled={busy} onPress={() => choose(subject)} style={[styles.candidate, dark ? styles.candidateDark : styles.candidateLight]}>
+                {posterUri && !posterFailures[subject.id] ? <Image source={{uri: posterUri}} onError={() => setPosterFailures(current => ({...current, [subject.id]: true}))} style={styles.posterImage} /> : <View style={[styles.posterFrame, styles.placeholder, dark ? styles.placeholderDark : styles.placeholderLight]}><Text style={{color: secondary}}>无海报</Text></View>}
+                <View style={styles.candidateCopy}>
+                  <Text style={[styles.copyStrong, {color: foreground}]}>{subject.nameCn || subject.name}</Text>
+                  {subject.nameCn && subject.nameCn !== subject.name ? <Text style={[styles.copy, {color: secondary}]}>{subject.name}</Text> : null}
+                  <Text style={[styles.copy, {color: secondary}]}>{[subject.platform, subject.date, subject.totalEpisodes ? `${subject.totalEpisodes} 集` : '集数未知'].filter(Boolean).join(' · ')}</Text>
+                  <Text style={[styles.copy, {color: secondary}]}>Bangumi · ID {subject.id}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
           {searched && !busy && !error && results.length === 0 ? <Text style={[styles.copy, {color: secondary}]}>没有找到候选，可以调整片名或输入 subject ID。</Text> : null}
           <Text style={[styles.section, {color: foreground}]}>手动输入 subject ID</Text>
           <View style={styles.searchRow}>

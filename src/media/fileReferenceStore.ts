@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {validCanonicalIdentity} from './libraryState';
 
 /** Private access credentials, not a media catalog or a source of recovered rows. */
 export type FileReferenceGrant = {grant: string; canonicalIdentity?: string};
 export type FileReferenceGrants = Record<string, FileReferenceGrant>;
 const KEY = '@orvex/file-reference-grants/v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const IDENTITY = /^v1:document:[^:]+:[0-9]+$/;
 let queue: Promise<unknown> = Promise.resolve();
 
 function serialized<T>(action: () => Promise<T>): Promise<T> {
@@ -18,8 +18,7 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 function cleanGrant(value: unknown): FileReferenceGrant {
   if (!object(value) || typeof value.grant !== 'string' || !value.grant ||
-      (value.canonicalIdentity !== undefined &&
-        (typeof value.canonicalIdentity !== 'string' || !IDENTITY.test(value.canonicalIdentity)))) {
+      (value.canonicalIdentity !== undefined && !validCanonicalIdentity(value.canonicalIdentity))) {
     throw new Error('Invalid file reference authorization');
   }
   return {grant: value.grant, ...(value.canonicalIdentity === undefined ? {} : {canonicalIdentity: value.canonicalIdentity})};
