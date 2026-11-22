@@ -1377,7 +1377,11 @@ test('legacy landscape: confirmed subject groups drive Home recent works and lib
     await ReactTestRenderer.act(() => target.props.onPress());
   };
 
-  await pressLabel('查看或更正 Show 番剧资料');
+  const showPoster = renderer.root
+    .findAllByProps({accessibilityLabel: '打开作品 Show'})
+    .find(item => typeof item.props.onLongPress === 'function');
+  expect(showPoster).toBeDefined();
+  await ReactTestRenderer.act(() => showPoster!.props.onLongPress());
   expect(renderer.root.findAll(node => node.props.children === '此分组（3 个视频）').length).toBeGreaterThan(0);
   await pressLabel('关闭番剧资料');
   await pressLabel('打开作品 Show');

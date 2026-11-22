@@ -1,6 +1,5 @@
 import React, {useMemo} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {getOrvexTheme} from '../ui/designTokens';
 import {OrvexSymbol} from '../native/OrvexSymbol';
 import {ThumbnailVisibilityItem, ThumbnailVisibilityViewport} from '../native/thumbnailVisibility';
@@ -219,6 +218,15 @@ export function HomePage({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={work.kind === 'bangumi' ? `打开作品 ${work.title}` : `播放 ${work.representative.name}`}
+                      accessibilityHint={`长按查看或更正 ${work.title} 番剧资料`}
+                      accessibilityActions={[{name: 'metadata', label: `查看或更正 ${work.title} 番剧资料`}]}
+                      onAccessibilityAction={event => {
+                        if (event.nativeEvent.actionName === 'metadata') {
+                          onOpenMetadata(work.kind === 'bangumi' ? work.files : [work.representative]);
+                        }
+                      }}
+                      delayLongPress={350}
+                      onLongPress={() => onOpenMetadata(work.kind === 'bangumi' ? work.files : [work.representative])}
                       onPress={() => work.kind === 'bangumi' ? onOpenAnimeWork(work.key) : onPlayMedia(work.representative)}
                       style={styles.thumbnailItemPressable}
                     >
@@ -240,24 +248,6 @@ export function HomePage({
                           ? `${work.subject.totalEpisodes ? `${work.subject.totalEpisodes} 集` : work.subject.date?.slice(0, 4) || 'Bangumi'}${Number.isFinite(work.subject.score) && (work.subject.score ?? 0) > 0 && (work.subject.score ?? 0) <= 10 ? ` · ★ ${work.subject.score!.toFixed(1)}` : ''}`
                           : localMediaCaption(work.representative.name)}
                       </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`查看或更正 ${work.title} 番剧资料`}
-                      accessibilityHint={work.kind === 'bangumi' ? `作用于同组 ${work.files.length} 个视频` : '作用于此视频'}
-                      onPress={() => onOpenMetadata(work.kind === 'bangumi' ? work.files : [work.representative])}
-                      style={styles.homeRecentInfoAction}
-                    >
-                      <OrvexGlassSurface style={StyleSheet.absoluteFill} />
-                      <OrvexSymbol
-                        accessibilityElementsHidden
-                        importantForAccessibility="no"
-                        symbolName="info.circle"
-                        pointSize={17}
-                        weight={1}
-                        tintHex={accent}
-                        style={styles.homeRecentInfoGlyph}
-                      />
                     </Pressable>
                   </View>
                 )}

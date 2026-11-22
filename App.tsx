@@ -1360,7 +1360,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
               wide && !sourceHiddenForPlayer
                 ? Math.max(insets.top, 44)
                 : !sourceHiddenForPlayer
-                  ? Math.max(insets.top, 18) + 8
+                  ? Math.max(insets.top, Platform.OS === 'ios' && !Platform.isPad ? 54 : 18) + 10
                   : Math.max(insets.top, 18),
             paddingBottom: sourceHiddenForPlayer
               ? Math.max(insets.bottom, 28)
@@ -2265,6 +2265,9 @@ function LibraryPage({
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={work.episodeBased ? `打开作品 ${work.title}` : `播放 ${item.name}`}
+                        accessibilityHint={`长按查看或更正 ${work.title} 番剧资料`}
+                        delayLongPress={350}
+                        onLongPress={() => onOpenMetadata(work.subject ? work.files : [item])}
                         onPress={() => work.episodeBased ? onOpenWork(work) : onPlayMedia(item)}
                         style={styles.thumbnailItemPressable}
                       >
@@ -2325,7 +2328,15 @@ function LibraryPage({
                 itemKey={item.id}
               >
                 {thumbnailVisible => (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`播放 ${item.name}`} onPress={() => onPlayMedia(item)} style={styles.thumbnailItemPressable}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`播放 ${item.name}`}
+                    accessibilityHint={`长按查看或更正 ${title} 番剧资料`}
+                    delayLongPress={350}
+                    onLongPress={() => onOpenMetadata([item])}
+                    onPress={() => onPlayMedia(item)}
+                    style={styles.thumbnailItemPressable}
+                  >
                     <View style={styles.libraryPosterWrap}>
                       <MediaCover media={item} dark={dark} compact={false} poster posterWidth={itemWidth} showFilename={false} thumbnailVisible={thumbnailVisible} />
                       {ratio > 0.01 && ratio < 0.95 ? (

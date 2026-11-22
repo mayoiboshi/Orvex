@@ -295,7 +295,7 @@ export const styles = StyleSheet.create({
   mediaRowPlaybackLabel: { fontSize: 12, fontWeight: '600' },
   metadataGridAction: {alignSelf: 'flex-start', minHeight: 38, justifyContent: 'center', paddingHorizontal: 4},
   metadataGridActionText: {fontSize: 13, fontWeight: '600'},
-  homeRecentItem: {flex: 1, position: 'relative'}, homeRecentInfoAction: {position: 'absolute', top: 4, right: 4, zIndex: 2, width: 44, height: 44, borderRadius: orvexRadius.capsule, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,144,166,0.35)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden'}, homeRecentInfoGlyph: {width: 20, height: 20},
+  homeRecentItem: {flex: 1, position: 'relative'},
   metadataWorkSummary: {gap: 4},
   workActionRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10},
   workMetadataButton: {minHeight: 44, minWidth: 100, borderRadius: orvexRadius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, overflow: 'hidden'},
