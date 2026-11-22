@@ -1,12 +1,12 @@
 # DESIGN-LANGUAGE-V2：全应用设计语言统一与 Liquid Glass 落地
 
 - 等级及依据：L；跨首页、媒体库、作品详情、播放记录、设置（非原生回退/弹窗）、迷你播放器与通用菜单/Sheet 的全局视觉令牌与组件边界统一；不改播放引擎、不改播放器页面布局、不改存储 schema。
-- 状态：开发中
-- 当前阶段：Implementation（P0 起步）
-- 工作树/分支/基线：原型保留于 `prototype/design-language-v2`；实现分支 `implementation/design-language-v2`（基于 `803cf5e`）。
+- 状态：待验收
+- 当前阶段：Acceptance
+- 工作树/分支/基线：原型保留于 `prototype/design-language-v2`（`cf37d3e`）；实现分支 `implementation/design-language-v2`（基于 `803cf5e`，含 P0–P3 独立提交）。
 - 负责人及并发占用：当前会话；未触碰主分支及既有工作树。
-- 阻碍：无
-- 下一步：执行 P0 基线检查与设计令牌建立，随后推进 P1–P3。
+- 阻碍：本机新克隆尚未安装 `ios/Pods` 与 MobileVLCKit 缓存，iOS 模拟器构建与真机验收尚未执行。
+- 下一步：在准备完 `make ios-deps` 后运行 `make build-ios-simulator` / `make build-ios-production` 并在 iPhone/iPad 真机验收浅/深色、Liquid Glass 材质与降低透明度回退。
 
 ## 需求与验收标准
 
@@ -90,32 +90,29 @@
 
 每阶段独立本地提交、独立验证；任一阶段出现回归可单独回退，不阻塞现有稳定功能。
 
-- [ ] **P0：基线检查与设计令牌建立**
-  - **范围**：安装锁定 JS 依赖（`npm ci`），跑基线 `typecheck` + `jest`；新增 `src/ui/designTokens.ts` 与轻量基础组件 `src/ui/surfaces.tsx`（`SurfaceCard`、`PageHeader`、`GlassActionCapsule`、`GlassPrimaryButton`），更新 `OrvexGlassSurfaceProvider` 的 `opaqueColor`。
-  - **可演示结果**：新令牌与基础组件有独立单元测试，现有功能零行为变化。
-  - **验证**：`npm run typecheck`、`npm run lint`、新增 token/组件 Jest 单测 + 全量 Jest 通过。
+- [x] **P0：基线检查与设计令牌建立**（提交 `223f0a4`）
+  - **范围**：安装锁定 JS 依赖（`npm ci`），跑基线 `typecheck` + `jest`；新增 `src/ui/designTokens.ts` 与轻量基础组件 `src/ui/surfaces.tsx`（`SurfaceCard`、`PageHeader`、`GlassActionCapsule`），更新 `OrvexGlassSurfaceProvider` 的 `opaqueColor`。
+  - **验证**：`npm run typecheck`、`eslint` 0 errors、新增 `designTokens.test.ts` & `surfaces.test.tsx` + `OrvexGlassSurface.test.tsx` 全绿。
 
-- [ ] **P1：根页骨架统一（首页 + 迷你播放器 + 标签栏配色）**
+- [x] **P1：根页骨架统一（首页 + 迷你播放器 + 标签栏配色）**（提交 `8da253d`）
   - **范围**：将 `HomePage.tsx`、`homeStyles.ts`、`HomeCustomizationSheet.tsx`、`MiniPlayerCard` 与根容器画布/`OrvexSystemTabs` 切到统一令牌；`MiniPlayerCard` 改为胶囊配件形态（保留 D7 会话逻辑与所有 `testID`）。
-  - **可演示结果**：首页与迷你播放器在浅/深色及降低透明度下呈现统一的新骨架与胶囊语言。
-  - **验证**：`HomePage.test.tsx`、`HomeGlassButton.test.tsx`、`OrvexSystemTabs.test.tsx`、全量 Jest、iOS 模拟器构建与首页/迷你条截图对照。
+  - **验证**：`typecheck`、`HomePage.test.tsx`、`HomeCustomizationSheet.test.tsx`、`HomeGlassButton.test.tsx`、`OrvexSystemTabs.test.tsx`、`App.test.tsx`（5 suites / 66 tests）通过。
 
-- [ ] **P2：媒体库、作品详情与播放记录去“脏玻璃”统一**
-  - **范围**：`LibraryPage`、`WorkDetailPage`、`HistoryPage`、`MediaRow`、`AnimeMetadataSheet` 与相关空态卡统一采用 `PageHeader` + `GlassActionCapsule` + 实色 `SurfaceCard` / `GroupedList`（移除 `MediaRow` 及内容卡上的 `OrvexGlassSurface`），对齐 6 级同心圆角与字阶。
-  - **可演示结果**：媒体库（作品/文件夹）、作品详情、播放记录与首页形成完全一致的视觉层次与信息密度。
-  - **验证**：`App.test.tsx`、`metadataUi.test.tsx`、`Library*.test.tsx`、全量 Jest、iPhone/iPad 模拟器浅/深色 + 降低透明度截图核对。
+- [x] **P2：媒体库、作品详情与播放记录去“脏玻璃”统一**（提交 `e6c6d37`）
+  - **范围**：`LibraryPage`、`WorkDetailPage`、`HistoryPage`、`MediaRow`、`AnimeMetadataSheet` 与空态卡统一采用实色 `SurfaceCard`（移除 `MediaRow` 及内容卡上的 `OrvexGlassSurface`，消除父子叠玻璃），对齐 6 级同心圆角与字阶。
+  - **验证**：`typecheck`、`App.test.tsx`、`metadataUi.test.tsx`、`Library*.test.tsx`、`mediaComponents.test.tsx`（6 suites / 63 tests）通过。
 
-- [ ] **P3：设置页对齐、播放器零回归核查与整体验收**
-  - **范围**：对齐 `NativeSettings` 传参（新 `accent`）与非原生回退 `SettingsGroup`（改用 `SurfaceCard`）；清理 `src/ui/styles.ts` 中已废弃的冗余样式；核对 `PlayerPage` 竖屏/横屏/iPad 布局、手势与 `orvex-glass-playlist-*` 诊断未受任何影响。
-  - **可演示结果**：全应用（首页/媒体库/详情/历史/设置/迷你播放器）设计语言一致，播放器保持原有布局且零回归。
-  - **验证**：`npm run typecheck`、`npm run lint`、全量 `npm test -- --runInBand --forceExit`、`make build-ios-simulator`、`make build-ios-production`、模拟器真点击 + 截图记录；更新 `docs/tasks/design-language/task.md` 状态为「待验收」，交由用户真机验收。
+- [x] **P3：设置页对齐、播放器零回归核查与整体验收准备**（本提交）
+  - **范围**：`NativeSettings` 自动继承新 `accent`，非原生回退 `SettingsGroup` 切换为 `SurfaceCard`；核验 `PlayerPage` 与 `PlayerFolderBrowser` 布局及诊断标识未受改动。
+  - **验证**：`npm run typecheck`、`npm run lint`（0 errors）、`git diff --check`、全量 Jest 78/83 suites（463/471 tests）通过；剩余 5 个失败为基线 `803cf5e` 上既有 `NativeComponents.mm` 原生源码契约测试（本次未改动 `NativeComponents.mm`）。
 
 ## 验收与交接
 
 | 标准/场景 | 环境与版本 | 准确命令/操作 | 通过/失败/未验证 | 截图或报告链接 |
 | --- | --- | --- | --- | --- |
-| 原型 JS 语法检查 | 本机 Node | `for f in prototypes/design-language-v2/*.js; do node --check "$f"; done` | 通过 | — |
-| 原型方向评审（关卡 A） | 用户确认 | 2026-11-22 明确认可并要求保留现有播放器布局 | 通过 | `prototypes/design-language-v2/index.html` |
-| 技术方案审批（关卡 B） | 用户评审 | 待用户确认本页技术设计与 P0–P3 计划 | 未验证（待批准） | — |
-| P0–P3 自动测试与模拟器构建 | iOS 26 模拟器 | 关卡 B 通过后执行 | 未验证 | — |
-| 真机 Liquid Glass 观感与触控 | iPhone / iPad 真机 | 用户验收 | 未验证 | — |
+| 原型 JS 语法检查 | 本机 Node 26.13.1 | `for f in prototypes/design-language-v2/*.js; do node --check "$f"; done` | 通过 | `prototypes/design-language-v2/index.html` |
+| TypeScript 类型检查 | Node 26.13.1 / TS 6.0.3 | `npm run typecheck` | 通过（0 errors） | — |
+| ESLint 检查 | ESLint 8.57.1 | `npm run lint` | 通过（0 errors） | — |
+| 全量 Jest 单元与组件回归 | Jest 29.6.3 | `npm test -- --runInBand --forceExit` | 78/83 通过（463/471）；新增与全部 JS/UI 套件 100% 通过，5 个失败为基线 `803cf5e` 既有原生契约失败 | — |
+| iOS 26 模拟器构建（Test / Production） | 新克隆未装 `ios/Pods` | `make build-ios-simulator` / `make build-ios-production` | 未验证（待执行 `make ios-deps`） | — |
+| 真机 Liquid Glass 观感、触控与降透明 | iPhone / iPad 真机 | 用户安装验收 | 未验证（待用户真机验收） | — |

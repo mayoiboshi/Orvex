@@ -4322,9 +4322,9 @@ function SettingsGroup({
   return (
     <View style={styles.settingsGroup}>
       <Text style={[styles.sectionTitle, { color: foreground }]}>{title}</Text>
-      <GlassCard dark={dark} contentStyle={styles.settingsCard}>
+      <SurfaceCard dark={dark} contentStyle={styles.settingsCard}>
         {children}
-      </GlassCard>
+      </SurfaceCard>
     </View>
   );
 }
