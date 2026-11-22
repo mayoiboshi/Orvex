@@ -18,7 +18,7 @@ export type AnimeLibraryWork = {
 
 export type RecentAnimeWork = {
   key: string;
-  kind: 'bangumi' | 'media';
+  kind: 'bangumi' | 'local' | 'media';
   title: string;
   subject: AnimeSubject | null;
   files: ImportedMedia[];
@@ -71,33 +71,8 @@ export function buildAnimeLibraryWorks(
     works.push(createWork(`bangumi:${subjectId}`, 'bangumi', group.subject.nameCn || group.subject.name, group.subject, true, files, representative));
   }
   if (options.groupLocalEpisodes) {
-    const localBuckets = new Map<string, {title: string; files: ImportedMedia[]; episodes: Set<number>; ambiguous: boolean}>();
-    for (const item of media) {
-      if (consumed.has(item.id) || confirmedByMedia.has(item.id)) continue;
-      const parsed = parseAnimeFilename(item.name);
-      if (!parsed.title || !hasExplicitEpisodeSyntax(item.name) || parsed.episode === undefined ||
-          !Number.isInteger(parsed.episode) || parsed.episode <= 0 || parsed.season === 0 ||
-          /剧场版|劇場版|电影|電影|特别篇|特別篇|特典|总集篇|總集篇|(?:^|[^a-z])(?:movie|film|special|ova|oad|sp|extra|extras)(?=$|[^a-z])/i.test(item.name)) continue;
-      // Keep punctuation and language intact. This is display grouping, not metadata matching.
-      const title = parsed.title.trim().replace(/\s+/g, ' ');
-      const years = [...new Set(item.name.match(/\b(?:19|20)\d{2}\b/g) ?? [])];
-      if (years.length > 1) continue;
-      const year = parsed.year ?? (years.length === 1 ? Number(years[0]) : null);
-      // Reference rows may carry transient folder access; it must not change a work's key.
-      const root = item.sourceKind === 'folder' ? item.folderRootId ?? item.relativePath.split('/')[1] : undefined;
-      const scope = root && item.folderPath
-        ? ['folder', root, item.folderPath.split('/').slice(0, -1).join('/')]
-        : ['unscoped'];
-      const key = `local-episodes:${encodeURIComponent(JSON.stringify([scope, title.toLowerCase(), parsed.season ?? null, year]))}`;
-      const bucket = localBuckets.get(key) ?? {title, files: [], episodes: new Set<number>(), ambiguous: false};
-      bucket.ambiguous ||= bucket.episodes.has(parsed.episode);
-      bucket.episodes.add(parsed.episode); bucket.files.push(item); localBuckets.set(key, bucket);
-    }
-    for (const [key, bucket] of localBuckets) {
-      if (bucket.ambiguous || bucket.episodes.size < 2) continue;
-      const files = sortEpisodeFiles(bucket.files);
-      files.forEach(item => consumed.add(item.id));
-      works.push(createWork(key, 'local', bucket.title, null, true, files));
+    for (const group of collectLocalEpisodeGroups(media, consumed, confirmedByMedia)) {
+      works.push(createWork(group.key, 'local', group.title, null, true, group.files));
     }
   }
   for (const item of media) {
@@ -114,13 +89,17 @@ export function buildRecentWorks(
   media: ImportedMedia[],
   records: Record<string, AnimeMetadataRecord>,
   limit = 8,
+  options: {groupLocalEpisodes?: boolean} = {},
 ): RecentAnimeWork[] {
   media = uniqueMedia(media);
   const grouped = new Map<number, {subject: AnimeSubject; files: ImportedMedia[]}>();
+  const confirmedByMedia = new Map<string, AnimeSubject>();
   const usedIds = new Set<string>();
   for (const item of media) {
     const subject = getConfirmedAnimeSubject(item, records);
-    if (!subject || !isSeriesSuitable(item, subject, records[item.id]?.manual === true)) continue;
+    if (!subject) continue;
+    confirmedByMedia.set(item.id, subject);
+    if (!isSeriesSuitable(item, subject, records[item.id]?.manual === true)) continue;
     const group = grouped.get(subject.id);
     if (group) group.files.push(item);
     else grouped.set(subject.id, {subject, files: [item]});
@@ -142,9 +121,24 @@ export function buildRecentWorks(
       posterUrl: allowedBangumiPosterUrl(group.subject.posterUrl),
     });
   }
+  if (options.groupLocalEpisodes) {
+    for (const group of collectLocalEpisodeGroups(media, usedIds, confirmedByMedia)) {
+      const representative = latestFile(group.files);
+      rows.push({
+        key: group.key,
+        kind: 'local',
+        title: group.title,
+        subject: null,
+        files: group.files,
+        representative,
+        latestImportedAtMs: representative.importedAtMs,
+        posterUrl: null,
+      });
+    }
+  }
   for (const item of media) {
     if (usedIds.has(item.id)) continue;
-    const subject = getConfirmedAnimeSubject(item, records);
+    const subject = confirmedByMedia.get(item.id) ?? null;
     rows.push({
       key: `media:${item.id}`,
       kind: 'media',
@@ -215,11 +209,51 @@ function isSeriesSuitable(media: ImportedMedia, subject: AnimeSubject, manual: b
   return manual && /\btv\b|电视/i.test(subject.platform);
 }
 
+function collectLocalEpisodeGroups(
+  media: ImportedMedia[],
+  consumed: Set<string>,
+  confirmedByMedia: Map<string, AnimeSubject>,
+): Array<{key: string; title: string; files: ImportedMedia[]}> {
+  const localBuckets = new Map<string, {title: string; files: ImportedMedia[]; episodes: Set<number>; ambiguous: boolean}>();
+  for (const item of media) {
+    if (consumed.has(item.id) || confirmedByMedia.has(item.id)) continue;
+    const parsed = parseAnimeFilename(item.name);
+    if (!parsed.title || !hasExplicitEpisodeSyntax(item.name) || parsed.episode === undefined ||
+        !Number.isInteger(parsed.episode) || parsed.episode <= 0 || parsed.season === 0 ||
+        /剧场版|劇場版|电影|電影|特别篇|特別篇|特典|总集篇|總集篇|(?:^|[^a-z])(?:movie|film|special|ova|oad|sp|extra|extras)(?=$|[^a-z])/i.test(item.name)) continue;
+    // Keep punctuation and language intact. This is display grouping, not metadata matching.
+    const title = parsed.title.trim().replace(/\s+/g, ' ');
+    const years = [...new Set(item.name.match(/\b(?:19|20)\d{2}\b/g) ?? [])];
+    if (years.length > 1) continue;
+    const year = parsed.year ?? (years.length === 1 ? Number(years[0]) : null);
+    // Reference rows may carry transient folder access; it must not change a work's key.
+    const root = item.sourceKind === 'folder' ? item.folderRootId ?? item.relativePath.split('/')[1] : undefined;
+    const scope = root && item.folderPath
+      ? ['folder', root, item.folderPath.split('/').slice(0, -1).join('/')]
+      : ['unscoped'];
+    const key = `local-episodes:${encodeURIComponent(JSON.stringify([scope, title.toLowerCase(), parsed.season ?? null, year]))}`;
+    const bucket = localBuckets.get(key) ?? {title, files: [], episodes: new Set<number>(), ambiguous: false};
+    bucket.ambiguous ||= bucket.episodes.has(parsed.episode);
+    bucket.episodes.add(parsed.episode);
+    bucket.files.push(item);
+    localBuckets.set(key, bucket);
+  }
+  const groups: Array<{key: string; title: string; files: ImportedMedia[]}> = [];
+  for (const [key, bucket] of localBuckets) {
+    if (bucket.ambiguous || bucket.episodes.size < 2) continue;
+    const files = sortEpisodeFiles(bucket.files);
+    files.forEach(item => consumed.add(item.id));
+    groups.push({key, title: bucket.title, files});
+  }
+  return groups;
+}
+
 function hasExplicitEpisodeSyntax(filename: string): boolean {
   const basename = (filename.split(/[\\/]/).pop() ?? filename)
     .replace(/\.[a-z0-9]{2,5}$/i, '')
     .replaceAll('【', '[')
-    .replaceAll('】', ']');
+    .replaceAll('】', ']')
+    .replaceAll('_', ' ');
   return (
     /\bS\d{1,2}\s*E\d{1,4}(?:v\d)?\b/i.test(basename) ||
     /\[(?:\d{1,4}(?:v\d+)?|S\d{1,2}E\d{1,4})\]/i.test(basename) ||

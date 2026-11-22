@@ -30,7 +30,7 @@ export function buildHomeViewModel(
     workCount: works.length,
     continuing,
     featured: continuing[0],
-    compactContinues: continuing.slice(1, 3),
+    compactContinues: continuing.slice(1, 7),
     recentWorks: works.slice(0, 8),
   };
 }

@@ -7,11 +7,13 @@ import {getOrvexTheme} from '../ui/designTokens';
 type GlassAppearance = {
   reduceTransparency: boolean;
   opaqueColor: string;
+  dark: boolean;
 };
 
 const GlassAppearanceContext = createContext<GlassAppearance>({
   reduceTransparency: false,
   opaqueColor: getOrvexTheme(false).surfaceElevated,
+  dark: false,
 });
 
 export function OrvexGlassSurfaceProvider({
@@ -27,6 +29,7 @@ export function OrvexGlassSurfaceProvider({
     () => ({
       reduceTransparency,
       opaqueColor: getOrvexTheme(dark).surfaceElevated,
+      dark,
     }),
     [dark, reduceTransparency],
   );
@@ -41,7 +44,17 @@ export function useOrvexReduceTransparency() {
   return useContext(GlassAppearanceContext).reduceTransparency;
 }
 
-export function OrvexGlassSurface(props: ViewProps) {
+export function OrvexGlassSurface({dark, ...rest}: ViewProps & {dark?: boolean}) {
   const appearance = useContext(GlassAppearanceContext);
-  return <NativeOrvexGlassSurface {...appearance} {...props} pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  return (
+    <NativeOrvexGlassSurface
+      {...appearance}
+      dark={dark ?? appearance.dark}
+      {...rest}
+      pointerEvents="none"
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
 }

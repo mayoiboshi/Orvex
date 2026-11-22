@@ -45,8 +45,12 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   const [query, setQuery] = useState(initialQuery);
   const [manualId, setManualId] = useState('');
   const [results, setResults] = useState<AnimeSubject[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [posterFailures, setPosterFailures] = useState<Record<number, boolean>>({});
@@ -56,9 +60,13 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     request.current?.abort();
     request.current = null;
     setBusy(false);
+    setLoadingMore(false);
     queryRevision.current += 1;
     setQuery(openContentRef.current.query);
     setResults(openContentRef.current.candidates);
+    setTotal(null);
+    setNextOffset(0);
+    setHasMore(false);
     setSearched(false);
     setError('');
     setNotice('');
@@ -80,7 +88,12 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     queryRevision.current += 1;
     setQuery(value);
     setResults([]);
+    setTotal(null);
+    setNextOffset(0);
+    setHasMore(false);
+    setLoadingMore(false);
     setSearched(false);
+    setError('');
   }
 
   async function search() {
@@ -88,15 +101,56 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     if (title.length < 2) { setError('请输入至少两个字符的作品标题。'); return; }
     const active = beginRequest();
     const revision = queryRevision.current;
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true); setLoadingMore(false); setError(''); setNotice('');
     setSearched(true);
     try {
-      const found = await controller.searchSubjects(title, active.signal);
-      if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) setResults(found);
+      const hasPagedSearch = typeof controller.searchSubjectsPage === 'function';
+      const page = hasPagedSearch
+        ? await controller.searchSubjectsPage(title, {limit: 20, offset: 0}, active.signal)
+        : {total: null, limit: 20, offset: 0, data: await controller.searchSubjects(title, active.signal)};
+      if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) {
+        setResults(page.data);
+        setTotal(page.total);
+        setNextOffset(page.offset + page.data.length);
+        setHasMore(
+          hasPagedSearch &&
+          page.data.length > 0 &&
+          (page.total !== null ? page.offset + page.data.length < page.total : page.data.length >= page.limit),
+        );
+      }
     } catch (value) {
       if (!active.signal.aborted && request.current === active && queryRevision.current === revision) setError(value instanceof Error ? value.message : '搜索失败，请重试。');
     } finally {
       if (request.current === active) { request.current = null; setBusy(false); }
+    }
+  }
+
+  async function loadMore() {
+    const title = query.trim();
+    if (title.length < 2 || busy || loadingMore || !hasMore || typeof controller.searchSubjectsPage !== 'function') return;
+    const active = beginRequest();
+    const revision = queryRevision.current;
+    setLoadingMore(true); setError('');
+    try {
+      const page = await controller.searchSubjectsPage(title, {limit: 20, offset: nextOffset}, active.signal);
+      if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) {
+        setResults(current => {
+          const seen = new Set(current.map(item => item.id));
+          return [...current, ...page.data.filter(item => !seen.has(item.id))];
+        });
+        setTotal(page.total);
+        setNextOffset(page.offset + page.data.length);
+        setHasMore(
+          page.data.length > 0 &&
+          (page.total !== null ? page.offset + page.data.length < page.total : page.data.length >= page.limit),
+        );
+      }
+    } catch (value) {
+      if (!active.signal.aborted && request.current === active && queryRevision.current === revision) {
+        setError(value instanceof Error ? value.message : '加载更多失败，请重试。');
+      }
+    } finally {
+      if (request.current === active) { request.current = null; setLoadingMore(false); }
     }
   }
 
@@ -214,7 +268,27 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
               </Pressable>
             );
           })}
-          {searched && !busy && !error && results.length === 0 ? <Text style={[styles.copy, {color: secondary}]}>没有找到候选，可以调整片名或输入 subject ID。</Text> : null}
+          {searched && results.length > 0 ? (
+            <Text style={[styles.copy, {color: secondary}]}>
+              已显示 {results.length} 条{total !== null ? ` / 共 ${total} 条` : ''}
+            </Text>
+          ) : null}
+          {hasMore ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="加载更多搜索结果"
+              disabled={busy || loadingMore}
+              onPress={loadMore}
+              style={[styles.loadMore, dark ? styles.inputDark : styles.inputLight]}
+            >
+              {loadingMore ? (
+                <ActivityIndicator accessibilityLabel="正在加载更多搜索结果" color={accent} />
+              ) : (
+                <Text style={[styles.copyStrong, {color: accent}]}>加载更多</Text>
+              )}
+            </Pressable>
+          ) : null}
+          {searched && !busy && !loadingMore && !error && results.length === 0 ? <Text style={[styles.copy, {color: secondary}]}>没有找到候选，可以调整片名或输入 subject ID。</Text> : null}
           <Text style={[styles.section, {color: foreground}]}>手动输入 subject ID</Text>
           <View style={styles.searchRow}>
             <TextInput accessibilityLabel="Bangumi subject ID" value={manualId} onChangeText={setManualId} keyboardType="number-pad" placeholder="例如 12345" placeholderTextColor={secondary} style={[styles.input, {color: foreground}, dark ? styles.inputDark : styles.inputLight]} />
@@ -235,5 +309,5 @@ const styles = StyleSheet.create({
   searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, paddingHorizontal: 12, fontSize: 16}, inputDark: {borderColor: orvexDarkPalette.separator}, inputLight: {borderColor: orvexLightPalette.separator},
   searchButton: {minWidth: 68, minHeight: 44, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: '#FFFFFF', fontWeight: '600'},
   spinner: {paddingVertical: 12}, error: {fontSize: 14, lineHeight: 20}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger}, candidate: {flexDirection: 'row', gap: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.m, alignItems: 'center'}, candidateDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface}, candidateLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
-  posterFrame: {width: 66, height: 92, borderRadius: orvexRadius.xs}, posterImage: {width: 66, height: 92, borderRadius: orvexRadius.xs}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: orvexDarkPalette.artworkPlaceholder}, placeholderLight: {backgroundColor: orvexLightPalette.artworkPlaceholder}, candidateCopy: {flex: 1, gap: 3}, retry: {minHeight: 40, alignItems: 'flex-start', justifyContent: 'center'}, ignore: {minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', marginTop: 6},
+  posterFrame: {width: 66, height: 92, borderRadius: orvexRadius.xs}, posterImage: {width: 66, height: 92, borderRadius: orvexRadius.xs}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: orvexDarkPalette.artworkPlaceholder}, placeholderLight: {backgroundColor: orvexLightPalette.artworkPlaceholder}, candidateCopy: {flex: 1, gap: 3}, retry: {minHeight: 40, alignItems: 'flex-start', justifyContent: 'center'}, loadMore: {minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'}, ignore: {minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', marginTop: 6},
 });

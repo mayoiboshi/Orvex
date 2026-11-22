@@ -666,26 +666,21 @@ test('bottom navigation floats above the scroll viewport and switches tabs', asy
   await ReactTestRenderer.act(() => renderer.unmount());
 });
 
-test('content tabs retain compact branding and iPhone settings uses its native title', async () => {
+test('content tabs use V2 page headers and iPhone settings uses its native title', async () => {
   let renderer!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(<App />);
     await new Promise<void>(resolve => setImmediate(resolve));
   });
-  for (const [tab, title] of [['home', '首页'], ['library', '媒体库'], ['history', '播放记录'], ['settings', '设置']]) {
+  for (const [tab, title] of [['home', 'Orvex'], ['library', '媒体库'], ['history', '播放记录'], ['settings', '设置']]) {
     await ReactTestRenderer.act(() => renderer.root.findByProps({testID: `tab-${tab}`}).props.onPress());
     if (tab === 'settings') {expect(renderer.root.findAllByProps({testID: 'native-settings'}).length).toBeGreaterThan(0); continue;}
     const style = (testID: string) => StyleSheet.flatten(renderer.root.findByProps({testID}).props.style);
-    expect(style('orvex-brand-container')).toMatchObject({width: 36, height: 36});
-    expect(style('orvex-brand-mark-home')).toMatchObject({width: 24, height: 24});
-    expect(renderer.root.findAllByProps({testID: 'orvex-brand-wordmark'})).toHaveLength(0);
-    const heading = renderer.root.findByProps({testID: `${tab}-heading-copy`});
-    const titleNode = heading.findByProps({testID: `${tab}-page-title`});
+    const titleNode = renderer.root.findByProps({testID: `${tab}-page-title`});
     expect(titleNode.props.accessibilityRole).toBe('header');
     expect(titleNode.props.children).toBe(title);
-    expect(style(`${tab}-page-title`)).toMatchObject({fontSize: 30, fontWeight: '700'});
-    expect(heading.findAll(node => typeof node.props.children === 'string' && node.props.children !== title)).toHaveLength(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).some(node => typeof node.props.onPress === 'function')).toBe(tab === 'home');
+    expect(style(`${tab}-page-title`)).toMatchObject({fontSize: 34, fontWeight: '700'});
+    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).length > 0).toBe(tab === 'home');
   }
   await ReactTestRenderer.act(() => renderer.unmount());
 });
@@ -1382,12 +1377,17 @@ test('legacy landscape: confirmed subject groups drive Home recent works and lib
     await ReactTestRenderer.act(() => target.props.onPress());
   };
 
-  await pressLabel('查看或更正 Show 番剧资料');
+  const showPoster = renderer.root
+    .findAllByProps({accessibilityLabel: '打开作品 Show'})
+    .find(item => typeof item.props.onLongPress === 'function');
+  expect(showPoster).toBeDefined();
+  await ReactTestRenderer.act(() => showPoster!.props.onLongPress());
   expect(renderer.root.findAll(node => node.props.children === '此分组（3 个视频）').length).toBeGreaterThan(0);
   await pressLabel('关闭番剧资料');
   await pressLabel('打开作品 Show');
   expect(renderer.root.findAllByProps({testID: 'work-episode-list'}).length).toBeGreaterThan(0);
-  await pressLabel('播放第一集');
+  expect(renderer.root.findAllByProps({accessibilityLabel: '继续第 3 集'}).length).toBeGreaterThan(0);
+  await pressLabel('播放 Show - 01.mkv');
   expect(renderer.root.findByProps({testID: 'mock-orvex-vlc-player'}).props.sourceMediaId).toBe(media[0].id);
   await pressLabel('返回');
   await pressLabel('返回');
@@ -1399,7 +1399,7 @@ test('legacy landscape: confirmed subject groups drive Home recent works and lib
   expect(renderer.root.findAllByProps({testID: 'work-episode-list'}).length).toBeGreaterThan(0);
   expect(renderer.root.findAllByProps({accessibilityLabel: '播放 Show - 01.mkv'}).length).toBeGreaterThan(0);
   expect(renderer.root.findAllByProps({accessibilityLabel: '播放 Show - 03.mkv'}).length).toBeGreaterThan(0);
-  await pressLabel('播放第一集');
+  await pressLabel('播放 Show - 01.mkv');
   expect(renderer.root.findByProps({testID: 'mock-orvex-vlc-player'}).props.sourceMediaId).toBe(media[0].id);
   await pressLabel('返回');
   await pressLabel('返回');
@@ -1409,7 +1409,7 @@ test('legacy landscape: confirmed subject groups drive Home recent works and lib
   await pressLabel('打开作品 Show');
   expect(renderer.root.findAllByProps({accessibilityLabel: '播放 Show - 01.mkv'}).length).toBeGreaterThan(0);
   expect(renderer.root.findAllByProps({accessibilityLabel: '播放 Show - 03.mkv'}).length).toBeGreaterThan(0);
-  await pressLabel('播放第一集');
+  await pressLabel('播放 Show - 01.mkv');
   expect(renderer.root.findByProps({testID: 'mock-orvex-vlc-player'}).props.sourceMediaId).toBe(media[0].id);
   await pressLabel('返回');
   await pressLabel('查看或更正 Show 番剧资料');
@@ -1498,7 +1498,7 @@ test('legacy landscape: confirmed work playback keeps its ordered queue and auto
   await pressLabel('媒体库');
   await chooseLibraryMenu(renderer, ['浏览方式', '作品']);
   await pressLabel('打开作品 示例作品');
-  await pressLabel('播放第一集');
+  await pressLabel('继续第 1 集');
   const nativePlayer = () => renderer.root.findByProps({testID: 'mock-orvex-vlc-player'});
   expect(alertSpy).toHaveBeenCalled();
   const resumeAction = alertSpy.mock.calls.at(-1)?.[2]?.find(action => action.text === '继续播放');
@@ -2039,7 +2039,7 @@ test('legacy landscape: system tabs hide under player and measured bar keeps min
   const mini = renderer.root.findByProps({testID: 'mini-player-overlay'});
   expect(StyleSheet.flatten(mini.props.style).bottom).toBe(104);
   const viewport = renderer.root.findAllByType(ThumbnailVisibilityViewport).find(node => node.props.root)!;
-  expect(viewport.props.rootBottomInset).toBe(184);
+  expect(viewport.props.rootBottomInset).toBe(160);
   await ReactTestRenderer.act(() => mini.props.onLayout({nativeEvent: {layout: {height: 110}}}));
   expect(renderer.root.findAllByType(ThumbnailVisibilityViewport).find(node => node.props.root)?.props.rootBottomInset).toBe(214);
   await press('播放记录');
@@ -2076,11 +2076,16 @@ test('home keeps customization and the library has one header import menu', asyn
   };
   try {
     expect(renderer.root.findAllByProps({accessibilityLabel: '搜索媒体'})).toHaveLength(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).some(node => typeof node.props.onPress === 'function')).toBe(true);
-    expect(renderer.root.findAllByType(HomeGlassButton).map(node => node.props.label)).toEqual(['自定义首页']);
-    await press('自定义首页');
-    expect(renderer.root.findAllByType(HomeGlassButton).map(node => node.props.label)).toEqual(['自定义首页', '取消', '保存首页']);
-    expect(JSON.stringify(renderer.toJSON())).toContain('最受好评');
+    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({testID: 'home-section-rated'}).length).toBeGreaterThan(0);
+    await press('最受好评');
+    expect(renderer.root.findAllByProps({testID: 'home-section-rated'})).toHaveLength(0);
+    await press('最受好评');
+    expect(renderer.root.findAllByProps({testID: 'home-section-rated'}).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByType(HomeGlassButton).map(node => node.props.label)).toEqual([]);
+    await press('排序与智能分类…');
+    expect(renderer.root.findAllByType(HomeGlassButton).map(node => node.props.label)).toEqual(['取消', '保存首页']);
+    expect(renderer.root.findAll(node => node.props.children === '最受好评').length).toBeGreaterThan(0);
     await press('保存首页');
     await press('媒体库');
     const menu = renderer.root.findByProps({testID: 'library-import-menu'});
@@ -2298,7 +2303,7 @@ test('Home direct picker adds without autoplay and manual playback can resume', 
     expect(folderAccess.pickFileReference).toHaveBeenCalledTimes(1);
     expect(r.root.findAllByProps({testID: 'mock-orvex-vlc-player'})).toHaveLength(0);
     await ReactTestRenderer.act(async () => select({name: 'Picker proof.mkv', grant: 'test-home-bookmark'}));
-    expect(r.root.findByProps({testID: 'home-page-title'}).props.children).toBe('首页');
+    expect(r.root.findByProps({testID: 'home-page-title'}).props.children).toBe('Orvex');
     expect(r.root.findAllByProps({testID: 'mock-orvex-vlc-player'})).toHaveLength(0);
     expect(r.root.findByProps({testID: 'media-import-toast'}).props.accessibilityLabel).toBe('已添加 1 个视频');
     const tabs = r.root.findByType(NativeSystemTabs);

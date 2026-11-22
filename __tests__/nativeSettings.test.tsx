@@ -1,6 +1,5 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ActionSheetIOS} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {NativeSettings, type NativeSettingsProps} from '../src/settings/NativeSettings';
 import NativeSettingsView from '../specs/OrvexSettingsNativeComponent';
@@ -40,20 +39,29 @@ test('six categories preserve controlled actions, errors and disabled safety wit
   expect((p.onDetailChange as jest.Mock).mock.calls).toEqual([[1], [0]]);
   await act(() => renderer.unmount());
 });
-test('native options cancel without mutation and valid choices retain player storage and callback semantics', async () => {
-  const p = props(), {renderer, event} = await mount(p);
-  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => {});
+test('native menu options ignore unknown selections and retain valid player storage and callback semantics', async () => {
+  const p = props(), {renderer, native, event} = await mount(p);
   try {
-    await event('action', 'theme');
-    expect(sheet.mock.calls.at(-1)?.[0].options).toEqual(['✓ 跟随系统', '浅色', '深色', '取消']);
-    await act(() => sheet.mock.calls.at(-1)![1](3)); expect(p.onAppearanceChange).not.toHaveBeenCalled();
-    await act(() => sheet.mock.calls.at(-1)![1](2)); expect(p.onAppearanceChange).toHaveBeenCalledWith('dark');
-    await event('action', 'reopen'); await act(() => sheet.mock.calls.at(-1)![1](1));
+    const model = JSON.parse(native().props.modelJson!);
+    expect(model[0].rows[0].options).toEqual([
+      {id: 'system', title: '跟随系统', selected: true},
+      {id: 'light', title: '浅色', selected: false},
+      {id: 'dark', title: '深色', selected: false},
+    ]);
+    await event('select', 'theme:unknown', true);
+    await event('select', 'theme', true);
+    expect(p.onAppearanceChange).not.toHaveBeenCalled();
+    await event('select', 'theme:dark', true);
+    expect(p.onAppearanceChange).toHaveBeenCalledWith('dark');
+    await event('select', 'reopen:ask', true);
     expect(p.onReopenBehaviorChange).toHaveBeenCalledWith('ask');
-    await event('toggle', 'autoNext', true); expect(p.onAutoNextChange).toHaveBeenCalledWith(true);
+    await event('select', 'rate:1.5', true);
+    await event('select', 'fit:fill', true);
+    await event('toggle', 'autoNext', true);
+    expect(p.onAutoNextChange).toHaveBeenCalledWith(true);
     await act(async () => {await new Promise<void>(resolve => setImmediate(resolve));});
-    expect(JSON.parse((await AsyncStorage.getItem('@orvex/settings/player-controls/v1'))!)).toMatchObject({reopen: 'ask', autoNext: true});
-  } finally {sheet.mockRestore(); await act(() => renderer.unmount());}
+    expect(JSON.parse((await AsyncStorage.getItem('@orvex/settings/player-controls/v1'))!)).toMatchObject({reopen: 'ask', rate: 1.5, fit: 'fill', autoNext: true});
+  } finally {await act(() => renderer.unmount());}
 });
 
 test('root and detail keep independently supplied tab and floating-player occupancy', async () => {

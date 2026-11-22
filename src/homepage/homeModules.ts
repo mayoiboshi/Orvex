@@ -44,7 +44,7 @@ export type HomeModuleProjection = {module: HomeModule; items: RecentAnimeWork[]
 /** Read-only work projection. Filters select cards, not files/episode queues inside a work. */
 export function projectHomeModules(
   media: ImportedMedia[], history: PlaybackRecord[], records: Record<string, AnimeMetadataRecord>,
-  modules: HomeModule[], limit = 8,
+  modules: HomeModule[], limit = 8, options: {groupLocalEpisodes?: boolean} = {},
 ): HomeModuleProjection[] {
   const available = media.filter(item => item.available !== false);
   const knownIds = new Set(available.map(item => item.id));
@@ -54,7 +54,7 @@ export function projectHomeModules(
     const previous = started.get(record.mediaId);
     if (!previous || record.updatedAtMs > previous.updatedAtMs) started.set(record.mediaId, record);
   }
-  const works = buildRecentWorks(available, records, available.length);
+  const works = buildRecentWorks(available, records, available.length, options);
   const fileMatches = (file: ImportedMedia, filters: HomeFilters) => {
     const record = started.get(file.id);
     const watched = !record ? 'unwatched' : record.positionMs === record.durationMs ? 'completed' : 'watching';

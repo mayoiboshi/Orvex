@@ -34,6 +34,32 @@ static BOOL OrvexValidSettingsCategories(id value)
   return YES;
 }
 
+static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
+{
+  if (symbolName.length == 0) return nil;
+  UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightMedium];
+  UIImage *symbol = [UIImage systemImageNamed:symbolName withConfiguration:config];
+  if (symbol == nil) return nil;
+  UIColor *tintColor = destructive ? UIColor.systemRedColor : UIColor.systemBlueColor;
+  UIColor *badgeColor = [tintColor colorWithAlphaComponent:0.15];
+  CGSize size = CGSizeMake(30, 30);
+  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+  return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    UIBezierPath *bg = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height) cornerRadius:9];
+    [badgeColor setFill];
+    [bg fill];
+    UIImage *tinted = [symbol imageWithTintColor:tintColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    CGSize symSize = tinted.size;
+    CGFloat maxDim = 18;
+    CGFloat scale = (symSize.width > maxDim || symSize.height > maxDim)
+        ? MIN(maxDim / MAX(symSize.width, 1), maxDim / MAX(symSize.height, 1))
+        : 1;
+    CGSize drawSize = CGSizeMake(symSize.width * scale, symSize.height * scale);
+    CGRect drawRect = CGRectMake((size.width - drawSize.width) / 2, (size.height - drawSize.height) / 2, drawSize.width, drawSize.height);
+    [tinted drawInRect:drawRect];
+  }];
+}
+
 @interface OrvexSettingsTable : UITableViewController
 @property(nonatomic, copy) NSArray<NSDictionary *> *categories;
 @property(nonatomic, copy) NSString *categoryID;
@@ -48,6 +74,34 @@ static BOOL OrvexValidSettingsCategories(id value)
   self.tableView.rowHeight = UITableViewAutomaticDimension;
   self.tableView.estimatedRowHeight = 60;
   self.tableView.cellLayoutMarginsFollowReadableWidth = NO;
+  if (self.categoryID.length == 0) {
+    if (@available(iOS 15.0, *)) {
+      self.tableView.sectionHeaderTopPadding = 8;
+    }
+    CGFloat headerWidth = CGRectGetWidth(self.tableView.bounds);
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, headerWidth > 0 ? headerWidth : 320, 57)];
+    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 10, MAX(0, CGRectGetWidth(header.bounds) - 40), 41)];
+    titleLabel.text = @"设置";
+    titleLabel.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
+    titleLabel.textColor = UIColor.labelColor;
+    titleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    titleLabel.accessibilityTraits = UIAccessibilityTraitHeader;
+    [header addSubview:titleLabel];
+    self.tableView.tableHeaderView = header;
+  }
+}
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  if (self.categoryID.length == 0 && self.tableView.tableHeaderView != nil) {
+    UIView *header = self.tableView.tableHeaderView;
+    CGFloat targetWidth = CGRectGetWidth(self.tableView.bounds);
+    if (targetWidth > 0 && fabs(CGRectGetWidth(header.frame) - targetWidth) > 0.5) {
+      CGRect frame = header.frame;
+      frame.size.width = targetWidth;
+      header.frame = frame;
+      self.tableView.tableHeaderView = header;
+    }
+  }
 }
 - (NSDictionary *)category {
   for (NSDictionary *category in self.categories) {
@@ -102,19 +156,28 @@ static BOOL OrvexValidSettingsCategories(id value)
   content.textProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
   content.textProperties.adjustsFontForContentSizeCategory = YES;
   NSString *value = OrvexSettingsString(row[@"value"]), *detail = OrvexSettingsString(row[@"detail"]);
-  content.secondaryText = value.length && detail.length ? [NSString stringWithFormat:@"%@\n%@", value, detail] : value.length ? value : detail;
+  NSString *identifier = OrvexSettingsString(row[@"id"]) ?: @"";
+  NSString *kind = OrvexSettingsString(row[@"kind"]);
+  BOOL toggle = [kind isEqual:@"toggle"];
+  id rawOptions = row[@"options"];
+  BOOL hasMenu = !toggle && [rawOptions isKindOfClass:NSArray.class] && [(NSArray *)rawOptions count] > 0;
+  content.secondaryText = hasMenu
+      ? (detail.length ? detail : nil)
+      : (value.length && detail.length ? [NSString stringWithFormat:@"%@\n%@", value, detail] : value.length ? value : detail);
   content.secondaryTextProperties.numberOfLines = 0;
   content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
   content.secondaryTextProperties.adjustsFontForContentSizeCategory = YES;
   content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
   BOOL enabled = !OrvexSettingsBool(row[@"disabled"]);
-  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : OrvexSettingsBool(row[@"destructive"]) ? UIColor.systemRedColor : UIColor.labelColor;
+  BOOL destructive = OrvexSettingsBool(row[@"destructive"]);
+  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : destructive ? UIColor.systemRedColor : UIColor.labelColor;
+  UIImage *iconImage = OrvexSettingsIconImage(OrvexSettingsString(row[@"icon"]), destructive || [identifier isEqual:@"records"]);
+  if (iconImage != nil) {
+    content.image = iconImage;
+  }
   cell.contentConfiguration = content;
-  NSString *identifier = OrvexSettingsString(row[@"id"]) ?: @"";
   cell.accessibilityIdentifier = [@"settings-row-" stringByAppendingString:identifier];
-  NSString *kind = OrvexSettingsString(row[@"kind"]);
-  BOOL toggle = [kind isEqual:@"toggle"];
-  BOOL actionable = !self.categoryID.length || [kind isEqual:@"action"];
+  BOOL actionable = !self.categoryID.length || (!hasMenu && [kind isEqual:@"action"]);
   cell.accessoryType = actionable ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
   cell.selectionStyle = actionable && enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
   if (toggle) {
@@ -141,6 +204,47 @@ static BOOL OrvexValidSettingsCategories(id value)
       }
     }] forControlEvents:UIControlEventValueChanged];
     cell.accessoryView = control;
+  } else if (hasMenu) {
+    NSMutableArray<UIAction *> *menuActions = [NSMutableArray new];
+    __weak OrvexSettingsTable *weakSelf = self;
+    for (id optItem in (NSArray *)rawOptions) {
+      if (![optItem isKindOfClass:NSDictionary.class]) continue;
+      NSDictionary *opt = (NSDictionary *)optItem;
+      NSString *optID = OrvexSettingsString(opt[@"id"]);
+      NSString *optTitle = OrvexSettingsString(opt[@"title"]);
+      if (optID.length == 0 || optTitle.length == 0) continue;
+      BOOL selected = OrvexSettingsBool(opt[@"selected"]);
+      UIAction *menuAction = [UIAction actionWithTitle:optTitle image:nil identifier:nil handler:^(__kindof UIAction *action) {
+        OrvexSettingsTable *owner = weakSelf;
+        if (owner == nil || identifier.length == 0) return;
+        id currentRows = [owner category][@"rows"];
+        if (![currentRows isKindOfClass:NSArray.class]) return;
+        for (NSDictionary *current in (NSArray *)currentRows) {
+          if (![current isKindOfClass:NSDictionary.class]) continue;
+          if ([OrvexSettingsString(current[@"id"]) isEqual:identifier] &&
+              !OrvexSettingsBool(current[@"disabled"]) &&
+              owner.onAction) {
+            owner.onAction(@"select", [NSString stringWithFormat:@"%@:%@", identifier, optID], YES);
+          }
+        }
+      }];
+      menuAction.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
+      [menuActions addObject:menuAction];
+    }
+    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
+    config.title = value.length ? value : @"选择";
+    config.baseForegroundColor = enabled ? UIColor.secondaryLabelColor : UIColor.tertiaryLabelColor;
+    config.image = [UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightMedium]];
+    config.imagePlacement = NSDirectionalRectEdgeTrailing;
+    config.imagePadding = 4;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 8, 6, 0);
+    UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
+    button.menu = [UIMenu menuWithChildren:menuActions];
+    button.showsMenuAsPrimaryAction = YES;
+    button.enabled = enabled;
+    button.accessibilityLabel = [NSString stringWithFormat:@"%@，%@", title, value.length ? value : @"选择"];
+    [button sizeToFit];
+    cell.accessoryView = button;
   } else {
     cell.accessoryView = nil;
   }
@@ -172,9 +276,9 @@ static BOOL OrvexValidSettingsCategories(id value)
   if (self = [super init]) {
     static const auto defaultProps = std::make_shared<const OrvexSettingsProps>(); _props = defaultProps;
     _root = [OrvexSettingsTable new]; _root.title = @"设置";
-    _root.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     _navigation = [[UINavigationController alloc] initWithRootViewController:_root];
-    _navigation.delegate = self; _navigation.navigationBar.prefersLargeTitles = YES;
+    _navigation.delegate = self; _navigation.navigationBar.prefersLargeTitles = NO;
+    [_navigation setNavigationBarHidden:YES animated:NO];
     __weak RCTOrvexSettings *weakSelf = self;
     _root.onOpen = ^(NSString *identifier) { [weakSelf openCategory:identifier]; };
     self.backgroundColor = UIColor.systemGroupedBackgroundColor;
@@ -199,7 +303,14 @@ static BOOL OrvexValidSettingsCategories(id value)
   [self emit:@"navigation" identifier:@"" value:NO depth:1];
   [_navigation pushViewController:detail animated:YES];
 }
+- (void)navigationController:(UINavigationController *)navigationController willShowViewController:(UIViewController *)viewController animated:(BOOL)animated {
+  [navigationController setNavigationBarHidden:(viewController == _root) animated:animated];
+}
 - (void)navigationController:(UINavigationController *)navigationController didShowViewController:(UIViewController *)viewController animated:(BOOL)animated {
+  BOOL shouldHide = (viewController == _root);
+  if (navigationController.navigationBarHidden != shouldHide) {
+    [navigationController setNavigationBarHidden:shouldHide animated:NO];
+  }
   [self emit:@"navigation" identifier:@"" value:NO depth:viewController == _root ? 0 : 1];
   [self updateBottomInset];
 }

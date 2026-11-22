@@ -1,6 +1,6 @@
 import type {ImportedMedia} from '../media/libraryState';
 import {parseAnimeFilename} from '../media/animeFilename';
-import {BangumiApiError, BangumiClient} from './bangumiClient';
+import {BangumiApiError, BangumiClient, type BangumiPage} from './bangumiClient';
 import {
   emptyAnimeMetadataState,
   metadataQueryKey,
@@ -203,9 +203,20 @@ export class MetadataController {
   }
 
   async searchSubjects(query: string, signal?: AbortSignal): Promise<AnimeSubject[]> {
+    const page = await this.searchSubjectsPage(query, {limit: 20, offset: 0}, signal);
+    return page.data;
+  }
+
+  async searchSubjectsPage(
+    query: string,
+    page: {limit?: number; offset?: number} = {},
+    signal?: AbortSignal,
+  ): Promise<BangumiPage<AnimeSubject>> {
     this.assertInitialized();
     const normalized = query.trim();
-    if (normalized.length < 2) return [];
+    const limit = Math.max(1, Math.min(20, Math.floor(page.limit ?? 20)));
+    const offset = Math.max(0, Math.floor(page.offset ?? 0));
+    if (normalized.length < 2) return {total: 0, limit: 0, offset: 0, data: []};
     if (signal?.aborted) throw new BangumiApiError('Bangumi 请求已取消。', 'cancelled');
     this.manualSearch?.abort();
     const controller = new AbortController();
@@ -213,13 +224,17 @@ export class MetadataController {
     const forwardAbort = () => controller.abort();
     signal?.addEventListener('abort', forwardAbort, {once: true});
     try {
-      const cached = this.cachedQuery(normalized);
-      if (cached) return cached.subjects;
-      const page = await this.client.searchSubjects(normalized, {limit: 20, offset: 0}, {signal: controller.signal});
-      if (controller.signal.aborted || this.disposed) return [];
-      this.cacheQuery(normalized, page.data, page.total, page.offset);
-      await this.persist();
-      return page.data;
+      if (offset === 0) {
+        const cached = this.cachedQuery(normalized);
+        if (cached) return {total: cached.total, limit, offset: 0, data: cached.subjects};
+      }
+      const response = await this.client.searchSubjects(normalized, {limit, offset}, {signal: controller.signal});
+      if (controller.signal.aborted || this.disposed) return {total: response.total, limit, offset, data: []};
+      if (offset === 0) {
+        this.cacheQuery(normalized, response.data, response.total, response.offset);
+        await this.persist();
+      }
+      return response;
     } finally {
       signal?.removeEventListener('abort', forwardAbort);
       if (this.manualSearch === controller) this.manualSearch = null;

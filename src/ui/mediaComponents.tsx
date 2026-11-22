@@ -27,7 +27,7 @@ export function MediaCover({media, dark, compact, backdrop = false, feature = fa
   const thumbnailReady = !defaultWorkCover && thumbnailVisible && readyMediaId === media.id;
   const remotePosterVisible = Boolean(thumbnailVisible && allowedPoster && failedPosterUri !== allowedPoster);
   return (
-    <View testID={rowPoster ? 'library-row-poster' : undefined} style={[styles.mediaCover, compact ? styles.mediaCoverCompact : undefined, feature ? styles.mediaCoverFeature : undefined, feature && featurePosterWidth ? {width: featurePosterWidth, height: featurePosterWidth * 1.5} : undefined, poster ? styles.mediaCoverPoster : undefined, posterWidth ? {width: posterWidth, height: posterWidth * 1.5} : undefined, rowPoster ? styles.mediaCoverRowPoster : undefined, landscapeWidth ? [styles.mediaCoverLandscape, {width: landscapeWidth, height: landscapeWidth * 9 / 16}] : undefined, {backgroundColor}, backdrop && styles.mediaCoverBackdrop]}>
+    <View testID={rowPoster ? 'library-row-poster' : undefined} style={[styles.mediaCover, compact ? styles.mediaCoverCompact : undefined, feature ? styles.mediaCoverFeature : undefined, feature && featurePosterWidth ? {width: featurePosterWidth, height: Math.round(featurePosterWidth * 1.5)} : undefined, poster ? styles.mediaCoverPoster : undefined, posterWidth ? {width: posterWidth, height: Math.round(posterWidth * 1.5)} : undefined, rowPoster ? styles.mediaCoverRowPoster : undefined, landscapeWidth ? [styles.mediaCoverLandscape, {width: landscapeWidth, height: landscapeWidth * 9 / 16}] : undefined, {backgroundColor}, backdrop && styles.mediaCoverBackdrop]}>
       {defaultWorkCover ? <LibraryWorkArtwork workKey={workCoverKey ?? media.id} compact={compact} /> : null}
       {!defaultWorkCover ? <OrvexThumbnail
         pointerEvents="none"
@@ -53,7 +53,7 @@ export function MediaCover({media, dark, compact, backdrop = false, feature = fa
         style={[styles.mediaCoverGlyph, compact ? styles.mediaCoverGlyphCompact : undefined]}
       />
       ) : null}
-      {!defaultWorkCover && showFilename && !remotePosterVisible && !landscapeWidth && (!thumbnailReady || poster) ? (
+      {!defaultWorkCover && showFilename && !remotePosterVisible && !landscapeWidth && !thumbnailReady ? (
       <Text numberOfLines={compact ? 1 : 2} style={[styles.mediaCoverName, compact ? styles.mediaCoverNameCompact : undefined, {color: dark ? '#F3F6FA' : '#253347'}]}>
         {animeDisplayTitle(media.name)}
       </Text>
@@ -67,6 +67,7 @@ export function SectionHeading({
   action,
   foreground,
   secondary,
+  accent,
   onAction,
   compactHome = false,
 }: {
@@ -74,6 +75,7 @@ export function SectionHeading({
   action: string;
   foreground: string;
   secondary: string;
+  accent?: string;
   onAction?: () => void;
   compactHome?: boolean;
 }) {
@@ -82,7 +84,7 @@ export function SectionHeading({
       <Text accessibilityRole="header" style={[styles.sectionTitle, compactHome && styles.sectionTitleHomeWide, { color: foreground }]}>{title}</Text>
       {onAction ? (
         <Pressable accessibilityRole="button" onPress={onAction} style={styles.sectionActionHitArea}>
-          <Text style={[styles.sectionAction, compactHome && styles.sectionActionHomeWide, { color: '#91B5FF' }]}>
+          <Text style={[styles.sectionAction, compactHome && styles.sectionActionHomeWide, { color: accent ?? '#2F6BFF' }]}>
             {action}
           </Text>
         </Pressable>
@@ -113,7 +115,10 @@ export function GlassCard({
         {
           backgroundColor: dark
             ? 'rgba(28, 36, 51, 0.58)'
-            : 'rgba(255,255,255,0.56)',
+            : 'rgba(255, 255, 255, 0.74)',
+          borderColor: dark
+            ? 'rgba(255, 255, 255, 0.12)'
+            : 'rgba(255, 255, 255, 0.85)',
         },
         style,
       ]}
@@ -128,19 +133,24 @@ export function PrimaryButton({
   label,
   symbolName,
   accent,
+  labelColor,
+  style,
   onPress,
 }: {
   label: string;
   symbolName?: string;
   accent: string;
+  labelColor?: string;
+  style?: object;
   onPress: () => void;
 }) {
+  const foreground = labelColor ?? '#FFFFFF';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => onPress()}
-      style={[styles.primaryButton, { backgroundColor: accent }]}
+      style={[styles.primaryButton, { backgroundColor: accent }, style]}
     >
       {symbolName ? (
         <OrvexSymbol
@@ -149,11 +159,11 @@ export function PrimaryButton({
           symbolName={symbolName}
           pointSize={17}
           weight={2}
-          tintHex="#10192A"
+          tintHex={foreground}
           style={styles.primaryButtonSymbol}
         />
       ) : null}
-      <Text style={styles.primaryButtonLabel}>{label}</Text>
+      <Text style={[styles.primaryButtonLabel, { color: foreground }]}>{label}</Text>
     </Pressable>
   );
 }
