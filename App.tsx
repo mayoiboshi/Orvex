@@ -2096,7 +2096,7 @@ function LibraryPage({
           </ThumbnailVisibilityViewport>
         )
       ) : (
-        <GlassCard dark={dark} contentStyle={styles.emptyCard}>
+        <SurfaceCard dark={dark} contentStyle={styles.emptyCard}>
           <View style={styles.emptyIconLarge}>
             <OrvexSymbol
               accessibilityElementsHidden
@@ -2139,7 +2139,7 @@ function LibraryPage({
               点右上角＋导入视频或文件夹。视频保留在原位置。
             </Text>
           ) : null}
-        </GlassCard>
+        </SurfaceCard>
       )}
     </View>
   );
@@ -2178,12 +2178,12 @@ function WorkDetailPage({
   return (
     <View testID="work-episode-detail" style={styles.pageBody}>
       {work.subject ? (
-        <GlassCard dark={dark} contentStyle={styles.metadataWorkSummary}>
+        <SurfaceCard dark={dark} contentStyle={[styles.cardContent, styles.metadataWorkSummary]}>
           <Text style={[styles.cardTitle, {color: foreground}]}>{work.subject.nameCn || work.subject.name}</Text>
           {work.subject.nameCn && work.subject.nameCn !== work.subject.name ? <Text style={[styles.bodyText, {color: secondary}]}>{work.subject.name}</Text> : null}
           <Text style={[styles.bodyText, {color: secondary}]}>资料来源：Bangumi · subject {work.subject.id}</Text>
           <Text style={[styles.bodyText, {color: secondary}]}>{[work.subject.platform, work.subject.date, work.subject.score !== null ? `${work.subject.score.toFixed(1)} 分` : '评分未知', work.subject.totalEpisodes ? `${work.subject.totalEpisodes} 集` : '集数未知'].filter(Boolean).join(' · ')}</Text>
-        </GlassCard>
+        </SurfaceCard>
       ) : null}
       <SectionHeading title={work.episodeBased ? '分集' : '文件'} action={`${work.files.length} 个文件`} foreground={foreground} secondary={secondary} />
       {work.episodeBased && work.files.length > 0 ? (
@@ -2306,7 +2306,7 @@ function HistoryPage({
           })}
         </ThumbnailVisibilityViewport>
       ) : (
-        <GlassCard dark={dark} contentStyle={styles.emptyCard}>
+        <SurfaceCard dark={dark} contentStyle={styles.emptyCard}>
           <View style={styles.emptyIconLarge}>
             <OrvexSymbol
               accessibilityElementsHidden
@@ -2325,7 +2325,7 @@ function HistoryPage({
             从媒体库播放视频后，可在这里查看进度并继续观看。
           </Text>
           <PrimaryButton label="前往媒体库" accent={accent} onPress={onOpenLibrary} />
-        </GlassCard>
+        </SurfaceCard>
       )}
     </View>
   );
@@ -2379,8 +2379,7 @@ function MediaRow({
   workCoverKey?: string;
 }) {
   return (
-    <View style={styles.mediaRow}>
-      <OrvexGlassSurface style={StyleSheet.absoluteFill} />
+    <SurfaceCard dark={dark} style={styles.mediaRow}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={actionLabel ?? `播放 ${media.name}`}
@@ -2482,7 +2481,7 @@ function MediaRow({
           <Text style={[styles.mediaRowPlaybackLabel, {color: foreground}]}>{metadataActionLabel}</Text>
         </Pressable>
       ) : null}
-    </View>
+    </SurfaceCard>
   );
 }
 
