@@ -20,6 +20,7 @@
   UIImageView *_battery;
   UILabel *_batteryText;
   NSTimer *_clockTimer;
+  NSDateFormatter *_clockFormatter;
   nw_path_monitor_t _monitor;
   NSUInteger _monitorEpoch;
   BOOL _running;
@@ -45,6 +46,10 @@
     self.userInteractionEnabled = NO;
     _clock = [self newLabel];
     _clock.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightRegular];
+    _clockFormatter = [NSDateFormatter new];
+    _clockFormatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    _clockFormatter.timeZone = NSTimeZone.localTimeZone;
+    _clockFormatter.dateFormat = @"HH:mm";
     _title = [self newLabel];
     _title.textAlignment = NSTextAlignmentCenter;
     _networkText = [self newLabel];
@@ -120,8 +125,7 @@
 
 - (void)refreshClock
 {
-  NSDateFormatter *formatter = [NSDateFormatter new];
-  formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+  NSDateFormatter *formatter = _clockFormatter;
   formatter.timeZone = NSTimeZone.localTimeZone;
   formatter.dateFormat = @"HH:mm";
   NSDate *now = NSDate.date;

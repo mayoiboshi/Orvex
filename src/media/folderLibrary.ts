@@ -299,9 +299,19 @@ export function reconcileFolderScan(
 ): FolderEntryV1[] {
   const old = previous.filter(entry => entry.rootId === rootId);
   const oldIdentityCounts = new Map<string, number>();
+  const oldByUniqueIdentity = new Map<string, FolderEntryV1>();
+  const oldByUnidentifiedKey = new Map<string, FolderEntryV1[]>();
   const scannedIdentityCounts = new Map<string, number>();
   old.forEach(entry => {
-    if (entry.identity) oldIdentityCounts.set(entry.identity, (oldIdentityCounts.get(entry.identity) ?? 0) + 1);
+    if (entry.identity) {
+      oldIdentityCounts.set(entry.identity, (oldIdentityCounts.get(entry.identity) ?? 0) + 1);
+      oldByUniqueIdentity.set(entry.identity, entry);
+    } else {
+      const key = `${entry.directory ? 1 : 0}\0${entry.path}\0${entry.size}\0${entry.modifiedAtMs}`;
+      const bucket = oldByUnidentifiedKey.get(key);
+      if (bucket) bucket.push(entry);
+      else oldByUnidentifiedKey.set(key, [entry]);
+    }
   });
   scanned.forEach(candidate => {
     if (candidate.raw.identity) {
@@ -317,16 +327,22 @@ export function reconcileFolderScan(
     const size = Math.max(0, Math.floor(raw.size ?? 0));
     const modifiedAtMs = Math.max(0, Math.floor(raw.modifiedAtMs ?? 0));
     const identity = raw.identity;
-    const identityIsUnique = identity !== undefined &&
-      oldIdentityCounts.get(identity) === 1 && scannedIdentityCounts.get(identity) === 1;
-    const matches = old.filter(entry =>
-      !used.has(entry.id) && entry.directory === raw.directory &&
-      (identity !== undefined
-        ? identityIsUnique && entry.identity === identity
-        : entry.identity === undefined && entry.path === path &&
-          entry.size === size && entry.modifiedAtMs === modifiedAtMs),
-    );
-    const existing = matches.length === 1 ? matches[0] : undefined;
+    let existing: FolderEntryV1 | undefined;
+    if (identity !== undefined) {
+      const identityIsUnique = oldIdentityCounts.get(identity) === 1 && scannedIdentityCounts.get(identity) === 1;
+      if (identityIsUnique) {
+        const matched = oldByUniqueIdentity.get(identity);
+        if (matched && !used.has(matched.id) && matched.directory === raw.directory) {
+          existing = matched;
+        }
+      }
+    } else {
+      const bucket = oldByUnidentifiedKey.get(`${raw.directory ? 1 : 0}\0${path}\0${size}\0${modifiedAtMs}`);
+      const matches = bucket?.filter(entry => !used.has(entry.id));
+      if (matches && matches.length === 1) {
+        existing = matches[0];
+      }
+    }
     const id = existing?.id ?? idFactory();
     used.add(id);
     seen.push({
@@ -342,14 +358,17 @@ export function reconcileFolderScan(
     });
   }
 
+  const failedPathSet = new Set(failedPaths);
+  const hasRootFailure = failedPathSet.has('');
   const hasFailedAncestor = (path: string) => {
+    if (hasRootFailure) return true;
     let current = path;
     while (current.length > 0) {
-      if (failedPaths.includes(current)) return true;
+      if (failedPathSet.has(current)) return true;
       const slash = current.lastIndexOf('/');
       current = slash < 0 ? '' : current.slice(0, slash);
     }
-    return failedPaths.includes('');
+    return false;
   };
   const retained = old
     .filter(entry => !used.has(entry.id) && (preserveUnseen || hasFailedAncestor(entry.path)));
