@@ -13,6 +13,8 @@ import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
 import {buildHomeViewModel} from './src/home/homeViewModel';
 import {HomePage} from './src/home/HomePage';
 import {GlassCard, MediaCover, PrimaryButton, SectionHeading} from './src/ui/mediaComponents';
+import {getOrvexTheme} from './src/ui/designTokens';
+import {SurfaceCard} from './src/ui/surfaces';
 import {formatTime, localMediaCaption} from './src/media/displayFormat';
 import {styles} from './src/ui/styles';
 import {LibraryImportMenu} from './src/ui/LibraryImportMenu';
@@ -296,9 +298,10 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const sequenceRef = useRef(0);
   const miniTransportSequenceRef = useRef(0);
   const dark = appearance === 'system' ? systemDark : appearance === 'dark';
-  const foreground = dark ? '#F5F7FB' : '#18202B';
-  const secondary = dark ? '#B7C0CE' : '#596575';
-  const accent = dark ? '#91B5FF' : '#366DC2';
+  const theme = getOrvexTheme(dark);
+  const foreground = theme.label;
+  const secondary = theme.labelSecondary;
+  const accent = theme.accent;
 
   useEffect(() => {
     if (selectedWorkKey && !selectedWork) setSelectedWorkKey(null);
@@ -1224,7 +1227,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     >
     <ThumbnailVisibilityProvider>
     <View
-      style={[styles.screen, { backgroundColor: dark ? '#0B0E15' : '#EEF2F7' }]}
+      style={[styles.screen, { backgroundColor: theme.canvas }]}
     >
       <StatusBar barStyle={dark || (playerOpen && portraitPlayer) ? 'light-content' : 'dark-content'} />
       <View testID="tab-root-edge-backdrop" style={styles.tabRootLayer}
@@ -1479,7 +1482,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           accessibilityElementsHidden={!playerOpen}
           style={[
             styles.playerOverlay,
-            {backgroundColor: dark ? '#0B0E15' : '#EEF2F7'},
+            {backgroundColor: theme.canvas},
             playerOpen ? styles.playerOverlayVisible : styles.playerOverlayHidden,
           ]}
         >
@@ -1708,7 +1711,7 @@ function MiniPlayerCard({
         onPress={onExpand}
         style={styles.miniPlayerMain}
       >
-        <View style={[styles.miniPlayerArtwork, {backgroundColor: dark ? '#23364D' : '#E1EAF3'}]}>
+        <View style={[styles.miniPlayerArtwork, {backgroundColor: getOrvexTheme(dark).artworkPlaceholder}]}>
           <OrvexSymbol
             accessibilityElementsHidden
             importantForAccessibility="no"

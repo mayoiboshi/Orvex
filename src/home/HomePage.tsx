@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
+import {getOrvexTheme} from '../ui/designTokens';
 import {OrvexThumbnail} from '../native/OrvexThumbnail';
 import {OrvexSymbol} from '../native/OrvexSymbol';
 import {ThumbnailVisibilityItem, ThumbnailVisibilityViewport} from '../native/thumbnailVisibility';
@@ -87,8 +88,9 @@ export function HomePage({
   customizeVisible?: boolean;
   onCloseCustomize?: () => void;
 }) {
-  const surfaceColor = dark ? '#1B222E' : '#E9EFF7';
-  const heroColor = dark ? '#1B2838' : '#E1EAF3';
+  const theme = getOrvexTheme(dark);
+  const surfaceColor = theme.surface;
+  const heroColor = theme.heroFallback;
   const recentGridItemWidthStyle = {width: recentCardWidth};
   const model = useMemo(() => viewModel ?? buildHomeViewModel(media, history, metadataRecords, showContinue), [viewModel, media, history, metadataRecords, showContinue]);
   const resumeRecord = model.featured?.record;
@@ -233,7 +235,7 @@ export function HomePage({
           {model.fileCount > 0 ? (
             <HomeLibraryPreview media={model.media} dark={dark} accent={accent} />
           ) : (
-            <View style={[styles.collectionIcon, {backgroundColor: dark ? 'rgba(145,181,255,0.14)' : '#E7EDF8'}]}>
+            <View style={[styles.collectionIcon, {backgroundColor: theme.accentSoft}]}>
               <OrvexSymbol
                 accessibilityElementsHidden
                 importantForAccessibility="no"
