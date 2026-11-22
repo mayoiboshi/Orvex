@@ -79,9 +79,25 @@ export async function saveAnimeMetadata(state: AnimeMetadataStateV1): Promise<An
       .slice(0, QUERY_CACHE_LIMIT);
     // Keep the newest cache entries and trim from the oldest end until the
     // serialized UTF-8 payload fits the single AsyncStorage value budget.
-    while (cacheEntries.length > 0 &&
-      utf8ByteLength(JSON.stringify(Object.fromEntries(cacheEntries))) > ANIME_METADATA_QUERY_CACHE_MAX_BYTES) {
-      cacheEntries.pop();
+    if (cacheEntries.length > 0) {
+      const entryBytes = cacheEntries.map(
+        ([key, entry]) =>
+          utf8ByteLength(JSON.stringify(key)) + 1 + utf8ByteLength(JSON.stringify(entry)),
+      );
+      let totalBytes = 2 + Math.max(0, cacheEntries.length - 1);
+      for (const size of entryBytes) totalBytes += size;
+      while (cacheEntries.length > 0 && totalBytes > ANIME_METADATA_QUERY_CACHE_MAX_BYTES) {
+        const dropped = entryBytes.pop() ?? 0;
+        cacheEntries.pop();
+        totalBytes -= dropped + (cacheEntries.length > 0 ? 1 : 0);
+      }
+      // Re-verify once in case key ordering differs (e.g., array-index-like keys).
+      while (
+        cacheEntries.length > 0 &&
+        utf8ByteLength(JSON.stringify(Object.fromEntries(cacheEntries))) > ANIME_METADATA_QUERY_CACHE_MAX_BYTES
+      ) {
+        cacheEntries.pop();
+      }
     }
     let snapshot: AnimeMetadataStateV1 = {
       schemaVersion: 1,
@@ -90,23 +106,28 @@ export async function saveAnimeMetadata(state: AnimeMetadataStateV1): Promise<An
       queryCache: Object.fromEntries(cacheEntries),
     };
     let warning: AnimeMetadataSaveWarning | null = null;
-    if (utf8ByteLength(JSON.stringify(snapshot)) > ANIME_METADATA_STATE_MAX_BYTES) {
+    let serialized = JSON.stringify(snapshot);
+    if (utf8ByteLength(serialized) > ANIME_METADATA_STATE_MAX_BYTES) {
       if (Object.keys(snapshot.queryCache).length > 0) {
         snapshot = {...snapshot, queryCache: {}};
         warning = 'queryCachePruned';
+        serialized = JSON.stringify(snapshot);
       }
-      const reviewRows = Object.values(snapshot.records)
-        .filter(record => !record.manual && record.status === 'needsReview' && record.candidates.length > 0)
-        .sort((a, b) => a.updatedAtMs - b.updatedAtMs);
-      if (utf8ByteLength(JSON.stringify(snapshot)) > ANIME_METADATA_STATE_MAX_BYTES && reviewRows.length > 0) {
-        const records = {...snapshot.records};
-        for (const record of reviewRows) {
-          records[record.mediaId] = {...record, candidates: []};
+      if (utf8ByteLength(serialized) > ANIME_METADATA_STATE_MAX_BYTES) {
+        const reviewRows = Object.values(snapshot.records)
+          .filter(record => !record.manual && record.status === 'needsReview' && record.candidates.length > 0)
+          .sort((a, b) => a.updatedAtMs - b.updatedAtMs);
+        if (reviewRows.length > 0) {
+          const records = {...snapshot.records};
+          for (const record of reviewRows) {
+            records[record.mediaId] = {...record, candidates: []};
+          }
+          snapshot = {...snapshot, records};
+          warning = 'reviewCandidatesPruned';
+          serialized = JSON.stringify(snapshot);
         }
-        snapshot = {...snapshot, records};
-        warning = 'reviewCandidatesPruned';
       }
-      if (utf8ByteLength(JSON.stringify(snapshot)) > ANIME_METADATA_STATE_MAX_BYTES) {
+      if (utf8ByteLength(serialized) > ANIME_METADATA_STATE_MAX_BYTES) {
         const rebuildableRows = Object.values(snapshot.records)
           .filter(record => !record.manual && record.status !== 'matched')
           .sort((a, b) => a.updatedAtMs - b.updatedAtMs);
@@ -115,10 +136,10 @@ export async function saveAnimeMetadata(state: AnimeMetadataStateV1): Promise<An
           for (const record of rebuildableRows) delete records[record.mediaId];
           snapshot = {...snapshot, records};
           warning = 'unmatchedRecordsPruned';
+          serialized = JSON.stringify(snapshot);
         }
       }
     }
-    const serialized = JSON.stringify(snapshot);
     if (utf8ByteLength(serialized) > ANIME_METADATA_STATE_MAX_BYTES) {
       throw new Error('确认的 Bangumi 资料已超出本地存储上限；为保护人工关联，未保存此次修改。');
     }
@@ -142,7 +163,13 @@ export function getCachedAnimeQuery(
 
 export const ANIME_METADATA_QUERY_CACHE_TTL_MS = QUERY_CACHE_TTL_MS;
 
+const TextEncoderCtor = (globalThis as {TextEncoder?: new () => {encode(value: string): Uint8Array}}).TextEncoder;
+const utf8Encoder = typeof TextEncoderCtor === 'function' ? new TextEncoderCtor() : null;
+
 function utf8ByteLength(value: string): number {
+  if (utf8Encoder) {
+    return utf8Encoder.encode(value).byteLength;
+  }
   let bytes = 0;
   for (const character of value) {
     const point = character.codePointAt(0) ?? 0;

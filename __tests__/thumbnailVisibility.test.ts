@@ -1,6 +1,10 @@
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import {ScrollView, View} from 'react-native';
 import {
   createThumbnailVisibilityScheduler,
   isThumbnailVisible,
+  ThumbnailVisibilityViewport,
 } from '../src/native/thumbnailVisibility';
 
 test('uses nested item coordinates, root scroll viewport, and horizontal offset', () => {
@@ -70,4 +74,48 @@ test('player bottom partial row intersects its own full viewport, not the source
   expect(isThumbnailVisible({...partialRow, y: 932}, player, player, screen)).toBe(false);
   expect(isThumbnailVisible({...partialRow, y: 960}, player, player, screen)).toBe(false);
   expect(isThumbnailVisible({...partialRow, y: 960}, player, player, screen, {x: 0, y: 40})).toBe(true);
+});
+
+test('ThumbnailVisibilityViewport chains caller onLayout and onScroll props', () => {
+  const onLayout = jest.fn();
+  const onScroll = jest.fn();
+  let scrollTree!: ReactTestRenderer.ReactTestRenderer;
+  ReactTestRenderer.act(() => {
+    scrollTree = ReactTestRenderer.create(
+      React.createElement(
+        ThumbnailVisibilityViewport,
+        {scrollable: true, onLayout, onScroll, children: React.createElement(View, null)},
+      ),
+    );
+  });
+  const scrollView = scrollTree.root.findByType(ScrollView);
+  const layoutEvent = {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 600}}};
+  const scrollEvent = {nativeEvent: {contentOffset: {x: 10, y: 40}}};
+  ReactTestRenderer.act(() => {
+    scrollView.props.onLayout(layoutEvent);
+    scrollView.props.onScroll(scrollEvent);
+  });
+  expect(onLayout).toHaveBeenCalledWith(layoutEvent);
+  expect(onScroll).toHaveBeenCalledWith(scrollEvent);
+  ReactTestRenderer.act(() => {
+    scrollTree.unmount();
+  });
+
+  const viewOnLayout = jest.fn();
+  let viewTree!: ReactTestRenderer.ReactTestRenderer;
+  ReactTestRenderer.act(() => {
+    viewTree = ReactTestRenderer.create(
+      React.createElement(
+        ThumbnailVisibilityViewport,
+        {onLayout: viewOnLayout, children: React.createElement(View, null)},
+      ),
+    );
+  });
+  ReactTestRenderer.act(() => {
+    viewTree.root.findByType(View).props.onLayout(layoutEvent);
+  });
+  expect(viewOnLayout).toHaveBeenCalledWith(layoutEvent);
+  ReactTestRenderer.act(() => {
+    viewTree.unmount();
+  });
 });

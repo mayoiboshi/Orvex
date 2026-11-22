@@ -1,4 +1,39 @@
 // Settings-only UIKit containment. Other tabs and playback remain RN-owned.
+static NSString *OrvexSettingsString(id value)
+{
+  return [value isKindOfClass:NSString.class] ? (NSString *)value : nil;
+}
+
+static BOOL OrvexSettingsBool(id value)
+{
+  return [value respondsToSelector:@selector(boolValue)] ? [value boolValue] : NO;
+}
+
+static BOOL OrvexValidSettingsCategories(id value)
+{
+  if (![value isKindOfClass:NSArray.class]) return NO;
+  NSArray *categories = (NSArray *)value;
+  if (categories.count == 0) return NO;
+  for (id item in categories) {
+    if (![item isKindOfClass:NSDictionary.class]) return NO;
+    NSDictionary *category = (NSDictionary *)item;
+    if (OrvexSettingsString(category[@"id"]).length == 0 ||
+        OrvexSettingsString(category[@"group"]).length == 0 ||
+        ![category[@"rows"] isKindOfClass:NSArray.class]) {
+      return NO;
+    }
+    for (id rowItem in (NSArray *)category[@"rows"]) {
+      if (![rowItem isKindOfClass:NSDictionary.class]) return NO;
+      NSDictionary *row = (NSDictionary *)rowItem;
+      if (OrvexSettingsString(row[@"id"]).length == 0 ||
+          OrvexSettingsString(row[@"title"]).length == 0) {
+        return NO;
+      }
+    }
+  }
+  return YES;
+}
+
 @interface OrvexSettingsTable : UITableViewController
 @property(nonatomic, copy) NSArray<NSDictionary *> *categories;
 @property(nonatomic, copy) NSString *categoryID;
@@ -15,69 +50,112 @@
   self.tableView.cellLayoutMarginsFollowReadableWidth = NO;
 }
 - (NSDictionary *)category {
-  for (NSDictionary *category in self.categories) if ([category[@"id"] isEqual:self.categoryID]) return category;
+  for (NSDictionary *category in self.categories) {
+    if ([category isKindOfClass:NSDictionary.class] && [OrvexSettingsString(category[@"id"]) isEqual:self.categoryID]) {
+      return category;
+    }
+  }
   return nil;
 }
 - (NSArray<NSString *> *)groups {
   NSMutableArray *groups = [NSMutableArray new];
-  for (NSDictionary *category in self.categories) if (![groups containsObject:category[@"group"]]) [groups addObject:category[@"group"]];
+  for (NSDictionary *category in self.categories) {
+    if (![category isKindOfClass:NSDictionary.class]) continue;
+    NSString *group = OrvexSettingsString(category[@"group"]);
+    if (group.length && ![groups containsObject:group]) [groups addObject:group];
+  }
   return groups;
 }
 - (NSArray<NSDictionary *> *)rows:(NSInteger)section {
-  if (self.categoryID.length) return [self category][@"rows"] ?: @[];
-  NSString *group = [self groups][section];
-  return [self.categories filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, NSDictionary *bindings) { return [item[@"group"] isEqual:group]; }]];
+  if (self.categoryID.length) {
+    id rows = [self category][@"rows"];
+    return [rows isKindOfClass:NSArray.class] ? rows : @[];
+  }
+  NSArray<NSString *> *groups = [self groups];
+  if (section < 0 || section >= (NSInteger)groups.count) return @[];
+  NSString *group = groups[section];
+  return [self.categories filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, NSDictionary *bindings) {
+    return [item isKindOfClass:NSDictionary.class] && [OrvexSettingsString(item[@"group"]) isEqual:group];
+  }]];
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.categoryID.length ? 1 : [self groups].count; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return [self rows:section].count; }
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { return self.categoryID.length ? nil : [self groups][section]; }
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section { return self.categoryID.length ? [self category][@"footer"] : nil; }
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+  if (self.categoryID.length) return nil;
+  NSArray<NSString *> *groups = [self groups];
+  return (section >= 0 && section < (NSInteger)groups.count) ? groups[section] : nil;
+}
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+  return self.categoryID.length ? OrvexSettingsString([self category][@"footer"]) : nil;
+}
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-  NSDictionary *row = [self rows:indexPath.section][indexPath.row];
-  UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+  NSArray<NSDictionary *> *sectionRows = [self rows:indexPath.section];
+  NSDictionary *row = (indexPath.row >= 0 && indexPath.row < (NSInteger)sectionRows.count && [sectionRows[indexPath.row] isKindOfClass:NSDictionary.class])
+      ? sectionRows[indexPath.row] : @{};
+  UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"OrvexSettingsRow"]
+      ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"OrvexSettingsRow"];
   cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
   UIListContentConfiguration *content = [cell defaultContentConfiguration];
-  content.text = row[@"title"];
+  NSString *title = OrvexSettingsString(row[@"title"]);
+  content.text = title;
   content.textProperties.numberOfLines = 0;
   content.textProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
   content.textProperties.adjustsFontForContentSizeCategory = YES;
-  NSString *value = row[@"value"], *detail = row[@"detail"];
+  NSString *value = OrvexSettingsString(row[@"value"]), *detail = OrvexSettingsString(row[@"detail"]);
   content.secondaryText = value.length && detail.length ? [NSString stringWithFormat:@"%@\n%@", value, detail] : value.length ? value : detail;
   content.secondaryTextProperties.numberOfLines = 0;
   content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
   content.secondaryTextProperties.adjustsFontForContentSizeCategory = YES;
   content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
-  BOOL enabled = ![row[@"disabled"] boolValue];
-  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : [row[@"destructive"] boolValue] ? UIColor.systemRedColor : UIColor.labelColor;
+  BOOL enabled = !OrvexSettingsBool(row[@"disabled"]);
+  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : OrvexSettingsBool(row[@"destructive"]) ? UIColor.systemRedColor : UIColor.labelColor;
   cell.contentConfiguration = content;
-  cell.accessibilityIdentifier = [@"settings-row-" stringByAppendingString:row[@"id"]];
-  BOOL toggle = [row[@"kind"] isEqual:@"toggle"];
-  BOOL actionable = !self.categoryID.length || [row[@"kind"] isEqual:@"action"];
+  NSString *identifier = OrvexSettingsString(row[@"id"]) ?: @"";
+  cell.accessibilityIdentifier = [@"settings-row-" stringByAppendingString:identifier];
+  NSString *kind = OrvexSettingsString(row[@"kind"]);
+  BOOL toggle = [kind isEqual:@"toggle"];
+  BOOL actionable = !self.categoryID.length || [kind isEqual:@"action"];
   cell.accessoryType = actionable ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
   cell.selectionStyle = actionable && enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
   if (toggle) {
-    UISwitch *control = [UISwitch new]; control.on = [row[@"on"] boolValue]; control.enabled = enabled;
-    control.accessibilityLabel = row[@"title"]; control.accessibilityHint = detail;
+    UISwitch *control = [UISwitch new];
+    control.on = OrvexSettingsBool(row[@"on"]);
+    control.enabled = enabled;
+    control.accessibilityLabel = title;
+    control.accessibilityHint = detail;
     __weak OrvexSettingsTable *weakSelf = self;
-    NSString *identifier = row[@"id"];
     [control addAction:[UIAction actionWithHandler:^(UIAction *action) {
       OrvexSettingsTable *owner = weakSelf;
+      if (owner == nil || identifier.length == 0) return;
+      id currentRows = [owner category][@"rows"];
+      if (![currentRows isKindOfClass:NSArray.class]) return;
       // Validate against the latest model, not a recycled cell's older enabled state.
-      for (NSDictionary *current in [owner category][@"rows"]) {
-        if ([current[@"id"] isEqual:identifier] && ![current[@"disabled"] boolValue] && [current[@"kind"] isEqual:@"toggle"] && owner.onAction)
+      for (NSDictionary *current in (NSArray *)currentRows) {
+        if (![current isKindOfClass:NSDictionary.class]) continue;
+        if ([OrvexSettingsString(current[@"id"]) isEqual:identifier] &&
+            !OrvexSettingsBool(current[@"disabled"]) &&
+            [OrvexSettingsString(current[@"kind"]) isEqual:@"toggle"] &&
+            owner.onAction) {
           owner.onAction(@"toggle", identifier, ((UISwitch *)action.sender).isOn);
+        }
       }
     }] forControlEvents:UIControlEventValueChanged];
     cell.accessoryView = control;
+  } else {
+    cell.accessoryView = nil;
   }
   return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
   [tableView deselectRowAtIndexPath:indexPath animated:YES];
-  NSDictionary *row = [self rows:indexPath.section][indexPath.row];
-  if ([row[@"disabled"] boolValue]) return;
-  if (!self.categoryID.length) { if (self.onOpen) self.onOpen(row[@"id"]); }
-  else if ([row[@"kind"] isEqual:@"action"] && self.onAction) self.onAction(@"action", row[@"id"], NO);
+  NSArray<NSDictionary *> *sectionRows = [self rows:indexPath.section];
+  if (indexPath.row < 0 || indexPath.row >= (NSInteger)sectionRows.count) return;
+  NSDictionary *row = sectionRows[indexPath.row];
+  if (![row isKindOfClass:NSDictionary.class] || OrvexSettingsBool(row[@"disabled"])) return;
+  NSString *identifier = OrvexSettingsString(row[@"id"]);
+  if (identifier.length == 0) return;
+  if (!self.categoryID.length) { if (self.onOpen) self.onOpen(identifier); }
+  else if ([OrvexSettingsString(row[@"kind"]) isEqual:@"action"] && self.onAction) self.onAction(@"action", identifier, NO);
 }
 @end
 
@@ -150,15 +228,16 @@
   const auto &p = static_cast<const OrvexSettingsProps &>(*props);
   NSString *json = [NSString stringWithUTF8String:p.modelJson.c_str()];
   if (![_modelJSON isEqual:json]) {
-    id categories = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-    if ([categories isKindOfClass:NSArray.class] && [categories count] == 6) {
+    NSData *jsonData = [json dataUsingEncoding:NSUTF8StringEncoding];
+    id categories = jsonData ? [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:nil] : nil;
+    if (OrvexValidSettingsCategories(categories)) {
       BOOL hadModel = _modelJSON != nil;
       _modelJSON = json;
       // Update existing controllers in place: preserve stack, scroll, and interactive pop state.
       for (OrvexSettingsTable *controller in _navigation.viewControllers) {
-        NSString *priorAnnouncement = [controller category][@"announcement"];
+        NSString *priorAnnouncement = OrvexSettingsString([controller category][@"announcement"]);
         controller.categories = categories;
-        NSString *announcement = [controller category][@"announcement"];
+        NSString *announcement = OrvexSettingsString([controller category][@"announcement"]);
         if (hadModel && self.window && controller == _navigation.topViewController && announcement.length && ![announcement isEqual:priorAnnouncement])
           UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, announcement);
         CGPoint offset = controller.tableView.contentOffset;

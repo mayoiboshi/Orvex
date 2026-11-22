@@ -37,6 +37,12 @@ export type MetadataControllerSnapshot = {
 
 export type MetadataBatchResult = {appliedCount: number; preservedManualCount: number};
 
+type MetadataStorageWarningKind = 'unsupportedSchema' | 'corruptSnapshot' | 'compaction' | null;
+
+const UNSUPPORTED_SCHEMA_WARNING = '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。';
+const CORRUPT_SNAPSHOT_WARNING = '资料缓存损坏；可重新建立本地匹配资料。';
+const DRAIN_PERSIST_BATCH_SIZE = 10;
+
 const emptySnapshot = (): MetadataControllerSnapshot => ({
   state: emptyAnimeMetadataState(),
   queueCount: 0,
@@ -52,6 +58,7 @@ export class MetadataController {
   private readonly save: typeof saveAnimeMetadata;
   private readonly now: () => number;
   private snapshot = emptySnapshot();
+  private storageWarningKind: MetadataStorageWarningKind = null;
   private listeners = new Set<() => void>();
   private media: ImportedMedia[] = [];
   private mediaSignature = '';
@@ -90,13 +97,14 @@ export class MetadataController {
     try {
       const loaded = await this.load();
       if (this.disposed) return;
+      this.storageWarningKind = loaded.warning;
       this.snapshot = {
         ...this.snapshot,
         state: loaded.state,
         storageWarning: loaded.warning === 'unsupportedSchema'
-          ? '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。'
+          ? UNSUPPORTED_SCHEMA_WARNING
           : loaded.warning === 'corruptSnapshot'
-            ? '资料缓存损坏；可重新建立本地匹配资料。'
+            ? CORRUPT_SNAPSHOT_WARNING
             : null,
       };
       this.publish();
@@ -232,8 +240,8 @@ export class MetadataController {
   async confirm(mediaId: string, subject: AnimeSubject): Promise<void> {
     const media = this.media.find(item => item.id === mediaId);
     if (!media) throw new Error('本地媒体已不存在，请刷新后重试。');
-    if (this.snapshot.storageWarning === '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。') {
-      throw new Error(this.snapshot.storageWarning);
+    if (this.storageWarningKind === 'unsupportedSchema') {
+      throw new Error(this.snapshot.storageWarning ?? UNSUPPORTED_SCHEMA_WARNING);
     }
     if (!Number.isSafeInteger(subject.id) || subject.id <= 0 || subject.type !== 2) {
       throw new Error('只支持关联 Bangumi 动画作品。');
@@ -244,8 +252,8 @@ export class MetadataController {
   async ignore(mediaId: string): Promise<void> {
     const media = this.media.find(item => item.id === mediaId);
     if (!media) return;
-    if (this.snapshot.storageWarning === '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。') {
-      throw new Error(this.snapshot.storageWarning);
+    if (this.storageWarningKind === 'unsupportedSchema') {
+      throw new Error(this.snapshot.storageWarning ?? UNSUPPORTED_SCHEMA_WARNING);
     }
     await this.ignoreMany([mediaId]);
   }
@@ -325,7 +333,7 @@ export class MetadataController {
   }
 
   private enqueueEligible(media: ImportedMedia[]): void {
-    if (!this.snapshot.state.automatic || this.snapshot.storageWarning === '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。') return;
+    if (!this.snapshot.state.automatic || this.storageWarningKind === 'unsupportedSchema') return;
     const records = this.snapshot.state.records;
     for (const item of media) {
       const query = parseAnimeFilename(item.name).title.trim();
@@ -345,6 +353,7 @@ export class MetadataController {
   private async drainQueue(): Promise<void> {
     if (this.running || this.disposed) return;
     this.running = true;
+    let pendingPersistCount = 0;
     try {
       while (this.queue.length > 0 && !this.disposed) {
         const queued = this.queue[0];
@@ -389,7 +398,11 @@ export class MetadataController {
             record = this.makeRecord(item, 'notFound', null, [], false);
           }
           this.setRecord(record);
-          await this.persist();
+          pendingPersistCount += 1;
+          if (pendingPersistCount >= DRAIN_PERSIST_BATCH_SIZE) {
+            pendingPersistCount = 0;
+            await this.persist();
+          }
         } catch (error) {
           if (!this.isCurrent(generation, mediaRevision, item, controller)) continue;
           if (error instanceof BangumiApiError && error.kind === 'cancelled') continue;
@@ -401,7 +414,11 @@ export class MetadataController {
             false,
             error instanceof Error ? error.message : 'Bangumi 资料读取失败。',
           ));
-          await this.persist();
+          pendingPersistCount += 1;
+          if (pendingPersistCount >= DRAIN_PERSIST_BATCH_SIZE) {
+            pendingPersistCount = 0;
+            await this.persist();
+          }
         } finally {
           if (this.activeRequest === controller) this.activeRequest = null;
           if (this.activeMediaId === item.id) {
@@ -413,6 +430,10 @@ export class MetadataController {
             this.publish();
           }
         }
+      }
+      if (pendingPersistCount > 0 && !this.disposed) {
+        pendingPersistCount = 0;
+        await this.persist();
       }
     } finally {
       this.running = false;
@@ -433,8 +454,8 @@ export class MetadataController {
 
   private assertWritable(): void {
     this.assertInitialized();
-    if (this.snapshot.storageWarning === '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。') {
-      throw new Error(this.snapshot.storageWarning);
+    if (this.storageWarningKind === 'unsupportedSchema') {
+      throw new Error(this.snapshot.storageWarning ?? UNSUPPORTED_SCHEMA_WARNING);
     }
   }
 
@@ -523,19 +544,6 @@ export class MetadataController {
     this.publish();
   }
 
-  private restoreRecord(record: AnimeMetadataRecord, previous: AnimeMetadataRecord | undefined): void {
-    if (this.snapshot.state.records[record.mediaId] !== record) return;
-    const records = {...this.snapshot.state.records};
-    if (previous) records[record.mediaId] = previous;
-    else delete records[record.mediaId];
-    this.snapshot = {
-      ...this.snapshot,
-      state: {...this.snapshot.state, records},
-    };
-    this.stateRevision += 1;
-    this.publish();
-  }
-
   private replaceRecords(records: Record<string, AnimeMetadataRecord>): void {
     this.snapshot = {
       ...this.snapshot,
@@ -587,8 +595,8 @@ export class MetadataController {
   }
 
   private async persist(rejectOnError = false): Promise<void> {
-    if (this.snapshot.storageWarning === '资料缓存版本不受支持；为保护现有数据，当前无法保存资料。') {
-      const error = new Error(this.snapshot.storageWarning);
+    if (this.storageWarningKind === 'unsupportedSchema') {
+      const error = new Error(this.snapshot.storageWarning ?? UNSUPPORTED_SCHEMA_WARNING);
       this.snapshot = {...this.snapshot, actionError: error.message};
       this.publish();
       if (rejectOnError) throw error;
@@ -602,12 +610,18 @@ export class MetadataController {
         const result = await this.save(savingState);
         const warning = saveWarningMessage(result.warning);
         const previousWarning = this.snapshot.storageWarning;
+        const previousKind = this.storageWarningKind;
+        this.storageWarningKind = result.warning
+          ? 'compaction'
+          : previousKind === 'corruptSnapshot'
+            ? null
+            : previousKind;
         this.snapshot = {
           ...this.snapshot,
           state: this.stateRevision === savingRevision
             ? result.state
             : mergeCompactedSnapshot(savingState, result.state, this.snapshot.state),
-          storageWarning: warning ?? (previousWarning === '资料缓存损坏；可重新建立本地匹配资料。' ? null : previousWarning),
+          storageWarning: warning ?? (previousKind === 'corruptSnapshot' ? null : previousWarning),
           actionError: null,
         };
         this.publish();
