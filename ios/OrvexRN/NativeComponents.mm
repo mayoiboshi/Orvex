@@ -2953,8 +2953,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
   else [self showInlineControlsAndScheduleHide];
   if (!persistent && text.length > 0) {
-    _gestureFeedbackTimer = [NSTimer scheduledTimerWithTimeInterval:1.1
-      target:self selector:@selector(hideGestureFeedback) userInfo:nil repeats:NO];
+    __weak __typeof__(self) weakSelf = self;
+    _gestureFeedbackTimer = [NSTimer scheduledTimerWithTimeInterval:1.1 repeats:NO block:^(NSTimer * _Nonnull timer) {
+      __strong __typeof__(weakSelf) owner = weakSelf;
+      if (!owner) { [timer invalidate]; return; }
+      [owner hideGestureFeedback];
+    }];
   }
 }
 
@@ -3013,8 +3017,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _volumeFeedbackLabel.hidden = NO;
   _volumeFeedbackLabel.alpha = 1;
   [self layoutVolumeFeedback];
-  _volumeFeedbackTimer = [NSTimer scheduledTimerWithTimeInterval:1.1
-      target:self selector:@selector(fadeVolumeFeedback) userInfo:nil repeats:NO];
+  __weak __typeof__(self) weakSelf = self;
+  _volumeFeedbackTimer = [NSTimer scheduledTimerWithTimeInterval:1.1 repeats:NO block:^(NSTimer * _Nonnull timer) {
+    __strong __typeof__(weakSelf) owner = weakSelf;
+    if (!owner) { [timer invalidate]; return; }
+    [owner fadeVolumeFeedback];
+  }];
 }
 
 - (void)fadeVolumeFeedback
@@ -3590,8 +3598,11 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)createPlayerForCurrentSession
 {
   if (_player != nil) return;
-  _player = [[VLCMediaPlayer alloc] init];
-  _player.drawable = _videoView;
+  VLCMediaPlayer *player = [[VLCMediaPlayer alloc] init];
+  player.drawable = _videoView;
+  @synchronized(self) {
+    _player = player;
+  }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   VLCMediaPlayer *source = _player;
   __weak VLCMediaPlayer *weakSource = source;
@@ -3649,11 +3660,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)startProgressTimerIfNeeded
 {
   if (_progressTimer != nil) return;
-  _progressTimer = [NSTimer scheduledTimerWithTimeInterval:0.4
-                                                    target:self
-                                                  selector:@selector(refreshProgress)
-                                                  userInfo:nil
-                                                   repeats:YES];
+  __weak __typeof__(self) weakSelf = self;
+  _progressTimer = [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer * _Nonnull timer) {
+    __strong __typeof__(weakSelf) owner = weakSelf;
+    if (!owner) { [timer invalidate]; return; }
+    [owner refreshProgress];
+  }];
 }
 
 - (UIVisualEffectView *)overlayButton:(NSString *)label symbol:(NSString *)symbol action:(SEL)action button:(UIButton *__strong *)outButton
@@ -5628,8 +5640,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     }
   }];
   if (_player.isPlaying && !_controlsLocked && _episodePickerOverlay == nil && _controlPopover == nil) {
-    _fullscreenHideTimer = [NSTimer scheduledTimerWithTimeInterval:3.0
-      target:self selector:@selector(hideFullscreenControlsIfPlaying) userInfo:nil repeats:NO];
+    __weak __typeof__(self) weakSelf = self;
+    _fullscreenHideTimer = [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:NO block:^(NSTimer * _Nonnull timer) {
+      __strong __typeof__(weakSelf) owner = weakSelf;
+      if (!owner) { [timer invalidate]; return; }
+      [owner hideFullscreenControlsIfPlaying];
+    }];
   }
 }
 
@@ -5691,8 +5707,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self updatePortraitPersistentChrome];
   if (_player.isPlaying && !_isSeeking && !_portraitSettingsOpen && _controlPopover == nil && _episodePickerOverlay == nil &&
       _gestureAxis == OrvexGestureAxisUndecided && !_gestureLongPressActive) {
-    _fullscreenHideTimer = [NSTimer scheduledTimerWithTimeInterval:3.0
-      target:self selector:@selector(hideInlineControlsIfPlaying) userInfo:nil repeats:NO];
+    __weak __typeof__(self) weakSelf = self;
+    _fullscreenHideTimer = [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:NO block:^(NSTimer * _Nonnull timer) {
+      __strong __typeof__(weakSelf) owner = weakSelf;
+      if (!owner) { [timer invalidate]; return; }
+      [owner hideInlineControlsIfPlaying];
+    }];
   }
 }
 
@@ -6526,7 +6546,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self cancelPendingExternalSubtitlePicker];
   // Rescue the old live surface before changing the session/generation guard.
   [self discardPortraitReturnProjection];
-  _viewGeneration += 1;
+  @synchronized(self) {
+    _viewGeneration += 1;
+  }
   _lastControlRequestId = 0;
   _lastTracksJSON = nil;
   _defaultAudioTrackIndex = -1;
@@ -6540,7 +6562,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [self releaseCurrentMedia];
     _mediaId = mediaId;
     _relativePath = relativePath;
-    _sessionId = sessionId;
+    @synchronized(self) {
+      _sessionId = sessionId;
+    }
     _titleLabel.text = externalSource ? @"文件授权不可用，请重新授权" : @"媒体文件已不可用，请重新导入";
     _playButton.enabled = NO;
     _timeline.value = 0;
@@ -6559,7 +6583,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _externalSubtitleSessionFolderName = NSUUID.UUID.UUIDString.lowercaseString;
   _relativePath = relativePath;
   _mediaId = mediaId;
-  _sessionId = sessionId;
+  @synchronized(self) {
+    _sessionId = sessionId;
+  }
   _mediaName = url.lastPathComponent;
   const auto &memoryProps = *std::static_pointer_cast<const OrvexVLCPlayerProps>(_props);
   NSString *identity = [NSString stringWithUTF8String:memoryProps.sourceFileIdentity.c_str()];
@@ -7513,16 +7539,26 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)mediaPlayerStateChanged:(NSNotification *)notification
 {
   VLCMediaPlayer *source = notification.object;
+  if (source == nil) return;
+  VLCMediaPlayer *activePlayer = nil;
+  NSUInteger generation = 0;
+  NSString *sessionId = nil;
+  @synchronized(self) {
+    activePlayer = _player;
+    generation = _viewGeneration;
+    sessionId = [_sessionId copy];
+  }
   // Every open creates a new VLCMediaPlayer. Reject a retired subscription
   // before capturing the new session's token, as well as after dispatch below.
-  if (source != _player || _sessionId.length == 0) return;
+  if (source != activePlayer || sessionId.length == 0) return;
   VLCMediaPlayerState observedState = source.state;
-  NSUInteger generation = _viewGeneration;
-  NSString *sessionId = [_sessionId copy];
+  __weak __typeof__(self) weakSelf = self;
   dispatch_async(dispatch_get_main_queue(), ^{
-    if (source != self->_player || self->_sessionId.length == 0 ||
-        generation != self->_viewGeneration || ![sessionId isEqualToString:self->_sessionId]) return;
-    [self processObservedPlaybackState:observedState];
+    __strong __typeof__(weakSelf) strongSelf = weakSelf;
+    if (!strongSelf) return;
+    if (source != strongSelf->_player || strongSelf->_sessionId.length == 0 ||
+        generation != strongSelf->_viewGeneration || ![sessionId isEqualToString:strongSelf->_sessionId]) return;
+    [strongSelf processObservedPlaybackState:observedState];
   });
 }
 #endif
@@ -7544,15 +7580,26 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)mediaPlayerTimeChanged:(NSNotification *)notification
 {
   VLCMediaPlayer *source = notification.object;
-  if (source != _player) return;
+  if (source == nil) return;
+  VLCMediaPlayer *activePlayer = nil;
+  NSUInteger generation = 0;
+  NSString *sessionId = nil;
+  @synchronized(self) {
+    activePlayer = _player;
+    generation = _viewGeneration;
+    sessionId = [_sessionId copy];
+  }
+  if (source != activePlayer || sessionId.length == 0) return;
   BOOL playingAtCallback = source.isPlaying;
-  NSUInteger generation=_viewGeneration; NSString *sessionId=[_sessionId copy];
-  NSTimeInterval observedAt=CACurrentMediaTime();
+  NSTimeInterval observedAt = CACurrentMediaTime();
   NSInteger observedPosition=MAX(0,source.time.intValue);
+  __weak __typeof__(self) weakSelf = self;
   dispatch_async(dispatch_get_main_queue(), ^{
-    if (source == self->_player && self->_sessionId.length > 0 &&
-        generation==self->_viewGeneration && [sessionId isEqual:self->_sessionId] && !self->_naturalEndReached) {
-      [self processObservedTimeAt:observedAt position:observedPosition playing:playingAtCallback];
+    __strong __typeof__(weakSelf) strongSelf = weakSelf;
+    if (!strongSelf) return;
+    if (source == strongSelf->_player && strongSelf->_sessionId.length > 0 &&
+        generation==strongSelf->_viewGeneration && [sessionId isEqual:strongSelf->_sessionId] && !strongSelf->_naturalEndReached) {
+      [strongSelf processObservedTimeAt:observedAt position:observedPosition playing:playingAtCallback];
     }
   });
 }
@@ -7600,16 +7647,21 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _subtitleMemoryWarning = nil;
   _subtitleMemoryKey = nil; _subtitleRestoreRecord = nil; _subtitleRestorePending = NO;
   _subtitleInventoryResolved = NO; _embeddedSubtitleTracks = nil; _subtitleTrackFiles = nil;
-  if (_player != nil) {
-    _player.media.delegate = nil;
-    _player.delegate = nil;
+  VLCMediaPlayer *playerToStop = nil;
+  @synchronized(self) {
+    playerToStop = _player;
+    _player = nil;
+    _sessionId = nil;
+  }
+  if (playerToStop != nil) {
+    playerToStop.media.delegate = nil;
+    playerToStop.delegate = nil;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     _modernTransportRelay = nil;
 #endif
-    [_player stop];
-    _player.media = nil;
-    _player.drawable = nil;
-    _player = nil;
+    [playerToStop stop];
+    playerToStop.media = nil;
+    playerToStop.drawable = nil;
   }
   _folderPlaybackScope = nil;
   if (_externalSubtitleDirectoryURL != nil) {
@@ -7621,7 +7673,6 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _externalSubtitleSessionFolderName = nil;
   _mediaId = nil;
   _relativePath = nil;
-  _sessionId = nil;
   _mediaName = nil;
 }
 
@@ -7640,7 +7691,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self exitFullscreenAnimated:NO notify:NO];
   // A deferred old modal must not own a drawable reused by the next generation.
   if(_portraitReturnAwaitingUIKit && _videoView.superview!=self) [self restoreContentToHost];
-  _viewGeneration += 1;
+  @synchronized(self) {
+    _viewGeneration += 1;
+  }
   _isImporting = NO;
   [self releaseCurrentMedia];
   [_progressTimer invalidate];

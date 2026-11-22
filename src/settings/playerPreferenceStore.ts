@@ -7,6 +7,13 @@ export type ReopenBehavior = 'resume' | 'ask' | 'restart';
 
 const PLAYER_PREFERENCES_KEY = '@orvex/settings/player-controls/v1';
 let writeQueue: Promise<void> = Promise.resolve();
+let snapshot: PlayerPreferences = {rate: 1, fit: 'full', reopen: 'resume', autoNext: false, touchGestures: true};
+let storeRevision = 0;
+const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  listeners.forEach(listener => listener());
+}
 
 export type PlayerPreferences = {
   rate: PlaybackRate;
@@ -23,6 +30,17 @@ export const defaultPlayerPreferences: PlayerPreferences = {
   autoNext: false,
   touchGestures: true,
 };
+
+export function getPlayerPreferencesSnapshot(): PlayerPreferences {
+  return snapshot;
+}
+
+export function subscribePlayerPreferences(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 export function parsePlayerPreferences(value: string | null): PlayerPreferences {
   if (!value) return defaultPlayerPreferences;
@@ -49,16 +67,41 @@ export function parsePlayerPreferences(value: string | null): PlayerPreferences 
 }
 
 export async function loadPlayerPreferences(): Promise<PlayerPreferences> {
+  const readRevision = storeRevision;
   await writeQueue.catch(() => undefined);
-  return parsePlayerPreferences(await AsyncStorage.getItem(PLAYER_PREFERENCES_KEY));
+  const parsed = parsePlayerPreferences(await AsyncStorage.getItem(PLAYER_PREFERENCES_KEY));
+  if (storeRevision === readRevision) {
+    snapshot = parsed;
+    notifyListeners();
+  }
+  return snapshot;
 }
 
 export async function savePlayerPreferences(
   preferences: PlayerPreferences,
 ): Promise<void> {
+  storeRevision += 1;
+  snapshot = {
+    ...preferences,
+    ...(preferences.reopen === undefined ? {} : {reopen: preferences.reopen}),
+  };
+  notifyListeners();
   const write = writeQueue
     .catch(() => undefined)
     .then(() => AsyncStorage.setItem(PLAYER_PREFERENCES_KEY, JSON.stringify(preferences)));
   writeQueue = write;
   await write;
+}
+
+/** Merge a partial patch onto the latest shared preferences snapshot without clobbering sibling fields. */
+export async function updatePlayerPreferences(
+  patch: Partial<PlayerPreferences>,
+): Promise<PlayerPreferences> {
+  const next: PlayerPreferences = {
+    ...snapshot,
+    ...patch,
+    reopen: (patch.reopen ?? snapshot.reopen) ?? 'resume',
+  };
+  await savePlayerPreferences(next);
+  return next;
 }

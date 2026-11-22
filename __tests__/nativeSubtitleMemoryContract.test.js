@@ -1,6 +1,7 @@
 const fs = require('fs');
 const source = fs.readFileSync('ios/OrvexRN/NativeComponents.mm', 'utf8');
-const method = name => source.slice(source.indexOf(name)).split(/\n- \(/)[0];
+const playerImpl = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
+const method = name => playerImpl.slice(playerImpl.indexOf(name)).split(/\n- \(/)[0];
 test('resolved media has stable per-file revision key and no dependency on progress writes', () => {
   const open = method('- (void)openResolvedURL:');
   for (const value of ['mediaId', 'sourceFileIdentity', 'NSURLFileSizeKey', 'NSURLContentModificationDateKey', 'OrvexSubtitleMemoryRead']) expect(open).toContain(value);
@@ -12,7 +13,8 @@ test('resolved media has stable per-file revision key and no dependency on progr
 });
 test('intrinsic inventory waits for actual parse Done and excludes injected active tracks', () => {
   const inventory = method('- (void)refreshEmbeddedSubtitleInventory');
-  expect(inventory).toContain('parsedStatus != VLCMediaParsedStatusDone');
+  expect(inventory).toContain('![self subtitleInventoryParseCompleted]');
+  expect(method('- (BOOL)subtitleInventoryParseCompleted')).toContain('_player.media.parsedStatus == VLCMediaParsedStatusDone');
   expect(inventory).toContain('_player.media.tracksInformation');
   expect(inventory).toContain('VLCMediaTracksInformationTypeText');
   expect(inventory).toContain('trackID.intValue < 0');
@@ -88,5 +90,6 @@ test('folder fallback scope is frozen from the actual resolver arguments, never 
   expect(resolved).toContain('nextFolderScope ? memoryScope : nil');
   const state = method('- (void)mediaPlayerStateChanged:');
   expect(state.indexOf('observedState = source.state')).toBeLessThan(state.indexOf('dispatch_async'));
-  expect(state).toContain('[self observeSubtitleTransportState:observedState]');
+  expect(state).toContain('[strongSelf processObservedPlaybackState:observedState]');
+  expect(method('- (void)processObservedPlaybackState:')).toContain('[self observeSubtitleTransportState:observedState]');
 });

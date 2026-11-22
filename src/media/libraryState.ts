@@ -255,10 +255,13 @@ export function checkpointPlayback(
     updatedAtMs: Math.floor(input.updatedAtMs),
     ...(input.ended ? {completed: true} : {}),
   };
-  return parseLibraryState({
+  // Fast path: media and catalogSources were already validated; avoid re-running full parseLibraryState on every tick.
+  const history = [record, ...state.history.filter(row => row.mediaId !== record.mediaId)]
+    .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+    .slice(0, 100);
+  return {
     ...state,
     schemaVersion: 1,
-    media: state.media,
-    history: [record, ...state.history.filter(row => row.mediaId !== record.mediaId)],
-  });
+    history,
+  };
 }

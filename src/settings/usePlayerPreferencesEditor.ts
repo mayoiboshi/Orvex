@@ -1,8 +1,18 @@
-import {useEffect, useRef, useState} from 'react';
-import {defaultPlayerPreferences, loadPlayerPreferences, savePlayerPreferences, type PlayerPreferences} from './playerPreferenceStore';
+import {useCallback, useEffect, useRef, useState, useSyncExternalStore} from 'react';
+import {
+  getPlayerPreferencesSnapshot,
+  loadPlayerPreferences,
+  subscribePlayerPreferences,
+  updatePlayerPreferences,
+  type PlayerPreferences,
+} from './playerPreferenceStore';
 
 export function usePlayerPreferencesEditor() {
-  const [preferences, setPreferences] = useState(defaultPlayerPreferences);
+  const preferences = useSyncExternalStore(
+    subscribePlayerPreferences,
+    getPlayerPreferencesSnapshot,
+    getPlayerPreferencesSnapshot,
+  );
   const [ready, setReady] = useState(false);
   const [issue, setIssue] = useState('');
   const revision = useRef(0);
@@ -11,14 +21,15 @@ export function usePlayerPreferencesEditor() {
     let active = true;
     const initialRevision = revision.current;
     loadPlayerPreferences()
-      .then(saved => {
+      .then(() => {
         if (active && revision.current === initialRevision) {
-          setPreferences(saved);
+          setReady(true);
+        } else if (active) {
           setReady(true);
         }
       })
       .catch(() => {
-        if (active && revision.current === initialRevision) {
+        if (active) {
           setIssue('播放器偏好读取失败；使用默认速度和画面适配。');
           setReady(true);
         }
@@ -28,12 +39,11 @@ export function usePlayerPreferencesEditor() {
     };
   }, []);
 
-  function save(next: PlayerPreferences) {
+  const update = useCallback((patch: Partial<PlayerPreferences>) => {
     revision.current += 1;
     const saveRevision = revision.current;
-    setPreferences(next);
     setIssue('');
-    savePlayerPreferences(next)
+    updatePlayerPreferences(patch)
       .then(() => {
         if (revision.current === saveRevision) setIssue('');
       })
@@ -42,7 +52,11 @@ export function usePlayerPreferencesEditor() {
           setIssue('偏好保存失败；请检查设备可用空间后重试。');
         }
       });
-  }
+  }, []);
 
-  return {preferences, ready, issue, save};
+  const save = useCallback((next: PlayerPreferences) => {
+    update(next);
+  }, [update]);
+
+  return {preferences, ready, issue, save, update};
 }

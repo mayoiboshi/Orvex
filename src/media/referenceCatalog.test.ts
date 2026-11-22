@@ -85,4 +85,35 @@ test('removeReferenceSource removes dead single-file reference unless another so
   const removed = removeReferenceSource(added.state, added.mediaId, reference.sourceId);
   expect(removed.media).toEqual([]);
   expect(removed.catalogSources).toBeUndefined();
+
+  const mergedFolder = reconcileFolderMedia(added.state, {
+    ...folder,
+    canonicalIdentity: identity,
+    verifiedMatchMediaId: added.mediaId,
+  });
+  const afterRefRemoved = removeReferenceSource(mergedFolder.state, added.mediaId, reference.sourceId);
+  expect(afterRefRemoved.media).toHaveLength(1);
+  expect(afterRefRemoved.media[0]).toMatchObject({
+    id: added.mediaId,
+    sourceKind: 'folder',
+    folderRootId: folder.rootId,
+    folderEntryId: folder.entryId,
+  });
+  expect(afterRefRemoved.media[0].referenceSourceId).toBeUndefined();
+
+  const folderFirst = reconcileFolderMedia(emptyLibraryState(), folder);
+  const refMerged = ingestReference(folderFirst.state, {
+    ...reference,
+    canonicalIdentity: identity,
+    verifiedMatchMediaId: folderFirst.mediaId,
+  });
+  const afterFolderPruned = pruneRemovedFolderEntries(refMerged.state, folder.rootId, new Set());
+  expect(afterFolderPruned.media).toHaveLength(1);
+  expect(afterFolderPruned.media[0]).toMatchObject({
+    id: folderFirst.mediaId,
+    sourceKind: 'reference',
+    referenceSourceId: reference.sourceId,
+    relativePath: `References/${folderFirst.mediaId}`,
+  });
+  expect(afterFolderPruned.media[0].folderEntryId).toBeUndefined();
 });
