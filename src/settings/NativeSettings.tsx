@@ -24,7 +24,7 @@ export type NativeSettingsProps = {
 const appearanceLabels = {system: '跟随系统', light: '浅色', dark: '深色'};
 const reopenLabels = {resume: '继续上次进度', ask: '每次询问', restart: '从头开始'};
 export function NativeSettings(p: NativeSettingsProps) {
-  const {preferences, ready, issue, save} = usePlayerPreferencesEditor();
+  const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
   const records = Object.values(p.metadataSnapshot.state.records);
   const retryCount = records.filter(record => record.status === 'failed' || record.status === 'notFound').length;
   const metadataStatus = !p.metadataReady ? '正在读取本地状态…' : p.metadataSnapshot.processingMediaId ? '正在查询整理后的片名…'
@@ -69,16 +69,16 @@ export function NativeSettings(p: NativeSettingsProps) {
   }
   const actions: Record<string, () => void> = {
     theme: () => choose('主题', (['system', 'light', 'dark'] as const).map(value => ({value, label: appearanceLabels[value]})), p.appearance, p.onAppearanceChange),
-    reopen: () => choose('重新打开视频', (['resume', 'ask', 'restart'] as const).map(value => ({value, label: reopenLabels[value]})), preferences.reopen ?? 'resume', value => {p.onReopenBehaviorChange(value); save({...preferences, reopen: value});}),
-    rate: () => choose('默认播放速度', PLAYBACK_RATES.map(value => ({value, label: `${value}×`})), preferences.rate, value => save({...preferences, rate: value})),
-    fit: () => choose<VideoFit>('默认画面适配', [{value: 'full', label: '完整显示'}, {value: 'fill', label: '填满画面'}], preferences.fit, value => save({...preferences, fit: value})),
+    reopen: () => choose('重新打开视频', (['resume', 'ask', 'restart'] as const).map(value => ({value, label: reopenLabels[value]})), preferences.reopen ?? 'resume', value => {p.onReopenBehaviorChange(value); update({reopen: value});}),
+    rate: () => choose('默认播放速度', PLAYBACK_RATES.map(value => ({value, label: `${value}×`})), preferences.rate, value => update({rate: value})),
+    fit: () => choose<VideoFit>('默认画面适配', [{value: 'full', label: '完整显示'}, {value: 'fill', label: '填满画面'}], preferences.fit, value => update({fit: value})),
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
   };
   const toggles: Record<string, (value: boolean) => void> = {
     miniPlayer: p.onMiniPlayerEnabledChange,
     transparency: p.onReduceTransparencyChange, continue: p.onShowContinueChange, automatic: p.onAutomaticMetadataChange,
-    gestures: value => {p.onTouchGesturesChange(value); save({...preferences, touchGestures: value});},
-    autoNext: value => {p.onAutoNextChange(value); save({...preferences, autoNext: value});},
+    gestures: value => {p.onTouchGesturesChange(value); update({touchGestures: value});},
+    autoNext: value => {p.onAutoNextChange(value); update({autoNext: value});},
   };
   return <NativeSettingsView testID="native-settings" style={styles.fill} modelJson={JSON.stringify(categories)} dark={p.dark}
     reduceTransparency={p.reduceTransparency || p.systemReduceTransparency} bottomInset={p.bottomInset} detailBottomInset={p.detailBottomInset}

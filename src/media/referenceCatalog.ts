@@ -62,25 +62,74 @@ export function reconcileFolderMedia(state: LibraryStateV1, input: FolderMediaIn
   }, resolveFolderMediaId(state, input.rootId, input.entryId));
 }
 
+function rebindRetainedMediaRow(
+  row: ImportedMedia,
+  remainingSources: readonly CatalogSource[],
+): ImportedMedia {
+  if (row.sourceKind === 'folder') {
+    const rowRootId = row.folderRootId ?? row.relativePath.split('/')[1];
+    const rowEntryId = row.folderEntryId ?? row.relativePath.split('/')[2];
+    const stillFolderBacked = remainingSources.some(
+      source => source.kind === 'folder' && source.rootId === rowRootId && source.entryId === rowEntryId,
+    );
+    if (stillFolderBacked) return row;
+  } else if (row.sourceKind === 'reference' && row.referenceSourceId) {
+    const stillReferenceBacked = remainingSources.some(
+      source => source.kind === 'reference' && source.sourceId === row.referenceSourceId,
+    );
+    if (stillReferenceBacked) return row;
+  }
+  const surviving = remainingSources.find(source => source.mediaId === row.id);
+  if (!surviving) return row;
+  if (surviving.kind === 'reference') {
+    return {
+      id: row.id,
+      relativePath: `References/${row.id}`,
+      name: row.name,
+      importedAtMs: row.importedAtMs,
+      sourceKind: 'reference',
+      referenceSourceId: surviving.sourceId,
+    };
+  }
+  return {
+    id: row.id,
+    relativePath: `Folders/${surviving.rootId}/${surviving.entryId}`,
+    name: row.name,
+    importedAtMs: row.importedAtMs,
+    sourceKind: 'folder',
+    folderRootId: surviving.rootId,
+    folderEntryId: surviving.entryId,
+    folderPath: row.folderPath ?? row.name,
+    available: row.available ?? true,
+  };
+}
+
 /** Remove folder-backed catalog sources and media rows whose entries were deleted from disk. */
 export function pruneRemovedFolderEntries(
   state: LibraryStateV1,
   rootId: string,
   activeEntryIds: ReadonlySet<string>,
 ): LibraryStateV1 {
-  const remainingSources = (state.catalogSources ?? []).filter(
+  const previousSources = state.catalogSources ?? [];
+  const remainingSources = previousSources.filter(
     source => !(source.kind === 'folder' && source.rootId === rootId && !activeEntryIds.has(source.entryId)),
   );
   const referencedMediaIds = new Set(remainingSources.map(source => source.mediaId));
-  const nextMedia = state.media.filter(row => {
-    if (row.sourceKind !== 'folder') return true;
-    const rowRootId = row.folderRootId ?? row.relativePath.split('/')[1];
-    if (rowRootId !== rootId) return true;
-    const rowEntryId = row.folderEntryId ?? row.relativePath.split('/')[2];
-    if (activeEntryIds.has(rowEntryId)) return true;
-    return referencedMediaIds.has(row.id);
-  });
-  if (nextMedia.length === state.media.length && remainingSources.length === (state.catalogSources ?? []).length) {
+  const nextMedia = state.media
+    .filter(row => {
+      if (row.sourceKind !== 'folder') return true;
+      const rowRootId = row.folderRootId ?? row.relativePath.split('/')[1];
+      if (rowRootId !== rootId) return true;
+      const rowEntryId = row.folderEntryId ?? row.relativePath.split('/')[2];
+      if (activeEntryIds.has(rowEntryId)) return true;
+      return referencedMediaIds.has(row.id);
+    })
+    .map(row => rebindRetainedMediaRow(row, remainingSources));
+  if (
+    remainingSources.length === previousSources.length &&
+    nextMedia.length === state.media.length &&
+    nextMedia.every((row, index) => row === state.media[index])
+  ) {
     return state;
   }
   return parseLibraryState({
@@ -99,11 +148,13 @@ export function removeReferenceSource(
   const remainingSources = (state.catalogSources ?? []).filter(
     source => !(source.kind === 'reference' && (sourceId ? source.sourceId === sourceId : source.mediaId === mediaId)),
   );
-  const referencedMediaIds = new Set(remainingSources.map(source => source.mediaId));
-  const nextMedia = state.media.filter(row => row.id !== mediaId || referencedMediaIds.has(row.id));
-  if (nextMedia.length === state.media.length && remainingSources.length === (state.catalogSources ?? []).length) {
+  if (remainingSources.length === (state.catalogSources ?? []).length) {
     return state;
   }
+  const referencedMediaIds = new Set(remainingSources.map(source => source.mediaId));
+  const nextMedia = state.media
+    .filter(row => row.id !== mediaId || referencedMediaIds.has(row.id))
+    .map(row => rebindRetainedMediaRow(row, remainingSources));
   return parseLibraryState({
     ...state,
     media: nextMedia,

@@ -45,8 +45,9 @@ test('deadline and lifecycle remove projection without dismissing active rotatio
   expect(projected).toContain('dispose();');
   expect(projected).toContain('[owner attachFullscreenContent]');
   expect(exit).toContain('if(_portraitReturnAwaitingUIKit)');
-  for (const method of ['fullscreenWillResignActive', 'releaseCurrentMedia', 'prepareForRecycle']) {
-    expect(source).toContain(`- (void)${method}\n{\n  [self discardPortraitReturnProjection];`);
+  for (const name of ['fullscreenWillResignActive', 'releaseCurrentMedia', 'prepareForRecycle']) {
+    const body = source.slice(source.indexOf(`- (void)${name}`, source.indexOf('@implementation RCTOrvexVLCPlayer'))).split(/\n- \(/)[0];
+    expect(body).toContain('[self discardPortraitReturnProjection];');
   }
   expect(source).toContain('[_portraitReturnCover removeFromSuperview]');
   expect(exit).toContain('strongSelf->_viewGeneration==exitGeneration');

@@ -31,7 +31,8 @@ test('phone double toggle owns a separate .9 second badge outside controls', () 
 });
 test('transport callbacks and command preserve hidden controls until explicit interaction', () => {
   expect(method('- (NSString *)togglePlaybackWithRequestedAction')).toContain('stateCallbackMayRevealControls()');
-  const callback = method('- (void)mediaPlayerStateChanged:');
+  expect(method('- (void)mediaPlayerStateChanged:')).toContain('[strongSelf processObservedPlaybackState:observedState]');
+  const callback = method('- (void)processObservedPlaybackState:');
   expect(callback.match(/stateCallbackMayRevealControls/g)).toHaveLength(2);
   for(const signature of ['- (void)togglePlayback\n','- (void)handleFullscreenVideoTap:', '- (void)handleInlineVideoTap:', '- (void)beginSeeking', '- (void)fullscreenWillResignActive']) {
     expect(method(signature)).toContain('resetTapTransportFeedback');

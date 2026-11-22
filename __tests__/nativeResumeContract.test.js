@@ -21,13 +21,17 @@ test('captured real time confirms reached targets without an upper tolerance cut
   expect(restore).not.toContain('labs(actual-_resumeTargetMs)');
   expect(restore.indexOf('_startPositionApplied=YES')).toBeLessThan(restore.indexOf('_player.position='));
   const state = method('mediaPlayerStateChanged:');
-  expect(state).not.toContain('_startPositionApplied = YES');
-  expect(state).toContain('[self advanceResumeRestoreObservedAt:0 position:0]');
+  const stateBody = method('processObservedPlaybackState:');
+  expect(state).toContain('[strongSelf processObservedPlaybackState:observedState]');
+  expect(stateBody).not.toContain('_startPositionApplied = YES');
+  expect(stateBody).toContain('[self advanceResumeRestoreObservedAt:0 position:0]');
   const time = method('mediaPlayerTimeChanged:');
-  expect(time).toContain('generation==self->_viewGeneration');
-  expect(time).toContain('[sessionId isEqual:self->_sessionId]');
-  expect(time).toContain('source == self->_player');
-  expect(time).toContain('[self advanceResumeRestoreObservedAt:observedAt position:observedPosition]');
+  const timeBody = method('processObservedTimeAt:');
+  expect(time).toContain('generation==strongSelf->_viewGeneration');
+  expect(time).toContain('[sessionId isEqual:strongSelf->_sessionId]');
+  expect(time).toContain('source == strongSelf->_player');
+  expect(time).toContain('[strongSelf processObservedTimeAt:observedAt position:observedPosition playing:playingAtCallback]');
+  expect(timeBody).toContain('[self advanceResumeRestoreObservedAt:observedAt position:position]');
   expect(time.indexOf('NSInteger observedPosition=MAX(0,source.time.intValue)')).toBeLessThan(time.indexOf('dispatch_async'));
 });
 test('all emitted checkpoint-bearing frames retain actual position but gate duration', () => {
@@ -42,18 +46,21 @@ test('all emitted checkpoint-bearing frames retain actual position but gate dura
 test('pause suspends writes; errors protect checkpoint but definitive EOF completes resume', () => {
   expect(restore.indexOf('_player.state==VLCMediaPlayerStatePaused')).toBeLessThan(restore.indexOf('_player.position='));
   expect(restore).toContain('_resumeRestoreStartedAt+=now-_resumePausedAt');
-  expect(method('mediaPlayerStateChanged:').match(/_resumeRestoreFailed=!self->_startPositionApplied/g)).toHaveLength(1);
-  const ended = method('mediaPlayerStateChanged:').split('case VLCMediaPlayerStateEnded:')[1].split('case VLCMediaPlayerStateStopped:')[0];
-  expect(ended).toContain('_naturalEndReached=YES');
-  expect(ended).toContain('_startPositionApplied=YES; self->_startPositionMs=0');
-  expect(ended).toContain('_resumeManualAwaitingTime=NO');
+  const stateBody = method('processObservedPlaybackState:');
+  expect(stateBody.match(/_resumeRestoreFailed=!self->_startPositionApplied/g)).toHaveLength(1);
+  const ended = stateBody.split('case VLCMediaPlayerStateEnded:')[1].split('case VLCMediaPlayerStateStopped:')[0];
+  expect(ended).toContain('[self completeNaturalPlaybackEnd]');
+  const naturalEnd = method('completeNaturalPlaybackEnd');
+  expect(naturalEnd).toContain('_naturalEndReached=YES');
+  expect(naturalEnd).toContain('_startPositionApplied=YES; self->_startPositionMs=0');
+  expect(naturalEnd).toContain('_resumeManualAwaitingTime=NO');
   expect(method('releaseCurrentMedia')).toContain('_startPositionApplied=YES; _startPositionMs=0');
 });
 test('explicit valid user seeking supersedes resume without delayed seek timers', () => {
   expect(method('skipBy:')).toContain('[self cancelPendingResumeForManualSeek]');
   expect(method('seekToValue:')).toContain('[self cancelPendingResumeForManualSeek]');
   expect(source).toContain('recognizer.state == UIGestureRecognizerStateEnded && (_naturalEndReached || _player.isSeekable)');
-  expect(source).toMatch(/\[self cancelPendingResumeForManualSeek\];\s+_player.time/);
+  expect(source).toMatch(/\[self cancelPendingResumeForManualSeek\];[\s\S]{0,240}_player\.time/);
   expect(restore).not.toMatch(/dispatch_after|scheduledTimer/);
   expect(method('refreshProgress')).toContain('[self advanceResumeRestoreObservedAt:0 position:0]');
 });

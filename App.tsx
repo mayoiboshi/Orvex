@@ -21,7 +21,7 @@ import {LibraryImportMenu} from './src/ui/LibraryImportMenu';
 import {ImportToast, type ImportCounts} from './src/ui/ImportToast';
 import {BrandHeading} from './src/ui/BrandHeading';
 import {playbackHistoryCaption} from './src/media/playbackDisplay';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Slider from '@react-native-community/slider';
 import {
   AccessibilityInfo,
@@ -68,13 +68,18 @@ import {
   type PlaybackEvent,
 } from './src/native/OrvexVLCPlayer';
 import {
+  emptyLibraryState,
   addImportedMedia,
   checkpointPlayback,
-  emptyLibraryState,
   isContinuingPlayback,
   type ImportedMedia,
   type LibraryStateV1,
 } from './src/media/libraryState';
+import {
+  setMiniPlaybackFrame,
+  useMiniPlaybackFrame,
+} from './src/media/miniPlaybackStore';
+import {ErrorBoundary} from './src/ui/ErrorBoundary';
 import {
   sortLibraryMedia,
   type LibrarySortField,
@@ -126,9 +131,10 @@ import {
   saveReduceTransparency,
 } from './src/settings/transparencyPreferenceStore';
 import {
-  defaultPlayerPreferences,
+  getPlayerPreferencesSnapshot,
   loadPlayerPreferences,
-  savePlayerPreferences,
+  subscribePlayerPreferences,
+  updatePlayerPreferences,
   type PlaybackRate,
   type PlayerPreferences,
   type ReopenBehavior,
@@ -155,10 +161,13 @@ function libraryPageInset(width: number): number {
 
 function App() {
   const systemScheme = useColorScheme();
+  const dark = systemScheme === 'dark';
 
   return (
     <SafeAreaProvider>
-      <HomeScreen systemDark={systemScheme === 'dark'} />
+      <ErrorBoundary dark={dark} title="应用界面暂时遇到问题" actionLabel="重新加载">
+        <HomeScreen systemDark={dark} />
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
@@ -190,9 +199,14 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const [appearanceIssue, setAppearanceIssue] = useState('');
   const [showContinue, setShowContinue] = useState(true);
   const [homeCustomizeVisible, setHomeCustomizeVisible] = useState(false);
-  const [reopenBehavior, setReopenBehavior] = useState<ReopenBehavior>('resume');
-  const [autoNext, setAutoNext] = useState(false);
-  const [touchGestures, setTouchGestures] = useState(true);
+  const sharedPreferences = useSyncExternalStore(
+    subscribePlayerPreferences,
+    getPlayerPreferencesSnapshot,
+    getPlayerPreferencesSnapshot,
+  );
+  const reopenBehavior: ReopenBehavior = sharedPreferences.reopen ?? 'resume';
+  const autoNext = sharedPreferences.autoNext;
+  const touchGestures = sharedPreferences.touchGestures;
   const [reduceTransparency, setReduceTransparency] = useState(false);
   const [systemReduceTransparency, setSystemReduceTransparency] = useState(false);
   const [transparencyPreferenceIssue, setTransparencyPreferenceIssue] = useState('');
@@ -264,7 +278,6 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     sessionId: string;
     playing: boolean;
   } | null>(null);
-  const [miniPlaybackFrame, setMiniPlaybackFrame] = useState<PlaybackEvent | null>(null);
   const [activePlayerMedia, setActivePlayerMedia] = useState<ImportedMedia | null>(null);
   const libraryRef = useRef(library);
   const folderIndexRef = useRef(folderIndex);
@@ -293,8 +306,6 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const transparencyRevisionRef = useRef(0);
   const librarySortQueueRef = useRef<Promise<void>>(Promise.resolve());
   const librarySortRevisionRef = useRef(0);
-  const autoNextRevisionRef = useRef(0);
-  const touchGesturesRevisionRef = useRef(0);
   const sequenceRef = useRef(0);
   const miniTransportSequenceRef = useRef(0);
   const dark = appearance === 'system' ? systemDark : appearance === 'dark';
@@ -359,23 +370,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const revision = autoNextRevisionRef.current;
-    const touchRevision = touchGesturesRevisionRef.current;
-    loadPlayerPreferences()
-      .then(saved => {
-        if (active && autoNextRevisionRef.current === revision) {
-          setReopenBehavior(saved.reopen ?? 'resume');
-          setAutoNext(saved.autoNext);
-        }
-        if (active && touchGesturesRevisionRef.current === touchRevision) {
-          setTouchGestures(saved.touchGestures);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    loadPlayerPreferences().catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -477,14 +472,22 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       });
   }
 
+  function changeReopenBehavior(behavior: ReopenBehavior) {
+    if (getPlayerPreferencesSnapshot().reopen !== behavior) {
+      updatePlayerPreferences({reopen: behavior}).catch(() => undefined);
+    }
+  }
+
   function changeAutoNext(enabled: boolean) {
-    autoNextRevisionRef.current += 1;
-    setAutoNext(enabled);
+    if (getPlayerPreferencesSnapshot().autoNext !== enabled) {
+      updatePlayerPreferences({autoNext: enabled}).catch(() => undefined);
+    }
   }
 
   function changeTouchGestures(enabled: boolean) {
-    touchGesturesRevisionRef.current += 1;
-    setTouchGestures(enabled);
+    if (getPlayerPreferencesSnapshot().touchGestures !== enabled) {
+      updatePlayerPreferences({touchGestures: enabled}).catch(() => undefined);
+    }
   }
 
   function checkpointPlaybackBeforeSwitch() {
@@ -1005,9 +1008,9 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       ended,
     });
     libraryRef.current = next;
-    setLibrary(next);
     if (shouldPersist) {
       lastPersistAtRef.current = now;
+      setLibrary(next);
       persistSnapshot(next);
     }
 
@@ -1437,39 +1440,41 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             libraryReady={libraryReady}
           />
         ) : (
-          <SettingsPage
-            nativeSettings={systemTabs}
-            onDetailChange={setSettingsDepth}
-            bottomInset={rootSourceBottomInset}
-            detailBottomInset={floatingPlayerVisible ? bottomOverlayInset : 0}
-            dark={dark}
-            foreground={foreground}
-            secondary={secondary}
-            accent={accent}
-            appearance={appearance}
-            onAppearanceChange={changeAppearance}
-            appearanceIssue={appearanceIssue}
-            reduceTransparency={reduceTransparency}
-            systemReduceTransparency={systemReduceTransparency}
-            transparencyPreferenceIssue={transparencyPreferenceIssue}
-            onReduceTransparencyChange={changeReduceTransparency}
-            showContinue={showContinue}
-            onShowContinueChange={changeShowContinue}
-            onReopenBehaviorChange={setReopenBehavior}
-            onAutoNextChange={changeAutoNext}
-            miniPlayerEnabled={miniPlayerEnabled} miniPlayerReady={miniPlayerReady} miniPlayerIssue={miniPlayerIssue} onMiniPlayerEnabledChange={changeMiniPlayerEnabled}
-            onTouchGesturesChange={changeTouchGestures}
-            homePreferenceIssue={homePreferenceIssue}
-            metadataSnapshot={metadataSnapshot}
-            metadataReady={metadataReady}
-            metadataInitError={metadataInitError}
-            onResetCatalog={confirmCatalogReset}
-            resetCatalogDisabled={catalogResetBusy || playerOpen || Boolean(activePlayerMedia) || folderBusy}
-            resetCatalogMessage={catalogResetMessage}
-            onRetryMetadataInitialization={() => setMetadataInitAttempt(value => value + 1)}
-            onAutomaticMetadataChange={enabled => metadataController.setAutomatic(enabled).catch(() => undefined)}
-            onRetryMetadata={() => metadataController.retryFailed().catch(() => undefined)}
-          />
+          <ErrorBoundary dark={dark} title="设置页面遇到问题" actionLabel="返回首页" onRecover={() => { setSettingsDepth(0); setTab('home'); }}>
+            <SettingsPage
+              nativeSettings={systemTabs}
+              onDetailChange={setSettingsDepth}
+              bottomInset={rootSourceBottomInset}
+              detailBottomInset={floatingPlayerVisible ? bottomOverlayInset : 0}
+              dark={dark}
+              foreground={foreground}
+              secondary={secondary}
+              accent={accent}
+              appearance={appearance}
+              onAppearanceChange={changeAppearance}
+              appearanceIssue={appearanceIssue}
+              reduceTransparency={reduceTransparency}
+              systemReduceTransparency={systemReduceTransparency}
+              transparencyPreferenceIssue={transparencyPreferenceIssue}
+              onReduceTransparencyChange={changeReduceTransparency}
+              showContinue={showContinue}
+              onShowContinueChange={changeShowContinue}
+              onReopenBehaviorChange={changeReopenBehavior}
+              onAutoNextChange={changeAutoNext}
+              miniPlayerEnabled={miniPlayerEnabled} miniPlayerReady={miniPlayerReady} miniPlayerIssue={miniPlayerIssue} onMiniPlayerEnabledChange={changeMiniPlayerEnabled}
+              onTouchGesturesChange={changeTouchGestures}
+              homePreferenceIssue={homePreferenceIssue}
+              metadataSnapshot={metadataSnapshot}
+              metadataReady={metadataReady}
+              metadataInitError={metadataInitError}
+              onResetCatalog={confirmCatalogReset}
+              resetCatalogDisabled={catalogResetBusy || playerOpen || Boolean(activePlayerMedia) || folderBusy}
+              resetCatalogMessage={catalogResetMessage}
+              onRetryMetadataInitialization={() => setMetadataInitAttempt(value => value + 1)}
+              onAutomaticMetadataChange={enabled => metadataController.setAutomatic(enabled).catch(() => undefined)}
+              onRetryMetadata={() => metadataController.retryFailed().catch(() => undefined)}
+            />
+          </ErrorBoundary>
         )}
       </ThumbnailVisibilityViewport>
       </View>
@@ -1590,39 +1595,41 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
               </View>
             </View>
             </> : null}
-            <PlayerPage
-              portraitChrome={portraitPlayer}
-              onClose={leavePlayer}
-              dark={dark}
-              foreground={foreground}
-              secondary={secondary}
-              accent={accent}
-              wide={wide}
-              screenWidth={width}
-              request={playbackRequest}
-              folderRoots={folderIndex.roots}
-              folderEntries={joinedFolderEntries}
-              mediaCatalog={libraryMediaWithFolderGrants}
-              metadataRecords={metadataSnapshot.state.records}
-              history={library.history}
-              playerVisible={playerOpen}
-              touchGestures={touchGestures}
-              miniTransportRequest={miniTransportRequest}
-              reduceTransparency={reduceTransparency || systemReduceTransparency}
-              opaqueColor={dark ? '#151C28' : '#FFFFFF'}
-              onQueueSelect={index => {
-                const request = playbackRequest;
-                if (!request?.queue) return;
-                if (index < 0 || index >= request.queue.length || index === request.queueIndex) return;
-                const currentQueue = request.queue.map(item => attachReferenceAccess(item, libraryRef.current,
-                  folderIndexRef.current, referenceGrantsRef.current));
-                openPlayer(currentQueue[index], undefined, currentQueue, index, true, request.queueKind);
-              }}
-              onBrowseOpen={(item, queue, queueIndex, queueKind) =>
-                openPlayer(item, undefined, queue, queueIndex, true, queueKind)
-              }
-              onPlaybackEvent={event => {if (playbackCallbackEpoch === catalogEpochRef.current) handlePlaybackEventRef.current(event);}}
-            />
+            <ErrorBoundary dark={dark} title="播放器遇到意外错误" actionLabel="关闭播放器" onError={checkpointPlaybackBeforeSwitch} onRecover={closePlayer}>
+              <PlayerPage
+                portraitChrome={portraitPlayer}
+                onClose={leavePlayer}
+                dark={dark}
+                foreground={foreground}
+                secondary={secondary}
+                accent={accent}
+                wide={wide}
+                screenWidth={width}
+                request={playbackRequest}
+                folderRoots={folderIndex.roots}
+                folderEntries={joinedFolderEntries}
+                mediaCatalog={libraryMediaWithFolderGrants}
+                metadataRecords={metadataSnapshot.state.records}
+                history={library.history}
+                playerVisible={playerOpen}
+                touchGestures={touchGestures}
+                miniTransportRequest={miniTransportRequest}
+                reduceTransparency={reduceTransparency || systemReduceTransparency}
+                opaqueColor={dark ? '#151C28' : '#FFFFFF'}
+                onQueueSelect={index => {
+                  const request = playbackRequest;
+                  if (!request?.queue) return;
+                  if (index < 0 || index >= request.queue.length || index === request.queueIndex) return;
+                  const currentQueue = request.queue.map(item => attachReferenceAccess(item, libraryRef.current,
+                    folderIndexRef.current, referenceGrantsRef.current));
+                  openPlayer(currentQueue[index], undefined, currentQueue, index, true, request.queueKind);
+                }}
+                onBrowseOpen={(item, queue, queueIndex, queueKind) =>
+                  openPlayer(item, undefined, queue, queueIndex, true, queueKind)
+                }
+                onPlaybackEvent={event => {if (playbackCallbackEpoch === catalogEpochRef.current) handlePlaybackEventRef.current(event);}}
+              />
+            </ErrorBoundary>
           </ThumbnailVisibilityViewport>
         </OrvexEdgeBackView>
         </ThumbnailVisibilityProvider>
@@ -1683,7 +1690,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             foreground={foreground}
             secondary={secondary}
             accent={accent}
-            frame={miniPlaybackFrame?.sessionId === currentSessionIdRef.current ? miniPlaybackFrame : null}
+            sessionId={currentSessionIdRef.current}
             onExpand={() => setPlayerPresentation(true)}
             onTogglePlayback={toggleMiniPlayerPlayback}
             onClose={closePlayer}
@@ -1692,17 +1699,19 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       ) : null}
       {importToast ? <ImportToast counts={importToast} bottom={Math.max(bottomOverlayInset, insets.bottom) + 8}
         foreground={foreground} secondary={secondary} onExpire={expireImportToast} /> : null}
-      <AnimeMetadataSheet
-        visible={metadataTarget !== null}
-        media={metadataTarget ?? []}
-        records={metadataSnapshot.state.records}
-        controller={metadataController}
-        dark={dark}
-        foreground={foreground}
-        secondary={secondary}
-        accent={accent}
-        onClose={() => setMetadataTarget(null)}
-      />
+      <ErrorBoundary dark={dark} title="资料面板遇到问题" actionLabel="关闭" onRecover={() => setMetadataTarget(null)}>
+        <AnimeMetadataSheet
+          visible={metadataTarget !== null}
+          media={metadataTarget ?? []}
+          records={metadataSnapshot.state.records}
+          controller={metadataController}
+          dark={dark}
+          foreground={foreground}
+          secondary={secondary}
+          accent={accent}
+          onClose={() => setMetadataTarget(null)}
+        />
+      </ErrorBoundary>
     </View>
     </ThumbnailVisibilityProvider>
     </OrvexGlassSurfaceProvider>
@@ -1732,7 +1741,7 @@ function MiniPlayerCard({
   foreground,
   secondary,
   accent,
-  frame,
+  sessionId,
   onExpand,
   onTogglePlayback,
   onClose,
@@ -1742,11 +1751,12 @@ function MiniPlayerCard({
   foreground: string;
   secondary: string;
   accent: string;
-  frame: PlaybackEvent | null;
+  sessionId: string | null;
   onExpand: () => void;
   onTogglePlayback: () => void;
   onClose: () => void;
 }) {
+  const frame = useMiniPlaybackFrame(sessionId);
   const playing = frame?.isPlaying === true;
   const positionMs = Math.max(0, frame?.positionMs ?? 0);
   const durationMs = Math.max(0, frame?.durationMs ?? 0);
@@ -2935,11 +2945,15 @@ function PlayerPage({
   onBrowseOpen: (media: ImportedMedia, queue?: ImportedMedia[], queueIndex?: number, queueKind?: 'folder-directory' | 'collection') => void;
   onPlaybackEvent: (event: PlaybackEvent) => void;
 }) {
-  const [preferences, setPreferences] = useState<PlayerPreferences>(defaultPlayerPreferences);
+  const sharedPreferences = useSyncExternalStore(
+    subscribePlayerPreferences,
+    getPlayerPreferencesSnapshot,
+    getPlayerPreferencesSnapshot,
+  );
   const [activeSessionId, setActiveSessionId] = useState<string | null>(request?.sessionId ?? null);
   const [nativeGeneration, setNativeGeneration] = useState<string | null>(null);
-  const [currentRate, setCurrentRate] = useState<PlaybackRate>(1);
-  const [currentFit, setCurrentFit] = useState<VideoFit>('full');
+  const [currentRate, setCurrentRate] = useState<PlaybackRate>(sharedPreferences.rate);
+  const [currentFit, setCurrentFit] = useState<VideoFit>(sharedPreferences.fit);
   const [stageWidth, setStageWidth] = useState(screenWidth);
   const [portraitPlaying, setPortraitPlaying] = useState<boolean | null>(null);
   const [portraitDuration, setPortraitDuration] = useState(0);
@@ -3081,7 +3095,6 @@ function PlayerPage({
     loadPlayerPreferences()
       .then(saved => {
         if (!active) return;
-        setPreferences(saved);
         setCurrentRate(saved.rate);
         setCurrentFit(saved.fit);
       })
@@ -3090,6 +3103,11 @@ function PlayerPage({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (pendingCommand.current?.type !== 'rate') setCurrentRate(sharedPreferences.rate);
+    if (pendingCommand.current?.type !== 'fit') setCurrentFit(sharedPreferences.fit);
+  }, [sharedPreferences.rate, sharedPreferences.fit]);
 
   useEffect(() => {
     setActiveSessionId(request?.sessionId ?? null);
@@ -3290,10 +3308,10 @@ function PlayerPage({
     restoreSubtitleDelayForCurrentGeneration();
   }, [activeSessionId, controlStatus, nativeGeneration, restoreSubtitleDelayForCurrentGeneration, subtitlePreferenceReady, tracks?.subtitleReady]);
 
-  function persistApplied(next: PlayerPreferences) {
+  function persistApplied(patch: Partial<PlayerPreferences>) {
     preferenceQueue.current = preferenceQueue.current
       .catch(() => undefined)
-      .then(() => savePlayerPreferences(next))
+      .then(() => updatePlayerPreferences(patch))
       .then(() => setControlStatus('已应用并保存'))
       .catch(() => setControlStatus('已应用，但偏好保存失败'));
   }
@@ -3550,7 +3568,7 @@ function PlayerPage({
           setCurrentRate(applied);
           if (pendingCommand.current?.type === 'rate' &&
               pendingCommand.current.id === event.controlRequestId) {
-            persistApplied({rate: applied, fit: currentFit, reopen: preferences.reopen, autoNext: preferences.autoNext, touchGestures});
+            persistApplied({rate: applied});
           } else {
             setControlStatus('VLC 已应用保存的速度');
           }
@@ -3561,7 +3579,7 @@ function PlayerPage({
         setCurrentFit(applied);
         if (pendingCommand.current?.type === 'fit' &&
             pendingCommand.current.id === event.controlRequestId) {
-          persistApplied({rate: currentRate, fit: applied, reopen: preferences.reopen, autoNext: preferences.autoNext, touchGestures});
+          persistApplied({fit: applied});
         } else {
           setControlStatus('VLC 已应用保存的画面适配');
         }
@@ -3604,8 +3622,8 @@ function PlayerPage({
           accessibilityLabel={fullscreen ? '全屏播放' : '播放器播放'}
           startPositionMs={request?.positionMs ?? 0}
           sessionId={request?.sessionId}
-          preferredRate={preferences.rate}
-          preferredFit={preferences.fit}
+          preferredRate={sharedPreferences.rate}
+          preferredFit={sharedPreferences.fit}
           controlCommand={controlCommand}
           touchGestures={touchGestures}
           playerVisible={playerVisible}
@@ -4456,7 +4474,7 @@ function PlaybackDefaultsSettings({
   onTouchGesturesChange: (enabled: boolean) => void;
   miniPlayerEnabled: boolean; miniPlayerReady: boolean; miniPlayerIssue: string; onMiniPlayerEnabledChange: (enabled: boolean) => void;
 }) {
-  const {preferences, ready, issue, save} = usePlayerPreferencesEditor();
+  const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
   const reopenAnchor = useRef<React.ComponentRef<typeof View>>(null);
   const rateAnchor = useRef<React.ComponentRef<typeof View>>(null);
   const fitAnchor = useRef<React.ComponentRef<typeof View>>(null);
@@ -4479,7 +4497,7 @@ function PlaybackDefaultsSettings({
       },
       index => {
         const selectedRate = rates[index];
-        if (selectedRate !== undefined) save({...preferences, rate: selectedRate});
+        if (selectedRate !== undefined) update({rate: selectedRate});
       },
     );
   }
@@ -4508,7 +4526,7 @@ function PlaybackDefaultsSettings({
         const selectedBehavior = behaviors[index]?.value;
         if (selectedBehavior !== undefined) {
           onReopenBehaviorChange(selectedBehavior);
-          save({...preferences, reopen: selectedBehavior});
+          update({reopen: selectedBehavior});
         }
       },
     );
@@ -4535,7 +4553,7 @@ function PlaybackDefaultsSettings({
       },
       index => {
         const selectedFit = fits[index]?.value;
-        if (selectedFit !== undefined) save({...preferences, fit: selectedFit});
+        if (selectedFit !== undefined) update({fit: selectedFit});
       },
     );
   }
@@ -4580,7 +4598,7 @@ function PlaybackDefaultsSettings({
           disabled={!ready}
           onValueChange={enabled => {
             onTouchGesturesChange(enabled);
-            save({...preferences, touchGestures: enabled});
+            update({touchGestures: enabled});
           }}
           trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
         />
@@ -4600,7 +4618,7 @@ function PlaybackDefaultsSettings({
           disabled={!ready}
           onValueChange={enabled => {
             onAutoNextChange(enabled);
-            save({...preferences, autoNext: enabled});
+            update({autoNext: enabled});
           }}
           trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
         />
