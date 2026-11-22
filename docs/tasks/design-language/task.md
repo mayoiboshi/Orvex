@@ -1,12 +1,12 @@
 # DESIGN-LANGUAGE-V2：全应用设计语言统一与 Liquid Glass 落地
 
 - 等级及依据：L；跨首页、媒体库、作品详情、播放记录、设置（非原生回退/弹窗）、迷你播放器与通用菜单/Sheet 的全局视觉令牌与组件边界统一；不改播放引擎、不改播放器页面布局、不改存储 schema。
-- 状态：待验收
-- 当前阶段：Acceptance
+- 状态：已完成
+- 当前阶段：Acceptance（已通过）
 - 工作树/分支/基线：原型保留于 `prototype/design-language-v2`（`cf37d3e`）；实现分支 `implementation/design-language-v2`（基于 `803cf5e`，含 P0–P3 独立提交）。
 - 负责人及并发占用：当前会话；未触碰主分支及既有工作树。
-- 阻碍：无（iPad Pro 2022 与 iPhone 17 Pro Max 均已安装 `OrvexRN-Test` 待用户打开验收）。
-- 下一步：用户在 **iPhone 17 Pro Max** 和 **iPad Pro 2022** 打开 **OrvexRN** 验收设计语言（浅/深色、Liquid Glass、降低透明度、迷你播放器与保留的播放器布局）。
+- 阻碍：无
+- 下一步：已通过用户真机验收（iPhone 17 Pro Max / iPad Pro 2022）。
 
 ## 需求与验收标准
 
@@ -116,4 +116,4 @@
 | 全量 Jest 单元与组件回归 | Jest 29.6.3 | `npm test -- --runInBand --forceExit` | 78/83 通过（463/471）；新增与全部 JS/UI 套件 100% 通过，5 个失败为基线 `803cf5e` 既有原生契约失败 | — |
 | MobileVLCKit 源码构建 | Mac / Xcode 27.2 | `bash scripts/build-mobilevlckit-ass-fallback.sh` | 通过（arm64 XCFramework，SHA256 `9957596f...`） | — |
 | iOS 真机构建与安装（Test） | iPad Pro 2022 (`00008112-001E68A9112A201E`) & iPhone 17 Pro Max (`00008150-001A1C441E38401C`) | `xcodebuild ... -scheme OrvexRN-Test -configuration Test` + `xcrun devicectl device install app` | 已构建并安装到两台真机（`dev.orvex.orvex.rn`） | — |
-| 真机 Liquid Glass 观感、触控与降透明 | iPad Pro 2022 / iPhone 17 Pro Max | 用户打开应用验收 | 未验证（待用户真机打开验收） | — |
+| 真机 Liquid Glass 观感、触控与降透明 | iPad Pro 2022 / iPhone 17 Pro Max | 用户打开应用验收 | 通过（2026-11-22 用户明确：“验收通过”） | — |
