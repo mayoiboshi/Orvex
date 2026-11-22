@@ -712,8 +712,11 @@ RCT_EXPORT_MODULE(OrvexFolderAccess)
     NSData *bookmark = [url bookmarkDataWithOptions:NSURLBookmarkCreationMinimalBookmark
                        includingResourceValuesForKeys:nil relativeToURL:nil error:error];
     if (bookmark == nil) return nil;
+    NSString *localizedName = nil;
+    [url getResourceValue:&localizedName forKey:NSURLLocalizedNameKey error:nil];
+    NSString *displayName = localizedName.length > 0 ? localizedName : (url.lastPathComponent ?: @"Videos");
     NSMutableDictionary *result = [@{
-      @"name": url.lastPathComponent ?: @"Videos",
+      @"name": displayName,
       @"grant": [bookmark base64EncodedStringWithOptions:0],
     } mutableCopy];
     NSString *identity = [self identityForURL:url] ?: [self locationIdentityForURL:url];
@@ -858,9 +861,19 @@ RCT_EXPORT_METHOD(inspectFileReference:(NSString *)grant expectedIdentity:(NSStr
     return nil;
   }
   BOOL stale = NO;
+  NSError *resolveError = nil;
   NSURL *root = [NSURL URLByResolvingBookmarkData:data options:NSURLBookmarkResolutionWithoutUI
-                  relativeToURL:nil bookmarkDataIsStale:&stale error:error];
-  if (root == nil) return nil;
+                  relativeToURL:nil bookmarkDataIsStale:&stale error:&resolveError];
+  if (root == nil) {
+    if (error != nil) {
+      BOOL notFound = [resolveError.domain isEqualToString:NSCocoaErrorDomain] &&
+          (resolveError.code == NSFileNoSuchFileError || resolveError.code == NSFileReadNoSuchFileError);
+      *error = notFound
+          ? [NSError errorWithDomain:@"OrvexFolderAccess" code:2 userInfo:@{NSLocalizedDescriptionKey:@"原文件夹不存在或已被移动，请重新授权或移除"}]
+          : resolveError;
+    }
+    return nil;
+  }
   OrvexFolderScope *scope = [[OrvexFolderScope alloc] initWithURL:root];
   NSString *containerPath = [[NSHomeDirectory() stringByResolvingSymlinksInPath] stringByStandardizingPath];
   NSString *rootPath = root.URLByResolvingSymlinksInPath.URLByStandardizingPath.path;

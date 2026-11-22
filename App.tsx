@@ -13,6 +13,8 @@ import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
 import {buildHomeViewModel} from './src/home/homeViewModel';
 import {HomePage} from './src/home/HomePage';
 import {GlassCard, MediaCover, PrimaryButton, SectionHeading} from './src/ui/mediaComponents';
+import {getOrvexTheme} from './src/ui/designTokens';
+import {SurfaceCard} from './src/ui/surfaces';
 import {formatTime, localMediaCaption} from './src/media/displayFormat';
 import {styles} from './src/ui/styles';
 import {LibraryImportMenu} from './src/ui/LibraryImportMenu';
@@ -93,9 +95,9 @@ import {
   type FolderRootV1,
 } from './src/media/folderLibrary';
 import {folderAccess} from './src/media/folderAccess';
-import {canonicalCandidates, ingestReference, reconcileFolderMedia, resolveFolderMediaId} from './src/media/referenceCatalog';
+import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, removeReferenceSource, resolveFolderMediaId} from './src/media/referenceCatalog';
 import {attachReferenceAccess, folderCanonicalHint, mediaForFolderEntry, uniqueCanonicalQueue} from './src/media/referenceAccess';
-import {loadFileReferenceGrants, saveFileReferenceGrant, type FileReferenceGrant} from './src/media/fileReferenceStore';
+import {loadFileReferenceGrants, removeFileReferenceGrant, saveFileReferenceGrant, type FileReferenceGrant} from './src/media/fileReferenceStore';
 import { AnimeMetadataSheet } from './src/metadata/AnimeMetadataSheet';
 import { MetadataController, type MetadataControllerSnapshot } from './src/metadata/metadataController';
 import { MetadataSettingsControls } from './src/metadata/MetadataSettingsControls';
@@ -296,9 +298,10 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const sequenceRef = useRef(0);
   const miniTransportSequenceRef = useRef(0);
   const dark = appearance === 'system' ? systemDark : appearance === 'dark';
-  const foreground = dark ? '#F5F7FB' : '#18202B';
-  const secondary = dark ? '#B7C0CE' : '#596575';
-  const accent = dark ? '#91B5FF' : '#366DC2';
+  const theme = getOrvexTheme(dark);
+  const foreground = theme.label;
+  const secondary = theme.labelSecondary;
+  const accent = theme.accent;
 
   useEffect(() => {
     if (selectedWorkKey && !selectedWork) setSelectedWorkKey(null);
@@ -792,6 +795,8 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           nextLibrary = result.state;
           if (entry.available && observedPaths?.has(entry.path)) observedMediaIds.add(result.mediaId);
         }
+        const activeEntryIds = new Set(entries.filter(entry => entry.rootId === root.id).map(entry => entry.id));
+        nextLibrary = pruneRemovedFolderEntries(nextLibrary, root.id, activeEntryIds);
         if (await publishCatalog(nextLibrary, epoch) && previousIds &&
             epoch === catalogEpochRef.current && folderOperationRef.current === operation) {
           const alreadyImported = [...observedMediaIds].filter(id => previousIds.has(id)).length;
@@ -870,6 +875,57 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       await scanFolderRoot(updated);
     } catch (error) {
       setFolderIssue(error instanceof Error ? error.message : '重新授权失败');
+    }
+  }
+
+  async function removeDeadReferenceMedia(mediaId: string, sourceId?: string) {
+    if (catalogResetLock.current) return;
+    const operationEpoch = catalogEpochRef.current;
+    await serializeCatalog(async () => {
+      if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+      if (sourceId) {
+        await removeFileReferenceGrant(sourceId).catch(() => undefined);
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+        if (sourceId in referenceGrantsRef.current) {
+          const rest = {...referenceGrantsRef.current};
+          delete rest[sourceId];
+          referenceGrantsRef.current = rest;
+          setReferenceGrants(rest);
+        }
+      }
+      const nextLibrary = removeReferenceSource(libraryRef.current, mediaId, sourceId);
+      await publishCatalog(nextLibrary, operationEpoch);
+    });
+  }
+
+  async function removeFolderRoot(root: FolderRootV1) {
+    if (catalogResetLock.current || folderBusy) return;
+    const operation = ++folderOperationRef.current;
+    const operationEpoch = catalogEpochRef.current;
+    setFolderBusy(true);
+    setFolderIssue('');
+    try {
+      await revokeSubtitleDirectoryRootTrust(root.id);
+      await serializeCatalog(async () => {
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== operation) return;
+        const nextIndex: FolderLibraryV1 = {
+          schemaVersion: 1,
+          roots: folderIndexRef.current.roots.filter(item => item.id !== root.id),
+          entries: folderIndexRef.current.entries.filter(item => item.rootId !== root.id),
+        };
+        await saveFolderLibrary(nextIndex);
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== operation) return;
+        folderIndexRef.current = nextIndex;
+        setFolderIndex(nextIndex);
+        const nextLibrary = pruneRemovedFolderEntries(libraryRef.current, root.id, new Set());
+        await publishCatalog(nextLibrary, operationEpoch);
+      });
+    } catch (error) {
+      if (folderOperationRef.current === operation) {
+        setFolderIssue(error instanceof Error ? error.message : '移除文件夹失败');
+      }
+    } finally {
+      if (folderOperationRef.current === operation) setFolderBusy(false);
     }
   }
 
@@ -1021,7 +1077,12 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           if (attempt !== referenceOpenSequence.current || epoch !== catalogEpochRef.current || catalogResetLock.current) return;
           if (resolved.folderGrant && resolved.folderPath) {
             openPlayer({...resolved, fileGrant: undefined}, positionMs, queue, queueIndex, queueMove, queueKind, true);
-          } else Alert.alert('视频引用暂不可用', '请重新选择原视频授权；现有记录和进度保留。');
+          } else {
+            Alert.alert('视频引用暂不可用', '原文件可能已被移动或删除。你可以从媒体库移除此条目，或保留记录后重新授权原文件。', [
+              {text: '保留', style: 'cancel'},
+              {text: '从媒体库移除', style: 'destructive', onPress: () => { removeDeadReferenceMedia(resolved.id, sourceId).catch(() => undefined); }},
+            ]);
+          }
         });
         return;
       }
@@ -1224,7 +1285,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     >
     <ThumbnailVisibilityProvider>
     <View
-      style={[styles.screen, { backgroundColor: dark ? '#0B0E15' : '#EEF2F7' }]}
+      style={[styles.screen, { backgroundColor: theme.canvas }]}
     >
       <StatusBar barStyle={dark || (playerOpen && portraitPlayer) ? 'light-content' : 'dark-content'} />
       <View testID="tab-root-edge-backdrop" style={styles.tabRootLayer}
@@ -1336,6 +1397,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             onCancelFolderScan={cancelFolderScan}
             onScanFolderRoot={scanFolderRoot}
             onReauthorizeFolderRoot={reauthorizeFolderRoot}
+            onRemoveFolderRoot={removeFolderRoot}
             media={availableLibraryMedia}
             works={currentWorks}
             history={library.history}
@@ -1479,7 +1541,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           accessibilityElementsHidden={!playerOpen}
           style={[
             styles.playerOverlay,
-            {backgroundColor: dark ? '#0B0E15' : '#EEF2F7'},
+            {backgroundColor: theme.canvas},
             playerOpen ? styles.playerOverlayVisible : styles.playerOverlayHidden,
           ]}
         >
@@ -1708,7 +1770,7 @@ function MiniPlayerCard({
         onPress={onExpand}
         style={styles.miniPlayerMain}
       >
-        <View style={[styles.miniPlayerArtwork, {backgroundColor: dark ? '#23364D' : '#E1EAF3'}]}>
+        <View style={[styles.miniPlayerArtwork, {backgroundColor: getOrvexTheme(dark).artworkPlaceholder}]}>
           <OrvexSymbol
             accessibilityElementsHidden
             importantForAccessibility="no"
@@ -1799,6 +1861,7 @@ function LibraryPage({
   onCancelFolderScan,
   onScanFolderRoot,
   onReauthorizeFolderRoot,
+  onRemoveFolderRoot,
 }: {
   dark: boolean;
   foreground: string;
@@ -1833,12 +1896,13 @@ function LibraryPage({
   onCancelFolderScan: () => void;
   onScanFolderRoot: (root: FolderRootV1) => void;
   onReauthorizeFolderRoot: (root: FolderRootV1) => void;
+  onRemoveFolderRoot?: (root: FolderRootV1) => void;
 }) {
   const [browsingRootId, setBrowsingRootId] = useState<string | null>(null);
   const [browsingPath, setBrowsingPath] = useState('');
   const [librarySearchRowSize, setLibrarySearchRowSize] = useState(librarySearchMenuMinSize);
-  const folderActionsRef = useRef({roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot});
-  folderActionsRef.current = {roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot};
+  const folderActionsRef = useRef({roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot});
+  folderActionsRef.current = {roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot};
   const filteredMedia = sortLibraryMedia(
     filterAnimeLibraryMedia(media, history, query, onlyUnplayed, metadataRecords),
     sortField,
@@ -1902,13 +1966,28 @@ function LibraryPage({
           compactLibrary={compactLibrary} onCompactLibraryChange={onCompactLibraryChange}
           sortField={sortField} onSortFieldChange={onSortFieldChange}
           sortDescending={sortDescending} onSortDirectionChange={onSortDirectionChange}
-          folders={folderRoots.map(root => ({id: root.id, name: root.name,
-            count: folderEntries.filter(entry => entry.rootId === root.id && !entry.directory).length,
-            issue: root.issue, active: browsingRootId === root.id}))}
+          folders={folderRoots.map((root, index) => {
+            const rootEntries = folderEntries.filter(entry => entry.rootId === root.id);
+            const duplicateName = folderRoots.filter(item => item.name === root.name).length > 1;
+            const hintEntry = duplicateName
+              ? (rootEntries.find(entry => entry.directory) ?? rootEntries[0])
+              : undefined;
+            const hint = duplicateName
+              ? (hintEntry ? hintEntry.path.split('/')[0] : `#${index + 1}`)
+              : '';
+            return {
+              id: root.id,
+              name: hint ? `${root.name} · ${hint}` : root.name,
+              count: rootEntries.filter(entry => !entry.directory).length,
+              issue: root.issue,
+              active: browsingRootId === root.id,
+            };
+          })}
           folderBusy={folderBusy}
           onBrowseFolder={(id: string) => {const current = folderActionsRef.current; if (!current.libraryReady || !current.roots.some(root => root.id === id)) return; setBrowsingRootId(id); setBrowsingPath('');}}
           onScanFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy) current.scan(root);}}
           onReauthorizeFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy) current.reauthorize(root);}}
+          onRemoveFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy && current.remove) { if (browsingRootId === id) { setBrowsingRootId(null); setBrowsingPath(''); } current.remove(root); }}}
         />
       </View>
       {folderBusy && folderScanProgress ? (
@@ -2093,7 +2172,7 @@ function LibraryPage({
           </ThumbnailVisibilityViewport>
         )
       ) : (
-        <GlassCard dark={dark} contentStyle={styles.emptyCard}>
+        <SurfaceCard dark={dark} contentStyle={styles.emptyCard}>
           <View style={styles.emptyIconLarge}>
             <OrvexSymbol
               accessibilityElementsHidden
@@ -2136,7 +2215,7 @@ function LibraryPage({
               点右上角＋导入视频或文件夹。视频保留在原位置。
             </Text>
           ) : null}
-        </GlassCard>
+        </SurfaceCard>
       )}
     </View>
   );
@@ -2175,12 +2254,12 @@ function WorkDetailPage({
   return (
     <View testID="work-episode-detail" style={styles.pageBody}>
       {work.subject ? (
-        <GlassCard dark={dark} contentStyle={styles.metadataWorkSummary}>
+        <SurfaceCard dark={dark} contentStyle={[styles.cardContent, styles.metadataWorkSummary]}>
           <Text style={[styles.cardTitle, {color: foreground}]}>{work.subject.nameCn || work.subject.name}</Text>
           {work.subject.nameCn && work.subject.nameCn !== work.subject.name ? <Text style={[styles.bodyText, {color: secondary}]}>{work.subject.name}</Text> : null}
           <Text style={[styles.bodyText, {color: secondary}]}>资料来源：Bangumi · subject {work.subject.id}</Text>
           <Text style={[styles.bodyText, {color: secondary}]}>{[work.subject.platform, work.subject.date, work.subject.score !== null ? `${work.subject.score.toFixed(1)} 分` : '评分未知', work.subject.totalEpisodes ? `${work.subject.totalEpisodes} 集` : '集数未知'].filter(Boolean).join(' · ')}</Text>
-        </GlassCard>
+        </SurfaceCard>
       ) : null}
       <SectionHeading title={work.episodeBased ? '分集' : '文件'} action={`${work.files.length} 个文件`} foreground={foreground} secondary={secondary} />
       {work.episodeBased && work.files.length > 0 ? (
@@ -2303,7 +2382,7 @@ function HistoryPage({
           })}
         </ThumbnailVisibilityViewport>
       ) : (
-        <GlassCard dark={dark} contentStyle={styles.emptyCard}>
+        <SurfaceCard dark={dark} contentStyle={styles.emptyCard}>
           <View style={styles.emptyIconLarge}>
             <OrvexSymbol
               accessibilityElementsHidden
@@ -2322,7 +2401,7 @@ function HistoryPage({
             从媒体库播放视频后，可在这里查看进度并继续观看。
           </Text>
           <PrimaryButton label="前往媒体库" accent={accent} onPress={onOpenLibrary} />
-        </GlassCard>
+        </SurfaceCard>
       )}
     </View>
   );
@@ -2376,8 +2455,7 @@ function MediaRow({
   workCoverKey?: string;
 }) {
   return (
-    <View style={styles.mediaRow}>
-      <OrvexGlassSurface style={StyleSheet.absoluteFill} />
+    <SurfaceCard dark={dark} style={styles.mediaRow}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={actionLabel ?? `播放 ${media.name}`}
@@ -2479,7 +2557,7 @@ function MediaRow({
           <Text style={[styles.mediaRowPlaybackLabel, {color: foreground}]}>{metadataActionLabel}</Text>
         </Pressable>
       ) : null}
-    </View>
+    </SurfaceCard>
   );
 }
 
@@ -4320,9 +4398,9 @@ function SettingsGroup({
   return (
     <View style={styles.settingsGroup}>
       <Text style={[styles.sectionTitle, { color: foreground }]}>{title}</Text>
-      <GlassCard dark={dark} contentStyle={styles.settingsCard}>
+      <SurfaceCard dark={dark} contentStyle={styles.settingsCard}>
         {children}
-      </GlassCard>
+      </SurfaceCard>
     </View>
   );
 }

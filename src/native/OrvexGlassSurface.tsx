@@ -2,6 +2,7 @@ import React, {createContext, useContext} from 'react';
 import type {ViewProps} from 'react-native';
 
 import NativeOrvexGlassSurface from '../../specs/OrvexGlassSurfaceNativeComponent';
+import {getOrvexTheme} from '../ui/designTokens';
 
 type GlassAppearance = {
   reduceTransparency: boolean;
@@ -10,7 +11,7 @@ type GlassAppearance = {
 
 const GlassAppearanceContext = createContext<GlassAppearance>({
   reduceTransparency: false,
-  opaqueColor: '#FFFFFF',
+  opaqueColor: getOrvexTheme(false).surfaceElevated,
 });
 
 export function OrvexGlassSurfaceProvider({
@@ -26,7 +27,7 @@ export function OrvexGlassSurfaceProvider({
     <GlassAppearanceContext.Provider
       value={{
         reduceTransparency,
-        opaqueColor: dark ? '#151C28' : '#FFFFFF',
+        opaqueColor: getOrvexTheme(dark).surfaceElevated,
       }}
     >
       {children}

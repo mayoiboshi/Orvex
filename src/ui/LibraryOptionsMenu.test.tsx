@@ -17,7 +17,7 @@ const props = (): LibraryOptionsMenuProps => ({
   workView: true, onWorkViewChange: jest.fn(), onlyUnplayed: false, onOnlyUnplayedChange: jest.fn(),
   compactLibrary: false, onCompactLibraryChange: jest.fn(), sortField: 'added', onSortFieldChange: jest.fn(),
   sortDescending: true, onSortDirectionChange: jest.fn(), folders: [{id: 'f1', name: '本地', count: 4, active: true}],
-  folderBusy: false, onBrowseFolder: jest.fn(), onScanFolder: jest.fn(), onReauthorizeFolder: jest.fn(),
+  folderBusy: false, onBrowseFolder: jest.fn(), onScanFolder: jest.fn(), onReauthorizeFolder: jest.fn(), onRemoveFolder: jest.fn(),
 });
 
 test('native ellipsis groups existing actions with selection state and exact folder callbacks', async () => {
@@ -50,12 +50,13 @@ test('native ellipsis groups existing actions with selection state and exact fol
     expect(p.onSortDirectionChange).toHaveBeenCalledTimes(1);
     expect(p.onCompactLibraryChange).toHaveBeenCalledWith(true);
     expect(p.onOnlyUnplayedChange).toHaveBeenCalledWith(true);
-    for (const label of ['浏览文件夹', '重新扫描', '重新授权']) {
+    for (const label of ['浏览文件夹', '重新扫描', '重新授权', '移除文件夹']) {
       await act(() => tree.root.findAllByType(Button).find(n => n.props.label === label)!.props.onPress());
     }
     expect(p.onBrowseFolder).toHaveBeenCalledWith('f1');
     expect(p.onScanFolder).toHaveBeenCalledWith('f1');
     expect(p.onReauthorizeFolder).toHaveBeenCalledWith('f1');
+    expect(p.onRemoveFolder).toHaveBeenCalledWith('f1');
   } finally {await act(() => tree.unmount());}
 });
 

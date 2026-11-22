@@ -229,11 +229,9 @@ test('reconciliation preserves IDs on a unique file identity and retains entries
   });
 });
 
-test('a complete readable scan marks removed rows unavailable without deleting them', () => {
+test('a complete readable scan removes entries no longer present in the folder', () => {
   const previous = [rootEntry('00000000-0000-4000-8000-000000000041', 'Removed.mkv')];
-  expect(reconcileFolderScan(root.id, previous, [])).toEqual([
-    {...previous[0], available: false},
-  ]);
+  expect(reconcileFolderScan(root.id, previous, [])).toEqual([]);
 });
 
 test('reconciliation never merges same-titled copies without an identity', () => {
@@ -264,7 +262,7 @@ test('reconciliation does not reuse identity-bearing entries when identity is am
     raw: {name: entry.path.split('/').pop()!, directory: false, identity: entry.identity, size: entry.size, modifiedAtMs: entry.modifiedAtMs},
   })));
   expect(result.filter(entry => entry.available).map(entry => entry.id)).not.toEqual(existing.map(entry => entry.id));
-  expect(result.filter(entry => !entry.available).map(entry => entry.id)).toEqual(existing.map(entry => entry.id));
+  expect(result.some(entry => existing.some(old => old.id === entry.id))).toBe(false);
 });
 
 test('a missing native identity cannot make an identity-bearing path reuse the old playback ID', () => {
@@ -273,8 +271,7 @@ test('a missing native identity cannot make an identity-bearing path reuse the o
     path: existing.path,
     raw: {name: 'Show.mkv', directory: false, size: existing.size, modifiedAtMs: existing.modifiedAtMs},
   }], [], () => '00000000-0000-4000-8000-000000000032');
-  expect(result.find(entry => entry.available)?.id).toBe('00000000-0000-4000-8000-000000000032');
-  expect(result.find(entry => !entry.available)?.id).toBe(existing.id);
+  expect(result.map(entry => entry.id)).toEqual(['00000000-0000-4000-8000-000000000032']);
 });
 
 test('a new or ambiguous native identity cannot path-match an identity-less old row', () => {
@@ -283,8 +280,7 @@ test('a new or ambiguous native identity cannot path-match an identity-less old 
     path: existing.path,
     raw: {name: 'Show.mkv', directory: false, identity: 'volume:new-file', size: existing.size, modifiedAtMs: existing.modifiedAtMs},
   }], [], () => '00000000-0000-4000-8000-000000000062');
-  expect(result.find(entry => entry.available)?.id).toBe('00000000-0000-4000-8000-000000000062');
-  expect(result.find(entry => !entry.available)?.id).toBe(existing.id);
+  expect(result.map(entry => entry.id)).toEqual(['00000000-0000-4000-8000-000000000062']);
 });
 
 test('unknown folder index schema resets without touching the imported library key', async () => {

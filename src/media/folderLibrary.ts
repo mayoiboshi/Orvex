@@ -352,8 +352,7 @@ export function reconcileFolderScan(
     return failedPaths.includes('');
   };
   const retained = old
-    .filter(entry => !used.has(entry.id))
-    .map(entry => ({...entry, available: preserveUnseen || hasFailedAncestor(entry.path) ? entry.available : false}));
+    .filter(entry => !used.has(entry.id) && (preserveUnseen || hasFailedAncestor(entry.path)));
   return [
     ...previous.filter(entry => entry.rootId !== rootId),
     ...seen,

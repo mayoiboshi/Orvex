@@ -1,4 +1,5 @@
 import {HomeGlassButton} from '../ui/HomeGlassButton';
+import {getOrvexTheme, orvexRadius} from '../ui/designTokens';
 import React, {useMemo, useRef, useState} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -55,11 +56,12 @@ function Editor({onClose, modules, loaded, error, onSave, onRetry, media, histor
     if (target < 0 || target >= next.length) return current;
     [next[index], next[target]] = [next[target], next[index]]; return next;
   });
-  const rootBackground = dark ? '#151D29' : '#F1F5FA';
-  const rowBackground = dark ? '#FFFFFF08' : '#FFFFFF70';
+  const theme = getOrvexTheme(dark);
+  const rootBackground = theme.canvas;
+  const rowBackground = theme.surface;
   const unselectedBackground = 'transparent';
-  const selectedBackground = dark ? '#283B53' : '#DAE9FF';
-  const dangerColor = dark ? '#FFB1B1' : '#A92323';
+  const selectedBackground = theme.accentSoft;
+  const dangerColor = theme.danger;
   const colors = {color: foreground};
   const muted = {color: secondary};
   const button = (label: string, onPress: () => void, disabled = false, danger = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled: disabled || saving}} disabled={disabled || saving} onPress={onPress} style={[s.button, (disabled || saving) && s.disabled]}><Text style={[s.buttonText, {color: danger ? dangerColor : accent}]}>{label.startsWith('上移') ? '↑' : label.startsWith('下移') ? '↓' : label.startsWith('编辑') ? '编辑' : label.startsWith('删除') ? '删除' : label}</Text></Pressable>;
@@ -91,4 +93,4 @@ function Editor({onClose, modules, loaded, error, onSave, onRetry, media, histor
     </View>
   </Modal>;
 }
-const s = StyleSheet.create({root: {flex: 1}, header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, flexWrap: 'wrap'}, heading: {fontSize: 20, fontWeight: '700', flexShrink: 1}, content: {padding: 20, gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center'}, copy: {fontSize: 14, lineHeight: 22}, hint: {fontSize: 12, lineHeight: 18}, label: {fontSize: 16, fontWeight: '600'}, row: {padding: 14, borderRadius: 18, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12}, rowTitle: {flex: 1, minWidth: 140}, rowActions: {width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 4}, button: {minHeight: 44, paddingHorizontal: 12, paddingVertical: 12, justifyContent: 'center'}, buttonText: {fontSize: 14, fontWeight: '600'}, disabled: {opacity: 0.4}, form: {gap: 14, paddingTop: 16}, section: {fontSize: 18, fontWeight: '700'}, input: {borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 14, fontSize: 16, minHeight: 48}, filter: {gap: 8}, choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 8}, choice: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderRadius: 12}});
+const s = StyleSheet.create({root: {flex: 1}, header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, flexWrap: 'wrap'}, heading: {fontSize: 20, fontWeight: '700', flexShrink: 1}, content: {padding: 20, gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center'}, copy: {fontSize: 14, lineHeight: 22}, hint: {fontSize: 12, lineHeight: 18}, label: {fontSize: 16, fontWeight: '600'}, row: {padding: 14, borderRadius: orvexRadius.m, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12}, rowTitle: {flex: 1, minWidth: 140}, rowActions: {width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 4}, button: {minHeight: 44, paddingHorizontal: 12, paddingVertical: 12, justifyContent: 'center'}, buttonText: {fontSize: 14, fontWeight: '600'}, disabled: {opacity: 0.4}, form: {gap: 14, paddingTop: 16}, section: {fontSize: 18, fontWeight: '700'}, input: {borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 14, fontSize: 16, minHeight: 48}, filter: {gap: 8}, choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 8}, choice: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderRadius: 12}});

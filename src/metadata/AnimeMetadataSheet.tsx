@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {orvexDarkPalette, orvexLightPalette, orvexRadius} from '../ui/designTokens';
 import {
   ActivityIndicator,
   Image,
@@ -233,12 +234,12 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1}, rootDark: {backgroundColor: '#101722'}, rootLight: {backgroundColor: '#F2F5F9'}, header: {minHeight: 60, paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  root: {flex: 1}, rootDark: {backgroundColor: orvexDarkPalette.canvas}, rootLight: {backgroundColor: orvexLightPalette.canvas}, header: {minHeight: 60, paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   title: {fontSize: 20, fontWeight: '700'}, done: {minWidth: 56, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center'}, doneText: {fontSize: 16, fontWeight: '600'},
   content: {paddingHorizontal: 20, paddingBottom: 24, gap: 12}, scope: {fontSize: 17, fontWeight: '700'}, section: {fontSize: 16, fontWeight: '600', marginTop: 12},
-  copy: {fontSize: 14, lineHeight: 21}, copyStrong: {fontSize: 15, lineHeight: 21, fontWeight: '600'}, card: {padding: 14, borderRadius: 16, gap: 5, backgroundColor: 'rgba(128,140,160,0.10)'},
-  searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, fontSize: 16}, inputDark: {borderColor: '#3B4656'}, inputLight: {borderColor: '#CDD5E0'},
-  searchButton: {minWidth: 68, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: '#FFFFFF', fontWeight: '600'},
-  spinner: {paddingVertical: 12}, error: {fontSize: 14, lineHeight: 20}, errorDark: {color: '#FF9A9A'}, errorLight: {color: '#B42318'}, candidate: {flexDirection: 'row', gap: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, alignItems: 'center'}, candidateDark: {borderColor: '#394555'}, candidateLight: {borderColor: '#D5DCE6'},
-  posterFrame: {width: 66, height: 92, borderRadius: 8}, posterImage: {width: 66, height: 92, borderRadius: 8}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: '#263244'}, placeholderLight: {backgroundColor: '#E3E9F1'}, candidateCopy: {flex: 1, gap: 3}, retry: {minHeight: 40, alignItems: 'flex-start', justifyContent: 'center'}, ignore: {minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 6},
+  copy: {fontSize: 14, lineHeight: 21}, copyStrong: {fontSize: 15, lineHeight: 21, fontWeight: '600'}, card: {padding: 14, borderRadius: orvexRadius.m, gap: 5, backgroundColor: 'rgba(128,140,160,0.10)'},
+  searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, paddingHorizontal: 12, fontSize: 16}, inputDark: {borderColor: orvexDarkPalette.separator}, inputLight: {borderColor: orvexLightPalette.separator},
+  searchButton: {minWidth: 68, minHeight: 44, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: '#FFFFFF', fontWeight: '600'},
+  spinner: {paddingVertical: 12}, error: {fontSize: 14, lineHeight: 20}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger}, candidate: {flexDirection: 'row', gap: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.m, alignItems: 'center'}, candidateDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface}, candidateLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
+  posterFrame: {width: 66, height: 92, borderRadius: orvexRadius.xs}, posterImage: {width: 66, height: 92, borderRadius: orvexRadius.xs}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: orvexDarkPalette.artworkPlaceholder}, placeholderLight: {backgroundColor: orvexLightPalette.artworkPlaceholder}, candidateCopy: {flex: 1, gap: 3}, retry: {minHeight: 40, alignItems: 'flex-start', justifyContent: 'center'}, ignore: {minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', marginTop: 6},
 });

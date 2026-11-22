@@ -40,6 +40,7 @@ export function LibraryOptionsMenu(p: LibraryOptionsMenuProps) {
         ...(!p.folderBusy ? [
           {text: '重新扫描', onPress: () => p.onScanFolder(folder.id)},
           {text: '重新授权', onPress: () => p.onReauthorizeFolder(folder.id)},
+          ...(p.onRemoveFolder ? [{text: '移除文件夹', onPress: () => p.onRemoveFolder?.(folder.id)}] : []),
         ] : [{text: '文件夹操作进行中'}]),
       ] : [{text: '媒体库正在加载'}]),
     })) : [{text: '暂无已授权文件夹'}])},

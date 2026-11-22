@@ -55,6 +55,20 @@ export function saveFileReferenceGrant(sourceId: string, value: FileReferenceGra
     if (await AsyncStorage.getItem(KEY) !== next) throw new Error('File reference authorization save verification failed');
   });
 }
+/** Remove a single reference grant when the user deletes a dead reference from the library. */
+export function removeFileReferenceGrant(sourceId: string): Promise<void> {
+  if (!UUID.test(sourceId)) return Promise.resolve();
+  return serialized(async () => {
+    const grants = await read();
+    if (!(sourceId in grants)) return;
+    const rest = {...grants};
+    delete rest[sourceId];
+    const next = JSON.stringify({schemaVersion: 1, grants: rest});
+    await AsyncStorage.setItem(KEY, next);
+    if (await AsyncStorage.getItem(KEY) !== next) throw new Error('File reference authorization removal verification failed');
+  });
+}
+
 /** The caller blocks new registrations before invoking the confirmed catalog reset. */
 export function resetFileReferenceGrants(): Promise<void> {
   return serialized(async () => {
