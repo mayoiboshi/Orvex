@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orvex Glass · 设计语言 V2 交互原型</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- 左侧：原型控制面板 -->
+  <aside class="panel">
+    <h1>Orvex Glass V2</h1>
+    <p>统一全应用设计语言的 iOS 26 Liquid Glass 交互原型（离线模拟数据）。</p>
+
+    <h2>设备</h2>
+    <div class="seg">
+      <button data-set="device:iphone" class="on">iPhone 17</button>
+      <button data-set="device:ipad">iPad</button>
+    </div>
+
+    <h2>外观</h2>
+    <div class="seg">
+      <button data-set="appearance:light" class="on">浅色</button>
+      <button data-set="appearance:dark">深色</button>
+    </div>
+
+    <h2>无障碍 · 透明度</h2>
+    <div class="seg">
+      <button data-set="reduceT:false" class="on">标准玻璃</button>
+      <button data-set="reduceT:true">降低透明度</button>
+    </div>
+
+    <h2>快速跳转</h2>
+    <div class="jump">
+      <button data-jump="home">首页</button>
+      <button data-jump="library">媒体库</button>
+      <button data-jump="work">作品详情</button>
+      <button data-jump="history">播放记录</button>
+      <button data-jump="settings">设置</button>
+      <button data-jump="player">竖屏播放</button>
+      <button data-jump="landscape">横屏全屏</button>
+      <button data-jump="subs">字幕菜单</button>
+      <button data-jump="mini">迷你播放器</button>
+      <button data-jump="match">Bangumi 匹配</button>
+      <button data-jump="import">导入菜单</button>
+    </div>
+
+    <h2>原型边界</h2>
+    <p class="note">
+      • 本原型独立于生产入口，使用虚构作品与模拟进度。<br>
+      • 网页 <code>backdrop-filter</code> 仅用于演示层级、形态与动效；正式 iOS 实现必须使用 <code>UIGlassEffect</code> / SwiftUI <code>glassEffect</code>。<br>
+      • 画中画按钮仅占位展示视觉层级，不代表 PiP 已在默认版启用。
+    </p>
+  </aside>
+
+  <!-- 中间：设备舞台 -->
+  <main class="stage">
+    <div id="device" class="device iphone theme-light"></div>
+  </main>
+
+  <!-- 右侧：设计规范与现状对照 -->
+  <aside class="panel">
+    <h1>设计语言规范</h1>
+    <p>解决当前各页面圆角、字阶、卡片材质、顶栏形态割裂的问题。</p>
+
+    <h2>1. 玻璃使用铁律（Liquid Glass）</h2>
+    <div class="rule">
+      <b>仅导航与浮层用玻璃</b>
+      浮动标签栏、迷你播放器配件、顶栏操作胶囊、下拉菜单、Bottom Sheet、播放器视频浮控。
+    </div>
+    <div class="rule">
+      <b>内容层保持实色与高对比</b>
+      海报、剧集缩略图、设置分组列表、媒体来源行均为实色圆角容器，不与玻璃叠加，避免“脏糊”。
+    </div>
+    <div class="rule">
+      <b>三档材质语义</b>
+      Regular（导航/菜单/Sheet）· Clear（仅视频之上配合暗化遮罩）· Tinted（每屏至多 1 个主 CTA，如继续播放）。
+    </div>
+    <div class="rule">
+      <b>降低透明度无损回退</b>
+      点击左侧「降低透明度」可查看：所有玻璃统一退化为高对比不透明抬升面（<code>surface-elevated</code>）+ 1px 细边框。
+    </div>
+
+    <h2>2. 统一页面骨架</h2>
+    <div class="rule">
+      <b>四根页一致结构</b>
+      左上大标题（34pt）+ 副标题，右上浮动玻璃胶囊/圆钮，下方滚动边缘渐隐（Scroll Edge Effect），底部统一悬浮玻璃标签栏 + 独立搜索圆钮（iPad 移至顶部居中）。
+    </div>
+
+    <h2>3. 同心圆角体系</h2>
+    <div class="rad-demo">
+      <div style="border-radius:8px">8<br>XS</div>
+      <div style="border-radius:12px">12<br>S</div>
+      <div style="border-radius:16px">16<br>M</div>
+      <div style="border-radius:22px">22<br>L</div>
+      <div style="border-radius:28px">28<br>XL</div>
+      <div style="border-radius:999px">999<br>Cap</div>
+    </div>
+    <p class="note" style="margin-top:8px">收敛原代码 10+ 种散乱圆角（13/14/17/18/20/22/24/28），严格遵守内圆角 = 外圆角 - 内边距。</p>
+
+    <h2>4. 色彩令牌（语义化）</h2>
+    <div class="spec">
+      <div class="sw"><i style="background:#2F6BFF"></i><span>Accent 浅色 #2F6BFF / 深色 #6E9BFF</span></div>
+      <div class="sw"><i style="background:#F2F4F8"></i><span>Canvas 浅色 #F2F4F8 / 深色 #07090E</span></div>
+      <div class="sw"><i style="background:#FFFFFF"></i><span>Surface 浅色 #FFFFFF / 深色 #13161D</span></div>
+      <div class="sw"><i style="background:#E5484D"></i><span>Danger #E5484D / 深色 #FF6369</span></div>
+    </div>
+
+    <h2>5. 播放器布局保留</h2>
+    <div class="rule">
+      <b>保持现有 OrvexRN 播放页布局不变</b>
+      保留 iPhone 竖屏贴边 16:9 舞台、常驻左上返回 + 右上更多(⋯) + 底部单排紧凑控条（隐藏态 2pt 细进度线）及下方当前文件/目录筛选列表；保留横屏顶部轻标题、底部宽时间轴与集中传输控件、底部横向缩略图选集栏，以及 iPad 宽屏双栏。仅同步基础圆角/色板令牌，不重排布局。
+    </div>
+  </aside>
+
+  <script src="data.js"></script>
+  <script src="screens.js"></script>
+  <script src="player.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
