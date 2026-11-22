@@ -95,7 +95,7 @@ import {
   type FolderRootV1,
 } from './src/media/folderLibrary';
 import {folderAccess} from './src/media/folderAccess';
-import {canonicalCandidates, ingestReference, reconcileFolderMedia, resolveFolderMediaId} from './src/media/referenceCatalog';
+import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, resolveFolderMediaId} from './src/media/referenceCatalog';
 import {attachReferenceAccess, folderCanonicalHint, mediaForFolderEntry, uniqueCanonicalQueue} from './src/media/referenceAccess';
 import {loadFileReferenceGrants, saveFileReferenceGrant, type FileReferenceGrant} from './src/media/fileReferenceStore';
 import { AnimeMetadataSheet } from './src/metadata/AnimeMetadataSheet';
@@ -795,6 +795,8 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           nextLibrary = result.state;
           if (entry.available && observedPaths?.has(entry.path)) observedMediaIds.add(result.mediaId);
         }
+        const activeEntryIds = new Set(entries.filter(entry => entry.rootId === root.id).map(entry => entry.id));
+        nextLibrary = pruneRemovedFolderEntries(nextLibrary, root.id, activeEntryIds);
         if (await publishCatalog(nextLibrary, epoch) && previousIds &&
             epoch === catalogEpochRef.current && folderOperationRef.current === operation) {
           const alreadyImported = [...observedMediaIds].filter(id => previousIds.has(id)).length;

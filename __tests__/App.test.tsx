@@ -2609,6 +2609,12 @@ test('folder import reports committed new and existing videos, not folders, text
     scanRound = 1;
     await press('导入文件夹');
     expect(toast()).toBe('已添加 1 个视频。1 个已导入，不会重复导入');
+    const savedFolders = JSON.parse((await AsyncStorage.getItem('@orvex/folders/v1')) ?? '{}');
+    expect(savedFolders.entries.some((entry: {path: string}) => entry.path === 'Removed.mkv')).toBe(false);
+    expect(savedFolders.entries.some((entry: {path: string}) => entry.path === 'New.mkv')).toBe(true);
+    const savedLibrary = JSON.parse((await AsyncStorage.getItem('@orvex/library/v1')) ?? '{}');
+    expect(savedLibrary.media.some((item: {name: string}) => item.name === 'Removed.mkv')).toBe(false);
+    expect(savedLibrary.media.some((item: {name: string}) => item.name === 'New.mkv')).toBe(true);
   } finally {await ReactTestRenderer.act(() => renderer.unmount());}
 });
 

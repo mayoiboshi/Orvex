@@ -61,3 +61,31 @@ export function reconcileFolderMedia(state: LibraryStateV1, input: FolderMediaIn
     folderEntryId: input.entryId, folderPath: input.path, available: input.available,
   }, resolveFolderMediaId(state, input.rootId, input.entryId));
 }
+
+/** Remove folder-backed catalog sources and media rows whose entries were deleted from disk. */
+export function pruneRemovedFolderEntries(
+  state: LibraryStateV1,
+  rootId: string,
+  activeEntryIds: ReadonlySet<string>,
+): LibraryStateV1 {
+  const remainingSources = (state.catalogSources ?? []).filter(
+    source => !(source.kind === 'folder' && source.rootId === rootId && !activeEntryIds.has(source.entryId)),
+  );
+  const referencedMediaIds = new Set(remainingSources.map(source => source.mediaId));
+  const nextMedia = state.media.filter(row => {
+    if (row.sourceKind !== 'folder') return true;
+    const rowRootId = row.folderRootId ?? row.relativePath.split('/')[1];
+    if (rowRootId !== rootId) return true;
+    const rowEntryId = row.folderEntryId ?? row.relativePath.split('/')[2];
+    if (activeEntryIds.has(rowEntryId)) return true;
+    return referencedMediaIds.has(row.id);
+  });
+  if (nextMedia.length === state.media.length && remainingSources.length === (state.catalogSources ?? []).length) {
+    return state;
+  }
+  return parseLibraryState({
+    ...state,
+    media: nextMedia,
+    catalogSources: remainingSources,
+  });
+}

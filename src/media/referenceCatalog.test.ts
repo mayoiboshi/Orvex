@@ -1,5 +1,5 @@
 import {checkpointPlayback, emptyLibraryState, parseLibraryState} from './libraryState';
-import {canonicalCandidates, ingestReference, reconcileFolderMedia, resolveFolderMediaId} from './referenceCatalog';
+import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, resolveFolderMediaId} from './referenceCatalog';
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const identity = 'v1:document:volume-A:42';
 const reference = {sourceId: id(3), proposedMediaId: id(1), name: 'episode.mkv', importedAtMs: 1, canonicalIdentity: identity};
@@ -66,4 +66,16 @@ test('reconciling an existing entry preserves equal-date list ordering', () => {
   const order = second.state.media.map(row => row.id);
   const repeated = reconcileFolderMedia(second.state, {...folder, path: 'renamed.mkv'});
   expect(repeated.state.media.map(row => row.id)).toEqual(order);
+});
+
+test('pruneRemovedFolderEntries removes deleted folder media unless backed by another source', () => {
+  const added = reconcileFolderMedia(emptyLibraryState(), folder);
+  const pruned = pruneRemovedFolderEntries(added.state, folder.rootId, new Set());
+  expect(pruned.media).toEqual([]);
+  expect(pruned.catalogSources).toBeUndefined();
+
+  const sharedRef = ingestReference(added.state, {...reference, canonicalIdentity: undefined});
+  const withTwoSources = reconcileFolderMedia(sharedRef.state, {...folder, entryId: '00000000-0000-4000-8000-000000000009', path: 'other.mkv'});
+  const prunedShared = pruneRemovedFolderEntries(withTwoSources.state, folder.rootId, new Set());
+  expect(prunedShared.media.map(row => row.id)).toEqual([sharedRef.mediaId]);
 });
