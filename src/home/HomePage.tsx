@@ -234,7 +234,7 @@ export function HomePage({
                         {work.subject ? (
                           <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} posterUri={work.posterUrl ?? undefined} showFilename={false} />
                         ) : (
-                          <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} showFilename />
+                          <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} showFilename={false} />
                         )}
                         {work.subject ? (
                           <View style={homeStyles.posterBadge}>

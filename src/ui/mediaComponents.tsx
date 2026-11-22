@@ -53,7 +53,7 @@ export function MediaCover({media, dark, compact, backdrop = false, feature = fa
         style={[styles.mediaCoverGlyph, compact ? styles.mediaCoverGlyphCompact : undefined]}
       />
       ) : null}
-      {!defaultWorkCover && showFilename && !remotePosterVisible && !landscapeWidth && (!thumbnailReady || poster) ? (
+      {!defaultWorkCover && showFilename && !remotePosterVisible && !landscapeWidth && !thumbnailReady ? (
       <Text numberOfLines={compact ? 1 : 2} style={[styles.mediaCoverName, compact ? styles.mediaCoverNameCompact : undefined, {color: dark ? '#F3F6FA' : '#253347'}]}>
         {animeDisplayTitle(media.name)}
       </Text>
