@@ -117,3 +117,23 @@ test('removeReferenceSource removes dead single-file reference unless another so
   });
   expect(afterFolderPruned.media[0].folderEntryId).toBeUndefined();
 });
+
+test('reconcileFolderMediaBatch produces the same state and IDs as sequential reconcileFolderMedia', () => {
+  const {reconcileFolderMediaBatch} = require('./referenceCatalog') as typeof import('./referenceCatalog');
+  const second = {
+    ...folder,
+    entryId: '00000000-0000-4000-8000-000000000008',
+    path: 'Season 1/02.mkv',
+    name: '02.mkv',
+    importedAtMs: 1234,
+  };
+  const inputs = [folder, second];
+  let sequential = emptyLibraryState();
+  for (const item of inputs) {
+    sequential = reconcileFolderMedia(sequential, item).state;
+  }
+  const batched = reconcileFolderMediaBatch(emptyLibraryState(), inputs);
+  expect(batched.state).toEqual(sequential);
+  expect(batched.mediaIds.get(folder.entryId)).toBe(folder.entryId);
+  expect(batched.mediaIds.get(second.entryId)).toBe(second.entryId);
+});

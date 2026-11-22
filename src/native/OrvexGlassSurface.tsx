@@ -1,4 +1,4 @@
-import React, {createContext, useContext} from 'react';
+import React, {createContext, useContext, useMemo} from 'react';
 import type {ViewProps} from 'react-native';
 
 import NativeOrvexGlassSurface from '../../specs/OrvexGlassSurfaceNativeComponent';
@@ -23,13 +23,15 @@ export function OrvexGlassSurfaceProvider({
   dark: boolean;
   reduceTransparency: boolean;
 }) {
+  const value = useMemo<GlassAppearance>(
+    () => ({
+      reduceTransparency,
+      opaqueColor: getOrvexTheme(dark).surfaceElevated,
+    }),
+    [dark, reduceTransparency],
+  );
   return (
-    <GlassAppearanceContext.Provider
-      value={{
-        reduceTransparency,
-        opaqueColor: getOrvexTheme(dark).surfaceElevated,
-      }}
-    >
+    <GlassAppearanceContext.Provider value={value}>
       {children}
     </GlassAppearanceContext.Provider>
   );

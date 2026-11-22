@@ -146,6 +146,8 @@ export function ThumbnailVisibilityViewport({
   contentContainerStyle,
   showsHorizontalScrollIndicator,
   showsVerticalScrollIndicator,
+  onLayout: externalOnLayout,
+  onScroll: externalOnScroll,
   ...viewProps
 }: ViewProps & {
   children: React.ReactNode;
@@ -157,6 +159,7 @@ export function ThumbnailVisibilityViewport({
   contentContainerStyle?: ScrollViewProps['contentContainerStyle'];
   showsHorizontalScrollIndicator?: boolean;
   showsVerticalScrollIndicator?: boolean;
+  onScroll?: ScrollViewProps['onScroll'];
 }) {
   const scheduler = useContext(SchedulerContext);
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
@@ -250,7 +253,7 @@ export function ThumbnailVisibilityViewport({
     [queueLayoutRefresh],
   );
 
-  const onHostLayout = useCallback(() => {
+  const measureHost = useCallback(() => {
     const host = hostRef.current;
     if (!host) return;
     host.measureInWindow((x, y, width, height) => {
@@ -267,18 +270,26 @@ export function ThumbnailVisibilityViewport({
       if (root) scheduler?.notifyScroll();
     });
   }, [refreshVisibility, root, rootBottomInset, scheduler]);
+  const onHostLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      externalOnLayout?.(event);
+      measureHost();
+    },
+    [externalOnLayout, measureHost],
+  );
   useEffect(() => {
-    if (root) onHostLayout();
-  }, [onHostLayout, root]);
+    if (root) measureHost();
+  }, [measureHost, root]);
   const onHorizontalScroll = useCallback(
     (event: Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]) => {
+      externalOnScroll?.(event);
       offsetRef.current = {
         x: event.nativeEvent.contentOffset.x,
         y: event.nativeEvent.contentOffset.y,
       };
       scheduler?.notifyScroll();
     },
-    [scheduler],
+    [externalOnScroll, scheduler],
   );
 
   return (

@@ -602,7 +602,7 @@ static NSURL *OrvexURLForAuthorizedReference(NSString *fileGrant, NSString *iden
   return folderFile;
 }
 
-@interface OrvexFolderAccessModule : NSObject <RCTBridgeModule, UIDocumentPickerDelegate>
+@interface OrvexFolderAccessModule : NSObject <RCTBridgeModule, RCTInvalidating, UIDocumentPickerDelegate>
 @end
 
 @implementation OrvexFolderAccessModule {
@@ -623,6 +623,21 @@ RCT_EXPORT_MODULE(OrvexFolderAccess)
     _scopes = [NSMutableDictionary new];
   }
   return self;
+}
+
+- (void)invalidate
+{
+  if (_folderQueue != nil) {
+    dispatch_async(_folderQueue, ^{
+      [self->_scopes removeAllObjects];
+    });
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{
+    self->_picker.delegate = nil;
+    self->_picker = nil;
+    self->_pendingResolve = nil;
+    self->_pendingReject = nil;
+  });
 }
 
 - (dispatch_queue_t)methodQueue { return _folderQueue; }
@@ -805,10 +820,18 @@ RCT_EXPORT_METHOD(inspectFileReference:(NSString *)grant expectedIdentity:(NSStr
     });
     return;
   }
-  NSError *error = nil;
-  NSDictionary *selection = [self selectionForURL:url error:&error];
-  if (selection != nil) { if (resolve != nil) resolve(selection); }
-  else if (reject != nil) reject(@"folder_bookmark", error.localizedDescription ?: @"无法保存文件夹授权", error);
+  __weak __typeof__(self) weakSelf = self;
+  dispatch_async(_folderQueue, ^{
+    __strong __typeof__(weakSelf) strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      if (reject != nil) reject(@"invalidated", @"目录模块已释放", nil);
+      return;
+    }
+    NSError *error = nil;
+    NSDictionary *selection = [strongSelf selectionForURL:url error:&error];
+    if (selection != nil) { if (resolve != nil) resolve(selection); }
+    else if (reject != nil) reject(@"folder_bookmark", error.localizedDescription ?: @"无法保存文件夹授权", error);
+  });
 }
 
 - (NSURL *)resolveFolderPath:(NSString *)path scope:(OrvexFolderScope *)scope error:(NSError **)error
@@ -932,10 +955,15 @@ RCT_EXPORT_METHOD(acquireFolder:(NSString *)grant resolver:(RCTPromiseResolveBlo
 
 RCT_EXPORT_METHOD(listFolder:(NSString *)handle path:(NSString *)path resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 {
+  if (![handle isKindOfClass:NSString.class] || handle.length == 0) {
+    if (reject != nil) reject(@"folder_handle", @"目录授权已失效，请重新授权", nil);
+    return;
+  }
   OrvexFolderScope *scope = _scopes[handle];
   if (scope == nil) { reject(@"folder_handle", @"目录授权已失效，请重新授权", nil); return; }
+  NSString *safePath = [path isKindOfClass:NSString.class] ? path : @"";
   NSError *error = nil;
-  NSURL *directory = [self resolveFolderPath:path ?: @"" scope:scope error:&error];
+  NSURL *directory = [self resolveFolderPath:safePath scope:scope error:&error];
   if (directory == nil) { reject(@"folder_path", error.localizedDescription ?: @"目录位置无效", error); return; }
   NSSet<NSURLResourceKey> *keys = [NSSet setWithObjects:NSURLIsDirectoryKey, NSURLIsRegularFileKey,
       NSURLIsSymbolicLinkKey, NSURLIsPackageKey, NSURLFileSizeKey, NSURLContentModificationDateKey,
@@ -989,8 +1017,10 @@ RCT_EXPORT_METHOD(listFolder:(NSString *)handle path:(NSString *)path resolver:(
 
 RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 {
-  [_scopes removeObjectForKey:handle];
-  resolve(nil);
+  if ([handle isKindOfClass:NSString.class] && handle.length > 0) {
+    [_scopes removeObjectForKey:handle];
+  }
+  if (resolve != nil) resolve(nil);
 }
 
 @end
@@ -1067,6 +1097,7 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
 @property(nonatomic, copy) NSString *indexPath;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary<NSString *, id> *> *index;
 @property(nonatomic, assign) BOOL indexLoaded;
+@property(nonatomic, assign) BOOL savePending;
 + (instancetype)sharedCache;
 - (void)requestMediaId:(NSString *)mediaId
           relativePath:(NSString *)relativePath
@@ -1157,11 +1188,24 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
 
 - (void)saveIndex
 {
+  _savePending = NO;
   NSData *data = [NSPropertyListSerialization dataWithPropertyList:_index
                                                            format:NSPropertyListBinaryFormat_v1_0
                                                           options:0
                                                             error:nil];
   [data writeToFile:_indexPath options:NSDataWritingAtomic error:nil];
+}
+
+- (void)scheduleSaveIndex
+{
+  if (_savePending) return;
+  _savePending = YES;
+  __weak __typeof__(self) weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), _queue, ^{
+    __strong __typeof__(weakSelf) strongSelf = weakSelf;
+    if (strongSelf == nil || !strongSelf->_savePending) return;
+    [strongSelf saveIndex];
+  });
 }
 
 - (void)pruneCache
@@ -1256,24 +1300,28 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
   double durationMs = length.intValue;
 #endif
   OrvexThumbnailWaiter *waiter = [OrvexThumbnailWaiter new];
-  OrvexScopedThumbnailer *thumbnailer = [OrvexScopedThumbnailer thumbnailerWithMedia:media andDelegate:waiter];
-  thumbnailer.sourceScope = folderScope;
-  thumbnailer.completionOwner = waiter;
-  thumbnailer.thumbnailWidth = 480;
-  thumbnailer.thumbnailHeight = 270;
+  VLCMediaThumbnailer *rawThumbnailer = [OrvexScopedThumbnailer thumbnailerWithMedia:media andDelegate:waiter];
+  OrvexScopedThumbnailer *thumbnailer = [rawThumbnailer isKindOfClass:OrvexScopedThumbnailer.class]
+      ? (OrvexScopedThumbnailer *)rawThumbnailer : nil;
+  if (thumbnailer != nil) {
+    thumbnailer.sourceScope = folderScope;
+    thumbnailer.completionOwner = waiter;
+  }
+  rawThumbnailer.thumbnailWidth = 480;
+  rawThumbnailer.thumbnailHeight = 270;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   // Prefer the precise bounded time over a float position for long media.
   int64_t snapshotTimeMs = OrvexModernThumbnailTimeMs(durationMs);
   if (snapshotTimeMs > 0)
-    thumbnailer.snapshotTime = [VLCTime timeWithNumber:@(snapshotTimeMs)];
-  else thumbnailer.snapshotPosition = 0.15f;
+    rawThumbnailer.snapshotTime = [VLCTime timeWithNumber:@(snapshotTimeMs)];
+  else rawThumbnailer.snapshotPosition = 0.15f;
 #else
-  thumbnailer.snapshotPosition = durationMs > 0 ? MIN(0.15, 90000.0 / durationMs) : 0.15;
+  rawThumbnailer.snapshotPosition = durationMs > 0 ? MIN(0.15, 90000.0 / durationMs) : 0.15;
 #endif
   // VLC's own parse/thumbnail timeout NSTimers need a live run loop. Only
   // startup runs on main; decoding remains in VLC and waiting stays on our queue.
   dispatch_async(dispatch_get_main_queue(), ^{
-    [thumbnailer fetchThumbnail];
+    [rawThumbnailer fetchThumbnail];
   });
   // Bounded caller wait; a timed-out caller never revokes an in-flight producer's
   // source access. The producer completes its own success/failure cleanup.
@@ -1282,7 +1330,7 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
   if (dispatch_semaphore_wait(waiter.semaphore, timeout) != 0) {
     // Serial with fetch, including if the main queue was stalled. The real
     // producer keeps the file scope until its parser is destroyed.
-    dispatch_async(dispatch_get_main_queue(), ^{ [thumbnailer cancel]; });
+    dispatch_async(dispatch_get_main_queue(), ^{ [rawThumbnailer cancel]; });
     return nil;
   }
 #else
@@ -1327,7 +1375,7 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
           NSDictionary *cachedAttributes = [[NSFileManager defaultManager] attributesOfItemAtPath:cachedPath error:nil];
           cache.index[fileName] = @{ @"size": cachedAttributes[NSFileSize] ?: @0,
                                      @"access": @([NSDate date].timeIntervalSince1970) };
-          [cache saveIndex];
+          [cache scheduleSaveIndex];
           image = cached;
         } else {
           [cache.index removeObjectForKey:fileName];
@@ -1341,7 +1389,7 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
             [cache pruneCache];
             image = generated;
           } else {
-            [cache saveIndex];
+            [cache scheduleSaveIndex];
           }
         }
       }
@@ -1689,6 +1737,21 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
       if (emitter) emitter->onThumbnailReady({mediaId.UTF8String ?: ""});
     }
   }];
+}
+
+- (void)prepareForRecycle
+{
+  _requestGeneration += 1;
+  _requestPending = NO;
+  _visible = NO;
+  _imageView.image = nil;
+  _mediaId = nil;
+  _relativePath = nil;
+  _folderGrant = nil;
+  _folderPath = nil;
+  _fileGrant = nil;
+  _fileIdentity = nil;
+  [super prepareForRecycle];
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
@@ -3290,21 +3353,25 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSKeyValueChangeKey, id> *)change context:(void *)context
 {
   if (context == OrvexOutputVolumeObservationContext && [keyPath isEqualToString:@"outputVolume"]) {
-    double oldValue = [change[NSKeyValueChangeOldKey] respondsToSelector:@selector(doubleValue)]
-        ? [change[NSKeyValueChangeOldKey] doubleValue] : _audioSession.outputVolume;
-    double newValue = [change[NSKeyValueChangeNewKey] respondsToSelector:@selector(doubleValue)]
-        ? [change[NSKeyValueChangeNewKey] doubleValue] : _audioSession.outputVolume;
-    NSUInteger observationEpoch = _volumeObservationEpoch;
-    NSUInteger generation = _viewGeneration;
-    NSString *session = [_sessionId copy];
-    __weak RCTOrvexVLCPlayer *weakSelf = self;
+    NSNumber *oldNumber = [change[NSKeyValueChangeOldKey] respondsToSelector:@selector(doubleValue)]
+        ? change[NSKeyValueChangeOldKey] : nil;
+    NSNumber *newNumber = [change[NSKeyValueChangeNewKey] respondsToSelector:@selector(doubleValue)]
+        ? change[NSKeyValueChangeNewKey] : nil;
+    __weak __typeof__(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
-      RCTOrvexVLCPlayer *strongSelf = weakSelf;
-      if (strongSelf != nil && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
+      __strong __typeof__(weakSelf) strongSelf = weakSelf;
+      if (strongSelf == nil) return;
+      double currentVolume = strongSelf->_audioSession.outputVolume;
+      double oldValue = oldNumber != nil ? oldNumber.doubleValue : currentVolume;
+      double newValue = newNumber != nil ? newNumber.doubleValue : currentVolume;
+      NSUInteger observationEpoch = strongSelf->_volumeObservationEpoch;
+      NSUInteger generation = strongSelf->_viewGeneration;
+      NSString *session = [strongSelf->_sessionId copy];
+      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
           !OrvexVolumeCallbackCurrent(strongSelf->_observingSystemVolume, strongSelf->_volumeObservationEpoch, observationEpoch,
               strongSelf->_viewGeneration, generation, [session isEqualToString:strongSelf->_sessionId],
               [strongSelf phoneVolumeObservationAllowed])) return;
-      if (strongSelf != nil && strongSelf->_playerVisible && strongSelf->_sessionId.length > 0) {
+      if (strongSelf->_playerVisible && strongSelf->_sessionId.length > 0) {
         [strongSelf emitDisplayLevelChanged:@"systemVolume"
                                      value:[NSString stringWithFormat:@"%.0f", [strongSelf currentOutputVolumePercent]]];
         if (fabs(oldValue - newValue) > 0.001 && strongSelf->_player.isPlaying &&
@@ -6502,12 +6569,15 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   NSUInteger request=++_sourceOpenRequest;
   NSUInteger generation=_viewGeneration;
   NSString *previousSession=[_sessionId copy];
-  if(fileGrant.length || (folderGrant.length && fileIdentity.length)) {
+  if(fileGrant.length || folderGrant.length) {
+    BOOL useAuthorizedReference = fileGrant.length || (folderGrant.length && fileIdentity.length);
     __weak RCTOrvexVLCPlayer *weakSelf=self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
       OrvexFolderScope *scope=nil; NSError *error=nil;
-      NSURL *url=OrvexURLForAuthorizedReference(fileGrant,fileIdentity,folderGrant,folderPath,&scope,&error);
-      if(!url) error=OrvexFileReferenceError(5); // Never forward provider URLs in localized errors.
+      NSURL *url = useAuthorizedReference
+          ? OrvexURLForAuthorizedReference(fileGrant,fileIdentity,folderGrant,folderPath,&scope,&error)
+          : OrvexURLForFolderPath(folderGrant,folderPath,&scope,&error);
+      if(useAuthorizedReference && !url) error=OrvexFileReferenceError(5); // Never forward provider URLs in localized errors.
       dispatch_async(dispatch_get_main_queue(), ^{
         RCTOrvexVLCPlayer *owner=weakSelf;
         if(!owner || owner->_sourceOpenRequest!=request || owner->_viewGeneration!=generation ||
@@ -6521,11 +6591,10 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     return;
   }
   OrvexFolderScope *scope=nil; NSError *error=nil;
-  NSURL *url=folderGrant.length ? OrvexURLForFolderPath(folderGrant,folderPath,&scope,&error)
-      : [self URLForRelativePath:relativePath];
+  NSURL *url=[self URLForRelativePath:relativePath];
   [self openResolvedURL:url scope:scope sourceError:error relativePath:relativePath
                mediaId:mediaId sessionId:sessionId startPositionMs:startPositionMs
-          externalSource:folderGrant.length>0 memoryScope:memoryScope];
+          externalSource:NO memoryScope:memoryScope];
 }
 
 - (void)openResolvedURL:(NSURL *)url scope:(OrvexFolderScope *)nextFolderScope
@@ -7698,6 +7767,11 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self releaseCurrentMedia];
   [_progressTimer invalidate];
   _progressTimer = nil;
+  [_fullscreenHideTimer invalidate];
+  _fullscreenHideTimer = nil;
+  _fullscreenControlsAnimationGeneration += 1;
+  [_gestureFeedbackTimer invalidate];
+  _gestureFeedbackTimer = nil;
   _titleLabel.text = @"选择视频开始播放";
   _playButton.enabled = NO;
   _timeline.value = 0;

@@ -8,7 +8,7 @@ import {OrvexEdgeBackView} from './src/native/OrvexEdgeBackView';
 import {LibraryOptionsMenu} from './src/ui/LibraryOptionsMenu';
 import {librarySearchMenuMinSize} from './src/ui/libraryGeometry';
 import {HomeGlassButton} from './src/ui/HomeGlassButton';
-import {createProjectionRevision} from './src/media/projectionRevision';
+import {allocateProjectionInstance} from './src/media/projectionRevision';
 import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
 import {buildHomeViewModel} from './src/home/homeViewModel';
 import {HomePage} from './src/home/HomePage';
@@ -21,7 +21,7 @@ import {LibraryImportMenu} from './src/ui/LibraryImportMenu';
 import {ImportToast, type ImportCounts} from './src/ui/ImportToast';
 import {BrandHeading} from './src/ui/BrandHeading';
 import {playbackHistoryCaption} from './src/media/playbackDisplay';
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Slider from '@react-native-community/slider';
 import {
   AccessibilityInfo,
@@ -100,7 +100,7 @@ import {
   type FolderRootV1,
 } from './src/media/folderLibrary';
 import {folderAccess} from './src/media/folderAccess';
-import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, removeReferenceSource, resolveFolderMediaId} from './src/media/referenceCatalog';
+import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMediaBatch, removeReferenceSource, resolveFolderMediaId, type FolderMediaInput} from './src/media/referenceCatalog';
 import {attachReferenceAccess, folderCanonicalHint, mediaForFolderEntry, uniqueCanonicalQueue} from './src/media/referenceAccess';
 import {loadFileReferenceGrants, removeFileReferenceGrant, saveFileReferenceGrant, type FileReferenceGrant} from './src/media/fileReferenceStore';
 import { AnimeMetadataSheet } from './src/metadata/AnimeMetadataSheet';
@@ -585,16 +585,17 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
         folderIndexRef.current = folderSnapshot;
         setFolderIndex(folderSnapshot);
         libraryRef.current = snapshot;
-        let merged = snapshot;
+        const batchInputs: FolderMediaInput[] = [];
         for (const entry of folderSnapshot.entries) {
           if (entry.directory) continue;
-          const verifiedMatchMediaId = resolveFolderMediaId(merged, entry.rootId, entry.id) ? undefined : await verifyCandidate(folderCanonicalHint(entry));
+          const verifiedMatchMediaId = resolveFolderMediaId(snapshot, entry.rootId, entry.id) ? undefined : await verifyCandidate(folderCanonicalHint(entry));
           if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
-          merged = reconcileFolderMedia(merged, {rootId: entry.rootId, entryId: entry.id,
+          batchInputs.push({rootId: entry.rootId, entryId: entry.id,
             path: entry.path, name: entry.path.split('/').pop() ?? entry.path,
             importedAtMs: entry.modifiedAtMs, available: entry.available,
-            canonicalIdentity: folderCanonicalHint(entry), verifiedMatchMediaId}).state;
+            canonicalIdentity: folderCanonicalHint(entry), verifiedMatchMediaId});
         }
+        const merged = reconcileFolderMediaBatch(snapshot, batchInputs).state;
         libraryRef.current = merged;
         setLibrary(merged);
         if (JSON.stringify(merged) !== JSON.stringify(snapshot)) persistSnapshot(merged);
@@ -786,17 +787,24 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
         const shouldReport = showImportToast && !cancelledByUser && scan.failedPaths.length === 0;
         const observedPaths = shouldReport ? new Set(scan.entries.filter(row => !row.raw.directory).map(row => row.path)) : undefined;
         const previousIds = shouldReport ? new Set(nextLibrary.media.map(row => row.id)) : undefined;
-        const observedMediaIds = new Set<string>();
+        const batchInputs: FolderMediaInput[] = [];
+        const observedEntryIds = new Set<string>();
         for (const entry of entries) {
           if (entry.rootId !== root.id || entry.directory) continue;
           const verifiedMatchMediaId = resolveFolderMediaId(nextLibrary, root.id, entry.id) ? undefined : await verifyCandidate(folderCanonicalHint(entry));
           if (epoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== publicationOperation) return;
-          const result = reconcileFolderMedia(nextLibrary, {rootId: root.id, entryId: entry.id,
+          batchInputs.push({rootId: root.id, entryId: entry.id,
             path: entry.path, name: entry.path.split('/').pop() ?? entry.path,
             importedAtMs: entry.modifiedAtMs, available: entry.available,
             canonicalIdentity: folderCanonicalHint(entry), verifiedMatchMediaId});
-          nextLibrary = result.state;
-          if (entry.available && observedPaths?.has(entry.path)) observedMediaIds.add(result.mediaId);
+          if (entry.available && observedPaths?.has(entry.path)) observedEntryIds.add(entry.id);
+        }
+        const batchResult = reconcileFolderMediaBatch(nextLibrary, batchInputs);
+        nextLibrary = batchResult.state;
+        const observedMediaIds = new Set<string>();
+        for (const entryId of observedEntryIds) {
+          const mediaId = batchResult.mediaIds.get(entryId);
+          if (mediaId) observedMediaIds.add(mediaId);
         }
         const activeEntryIds = new Set(entries.filter(entry => entry.rootId === root.id).map(entry => entry.id));
         nextLibrary = pruneRemovedFolderEntries(nextLibrary, root.id, activeEntryIds);
@@ -1083,7 +1091,10 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           } else {
             Alert.alert('视频引用暂不可用', '原文件可能已被移动或删除。你可以从媒体库移除此条目，或保留记录后重新授权原文件。', [
               {text: '保留', style: 'cancel'},
-              {text: '从媒体库移除', style: 'destructive', onPress: () => { removeDeadReferenceMedia(resolved.id, sourceId).catch(() => undefined); }},
+              {text: '从媒体库移除', style: 'destructive', onPress: () => {
+                if (epoch !== catalogEpochRef.current || catalogResetLock.current || !libraryRef.current.media.some(item => item.id === resolved.id)) return;
+                removeDeadReferenceMedia(resolved.id, sourceId).catch(() => undefined);
+              }},
             ]);
           }
         });
@@ -1107,13 +1118,30 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       : undefined;
     const validQueueIndex = validQueue ? queueIndex : undefined;
     if (positionMs === undefined && resumable && reopenBehavior === 'ask' && !queueMove) {
+      const alertEpoch = catalogEpochRef.current;
+      const reopenWith = (targetPositionMs: number) => {
+        if (alertEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+        const currentMedia = libraryRef.current.media.find(item => item.id === media.id);
+        if (!currentMedia || currentMedia.available === false) return;
+        const activeIds = new Set(libraryRef.current.media.filter(item => item.available !== false).map(item => item.id));
+        const nextQueue = validQueue?.filter(item => activeIds.has(item.id));
+        const nextIdx = nextQueue?.findIndex(item => item.id === currentMedia.id);
+        openPlayer(
+          currentMedia,
+          targetPositionMs,
+          nextQueue && nextQueue.length > 1 ? nextQueue : undefined,
+          nextQueue && nextQueue.length > 1 && nextIdx !== undefined && nextIdx >= 0 ? nextIdx : undefined,
+          false,
+          queueKind,
+        );
+      };
       Alert.alert(
         '继续上次进度？',
         `上次播放到 ${formatTime(resumable.positionMs)}。`,
         [
           {text: '取消', style: 'cancel'},
-          {text: '从头开始', onPress: () => openPlayer(media, 0, validQueue, validQueueIndex, false, queueKind)},
-          {text: '继续播放', onPress: () => openPlayer(media, resumable.positionMs, validQueue, validQueueIndex, false, queueKind)},
+          {text: '从头开始', onPress: () => reopenWith(0)},
+          {text: '继续播放', onPress: () => reopenWith(resumable.positionMs)},
         ],
       );
       return;
@@ -1212,13 +1240,22 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const bottomOverlayInset = playerOpen ? 0 : tabOccupiedInset + (floatingPlayerVisible ? miniPlayerHeight + 10 : 0);
   const workEdgeEnabled = portraitPlayer && Boolean(selectedWork) && !playerOpen &&
     metadataTarget === null && !homeCustomizeVisible;
-  const edgeRoute = useRef({identity: '', token: '', sequence: 0, enabled: false, workKey: null as string | null, lastGesture: 0});
   const edgeIdentity = JSON.stringify([tab, selectedWork?.key ?? null, workEdgeEnabled]);
-  if (edgeRoute.current.identity !== edgeIdentity) {
-    const sequence = edgeRoute.current.sequence + 1;
-    edgeRoute.current = {identity: edgeIdentity, token: `work-visit-${sequence}`, sequence,
-      enabled: workEdgeEnabled, workKey: selectedWork?.key ?? null, lastGesture: 0};
+  const [edgeVisit, setEdgeVisit] = useState(() => ({identity: edgeIdentity, sequence: 1}));
+  if (edgeVisit.identity !== edgeIdentity) {
+    setEdgeVisit(prev => prev.identity === edgeIdentity ? prev : {identity: edgeIdentity, sequence: prev.sequence + 1});
   }
+  const edgeToken = `work-visit-${edgeVisit.sequence}`;
+  const edgeRoute = useRef({token: edgeToken, enabled: workEdgeEnabled, workKey: selectedWork?.key ?? null, lastGesture: 0});
+  useLayoutEffect(() => {
+    const prev = edgeRoute.current;
+    edgeRoute.current = {
+      token: edgeToken,
+      enabled: workEdgeEnabled,
+      workKey: selectedWork?.key ?? null,
+      lastGesture: prev.token === edgeToken ? prev.lastGesture : 0,
+    };
+  }, [edgeToken, selectedWork?.key, workEdgeEnabled]);
   const returnFromWork = (expectedKey = selectedWorkKey) => setSelectedWorkKey(current => current === expectedKey ? null : current);
   const playerEdgeEnabled = portraitPlayer && playerOpen && Boolean(activePlayerMedia);
   // Keep the real source page rendered behind the opaque portrait player. It
@@ -1232,10 +1269,10 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   // Detail may introduce its own mini-player, but must not relayout the root
   // scroll surface that will be revealed on back (including a bottom scroll).
   const rootSourceBottomInset = playerEdgeEnabled ? exitBottomInset : playerOpen ? 0 : bottomOverlayInset;
-  const playerEdgeRoute = useRef({identity: '', sequence: 0});
   const playerEdgeIdentity = JSON.stringify([playbackRequest?.sessionId ?? currentSessionIdRef.current, playerEdgeEnabled]);
-  if (playerEdgeRoute.current.identity !== playerEdgeIdentity) {
-    playerEdgeRoute.current = {identity: playerEdgeIdentity, sequence: playerEdgeRoute.current.sequence + 1};
+  const [playerEdgeVisit, setPlayerEdgeVisit] = useState(() => ({identity: playerEdgeIdentity, sequence: 1}));
+  if (playerEdgeVisit.identity !== playerEdgeIdentity) {
+    setPlayerEdgeVisit(prev => prev.identity === playerEdgeIdentity ? prev : {identity: playerEdgeIdentity, sequence: prev.sequence + 1});
   }
 
 
@@ -1260,7 +1297,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       setLibrary(empty); setFolderIndex(folders); setFolderIssue(''); setStorageIssue('');
       libraryReadyRef.current = true; setLibraryReady(true);
       catalogResetLock.current = false;
-      setCatalogResetMessage('媒体库列表、文件夹来源、目录字幕确认和播放记录已清空；所有视频文件与其他设置均保留。');
+      setCatalogResetMessage('媒体库列表、文件与文件夹来源、目录字幕确认和播放记录已清空；所有视频文件与其他设置均保留。');
     } catch {
       setCatalogResetMessage('清空尚未完成；记录操作已暂停。请重试，不会删除视频文件。');
     } finally {catalogResetRunning.current = false; setCatalogResetBusy(false);}
@@ -1269,7 +1306,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     if (catalogResetRunning.current || !catalogResetEligibility.current) return;
     const confirmedEpoch = catalogEpochRef.current;
     Alert.alert('清空媒体记录（保留视频）？',
-      '不创建备份。仅清空媒体库列表、文件夹来源、目录字幕确认及播放历史（含旧来源恢复副本），不可撤销。Orvex 内已导入的视频及原始视频均不会删除；其他设置和资料缓存不变。重新添加可能产生新记录，旧播放进度不会自动匹配。',
+      '不创建备份。将清空媒体库列表、单文件引用授权、文件夹来源与恢复副本、目录字幕确认及播放历史（并同步移除对应作品的本地 Bangumi 匹配记录，查询缓存与其余设置保留），不可撤销。Orvex 内已导入的视频及原始视频均不会删除。重新添加可能产生新记录，旧播放进度不会自动匹配。',
       [{text:'取消',style:'cancel'}, {text:'清空记录',style:'destructive',onPress:()=>{if (confirmedEpoch === catalogEpochRef.current) {clearCatalogRecords();}}}]);
   }
 
@@ -1489,7 +1526,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           importantForAccessibility={playerOpen ? 'no-hide-descendants' : 'auto'}
           enabled={workEdgeEnabled}
           edgeBackdropNativeId={workEdgeEnabled ? 'orvex-player-edge-backdrop' : undefined}
-          routeToken={edgeRoute.current.token} excludedBottomInset={bottomOverlayInset}
+          routeToken={edgeToken} excludedBottomInset={bottomOverlayInset}
           onBack={event => {
             const route = edgeRoute.current;
             if (!route.enabled || !route.workKey || event.routeToken !== route.token ||
@@ -1537,7 +1574,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           playerClose
           glassVisible={playerOpen}
           edgeBackdropNativeId={playerEdgeEnabled ? (selectedWork ? 'orvex-work-detail-surface' : 'orvex-player-edge-backdrop') : undefined}
-          routeToken={`player-visit-${playerEdgeRoute.current.sequence}`}
+          routeToken={`player-visit-${playerEdgeVisit.sequence}`}
           excludedBottomInset={0}
           onBack={() => { /* Native playerClose must use requestPortraitClose, never generic navigation. */ }}
           nativeID="orvex-player-projection-surface"
@@ -2012,6 +2049,13 @@ function LibraryPage({
       {folderRoots.filter(root => root.issue).map(root => <Text key={root.id} accessibilityLiveRegion="polite" style={[styles.settingLabel, styles.folderIssueText]}>{`${root.name}：${root.issue}`}</Text>)}
       {folderRoots.filter(root => root.id === browsingRootId).map(root => {
         const rootEntries = folderEntries.filter(entry => entry.rootId === root.id);
+        const siblingQueue = uniqueCanonicalQueue(rootEntries
+          .filter(candidate => !candidate.directory && candidate.available &&
+            candidate.path.split('/').slice(0, -1).join('/') === browsingPath)
+          .sort((a, b) => naturalCompare(a.path.split('/').pop() ?? '', b.path.split('/').pop() ?? ''))
+          .map(candidate => mediaForFolderEntry(media, candidate))
+          .filter((item): item is ImportedMedia => item !== undefined));
+        const siblingIndexById = new Map(siblingQueue.map((item, index) => [item.id, index]));
         return <View key={root.id} testID="library-active-folder-browser" style={[styles.folderLibraryPanel, dark ? styles.folderLibraryPanelDark : styles.folderLibraryPanelLight]}>
           <View style={styles.folderProgressRow}>
             <Text accessibilityRole="header" style={[styles.settingLabel, styles.libraryStatusText, {color: foreground}]}>{`${root.name} · ${rootEntries.filter(entry => !entry.directory).length} 部视频`}</Text>
@@ -2040,13 +2084,7 @@ function LibraryPage({
                 const name = entry.path.split('/').pop() ?? entry.path;
                 const video = !entry.directory;
                 const rowMedia = mediaForFolderEntry(media, entry);
-                const siblingQueue = uniqueCanonicalQueue(rootEntries
-                  .filter(candidate => !candidate.directory && candidate.available &&
-                    candidate.path.split('/').slice(0, -1).join('/') === browsingPath)
-                  .sort((a, b) => naturalCompare(a.path.split('/').pop() ?? '', b.path.split('/').pop() ?? ''))
-                  .map(candidate => mediaForFolderEntry(media, candidate))
-                  .filter((item): item is ImportedMedia => item !== undefined));
-                const siblingIndex = siblingQueue.findIndex(item => item.id === (entry.mediaId ?? entry.id));
+                const siblingIndex = siblingIndexById.get(entry.mediaId ?? entry.id) ?? -1;
                 return (
                   <Pressable
                     key={entry.id}
@@ -3013,6 +3051,7 @@ function PlayerPage({
   const outputVolumeConfirmedRef = useRef<number | null>(null);
   const brightnessConfirmedRef = useRef<number | null>(null);
   const commandSequence = useRef(0);
+  const [pendingCommandType, setPendingCommandType] = useState<string | null>(null);
   const pendingCommand = useRef<{
     id: string;
     type: string;
@@ -3021,6 +3060,29 @@ function PlayerPage({
     value: number | string | boolean;
     source?: 'manual' | 'restore' | 'preview';
   } | null>(null);
+  const pendingCommandTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingCommandTimeoutRef = useRef<(timedOutId: string) => void>(() => {});
+  const setPendingCommand = useCallback((next: typeof pendingCommand.current) => {
+    if (pendingCommandTimer.current) {
+      clearTimeout(pendingCommandTimer.current);
+      pendingCommandTimer.current = null;
+    }
+    pendingCommand.current = next;
+    setPendingCommandType(next?.type ?? null);
+    if (next && next.type !== 'externalSubtitlePick') {
+      const id = next.id;
+      pendingCommandTimer.current = setTimeout(() => {
+        pendingCommandTimer.current = null;
+        pendingCommandTimeoutRef.current(id);
+      }, 6000);
+    }
+  }, []);
+  useEffect(() => () => {
+    if (pendingCommandTimer.current) {
+      clearTimeout(pendingCommandTimer.current);
+      pendingCommandTimer.current = null;
+    }
+  }, []);
   const sessionGeneration = useRef<string | null>(null);
   const highestGeneration = useRef<number | null>(null);
   const preferenceQueue = useRef<Promise<void>>(Promise.resolve());
@@ -3130,11 +3192,11 @@ function PlayerPage({
     brightnessConfirmedRef.current = null;
     displayLevelPreviewQueue.current.clear();
     setControlStatus('');
-    pendingCommand.current = null;
+    setPendingCommand(null);
     sessionGeneration.current = null;
     highestGeneration.current = null;
     subtitleRestoreGenerationsRef.current.clear();
-  }, [request?.sessionId]);
+  }, [request?.sessionId, setPendingCommand]);
 
   const sendCommand = useCallback((type: string, value: number | string | boolean, source?: 'manual' | 'restore' | 'preview'): boolean => {
     if (!activeSessionId) return false;
@@ -3143,14 +3205,14 @@ function PlayerPage({
       setControlStatus('等待 VLC 会话就绪…');
       return false;
     }
-    if (pendingCommand.current?.type === 'externalSubtitlePick' && type === 'subtitleTrack') pendingCommand.current = null;
+    if (pendingCommand.current?.type === 'externalSubtitlePick' && type === 'subtitleTrack') setPendingCommand(null);
     if (pendingCommand.current) {
       setControlStatus('正在应用上一项设置…');
       return false;
     }
     commandSequence.current += 1;
     const id = String(commandSequence.current);
-    pendingCommand.current = {id, type, sessionId: activeSessionId, generation, value, source};
+    setPendingCommand({id, type, sessionId: activeSessionId, generation, value, source});
     setControlStatus('正在应用…');
     setControlCommand(JSON.stringify({
       sessionId: activeSessionId,
@@ -3160,7 +3222,7 @@ function PlayerPage({
       value,
     }));
     return true;
-  }, [activeSessionId]);
+  }, [activeSessionId, setPendingCommand]);
 
   useEffect(() => {
     if (subtitleInvalidationPending && !pendingCommand.current && sendCommand('subtitleDirectoryInvalidate', '')) setSubtitleInvalidationPending(false);
@@ -3205,6 +3267,18 @@ function PlayerPage({
       displayLevelPreviewQueue.current.set(type, preview);
     }
   }
+  pendingCommandTimeoutRef.current = (timedOutId: string) => {
+    const timedOut = pendingCommand.current;
+    if (!timedOut || timedOut.id !== timedOutId) return;
+    setPendingCommand(null);
+    if (timedOut.type === 'subtitleDelay') {
+      setSubtitleDelayDraftSeconds(subtitleDelaySeconds);
+    }
+    if (timedOut.source !== 'preview') {
+      setControlStatus('设置确认超时，请重试');
+    }
+    flushDisplayLevelPreview();
+  };
 
   function queueDisplayLevelPreview(type: 'systemVolume' | 'playerVolume' | 'brightness', value: number) {
     const generation = sessionGeneration.current;
@@ -3379,7 +3453,7 @@ function PlayerPage({
         sessionGeneration.current = event.generation;
         setNativeGeneration(event.generation);
         if (recycledGeneration) {
-          pendingCommand.current = null;
+          setPendingCommand(null);
           displayLevelPreviewQueue.current.clear();
           setTracks(null);
           setSubtitleDelaySeconds(0);
@@ -3479,7 +3553,7 @@ function PlayerPage({
         event.generation === pending.generation;
       if (matchesPending && pending) {
         if (event.type === 'controlFailed') {
-          pendingCommand.current = null;
+          setPendingCommand(null);
           setSubtitleDelayDraftSeconds(subtitleDelaySeconds);
           setControlStatus(event.controlError || 'VLC 未能应用字幕同步');
         } else {
@@ -3487,7 +3561,7 @@ function PlayerPage({
           const requested = normalizeSubtitleDelaySeconds(Number(pending.value));
           if (Number.isFinite(applied) && Math.abs(applied - requested) <= 0.01) {
             const confirmed = normalizeSubtitleDelaySeconds(applied);
-            pendingCommand.current = null;
+            setPendingCommand(null);
             setSubtitleDelaySeconds(confirmed);
             setSubtitleDelayDraftSeconds(confirmed);
             if (pending.source === 'manual') {
@@ -3508,7 +3582,7 @@ function PlayerPage({
               setControlStatus('字幕同步已恢复');
             }
           } else {
-            pendingCommand.current = null;
+            setPendingCommand(null);
             setSubtitleDelayDraftSeconds(subtitleDelaySeconds);
             setControlStatus('VLC 回读的字幕延迟与请求不符；保留上次确认值');
           }
@@ -3535,7 +3609,7 @@ function PlayerPage({
           setControlStatus(event.controlError || '音量调节不可用，请使用系统控制');
         }
         if (pendingCommand.current?.id === event.controlRequestId) {
-          pendingCommand.current = null;
+          setPendingCommand(null);
           if (event.type === 'controlApplied') setControlStatus('');
         }
         flushDisplayLevelPreview();
@@ -3553,7 +3627,7 @@ function PlayerPage({
           setControlStatus(event.controlError || '亮度调节不可用，请使用系统控制');
         }
         if (pendingCommand.current?.id === event.controlRequestId) {
-          pendingCommand.current = null;
+          setPendingCommand(null);
           if (event.type === 'controlApplied') setControlStatus('');
         }
         flushDisplayLevelPreview();
@@ -3591,7 +3665,7 @@ function PlayerPage({
         setControlStatus('VLC 已应用');
       }
       if (pendingCommand.current?.id === event.controlRequestId) {
-        pendingCommand.current = null;
+        setPendingCommand(null);
       }
       flushDisplayLevelPreview();
     }
@@ -3983,7 +4057,7 @@ function PlayerPage({
               minimumTrackTintColor={accent}
               maximumTrackTintColor={dark ? '#596273' : '#C4CBD4'}
               thumbTintColor={accent}
-              disabled={!subtitlePreferenceReady || !tracks?.subtitleReady || Boolean(pendingCommand.current)}
+              disabled={!subtitlePreferenceReady || !tracks?.subtitleReady || Boolean(pendingCommandType)}
               onValueChange={value => setSubtitleDelayDraftSeconds(normalizeSubtitleDelaySeconds(value))}
               onSlidingComplete={submitSubtitleDelay}
               style={styles.subtitleDelaySlider}
@@ -3991,15 +4065,15 @@ function PlayerPage({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="重置字幕延迟为 0 秒"
-              accessibilityState={{disabled: !subtitlePreferenceReady || !tracks?.subtitleReady || Boolean(pendingCommand.current)}}
-              disabled={!subtitlePreferenceReady || !tracks?.subtitleReady || Boolean(pendingCommand.current)}
+              accessibilityState={{disabled: !subtitlePreferenceReady || !tracks?.subtitleReady || Boolean(pendingCommandType)}}
+              disabled={!subtitlePreferenceReady || !tracks?.subtitleReady || Boolean(pendingCommandType)}
               onPress={() => submitSubtitleDelay(0)}
               style={[styles.subtitleDelayReset, {borderColor: `${accent}70`}]}
             >
               <Text style={[styles.subtitleDelayResetText, {color: accent}]}>重置为 0 秒</Text>
             </Pressable>
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, {color: secondary}]}>
-              {pendingCommand.current?.type === 'subtitleDelay' ? '正在等待 VLC 确认…' : controlStatus}
+              {pendingCommandType === 'subtitleDelay' ? '正在等待 VLC 确认…' : controlStatus}
             </Text>
           </ScrollView>
         </View>
@@ -4128,7 +4202,6 @@ function PlayerFolderBrowser({
 
   // Compare displayed semantics, not elapsed-time ticks or temporary landscape layout.
   // The nativeID itself is an opaque counter; this private signature is never emitted.
-  const [projectionRevision] = useState(createProjectionRevision);
   const projectionCatalog = useMemo(() => {
     const byId = new Map<string, ImportedMedia>();
     const byFolderId = new Map<string, ImportedMedia>();
@@ -4155,7 +4228,7 @@ function PlayerFolderBrowser({
       parseAnimeFilename(item.name).episode, item.available !== false]),
     item.id === request.media.id ? 'current' : projectionHistory.get(item.id) ?? '未播放',
   ];
-  const projectionModelID = projectionRevision(JSON.stringify({
+  const projectionSignature = JSON.stringify({
     session: request.sessionId, current: projectionMedia(projectionCatalog.byId.get(request.media.id) ?? request.media),
     mode, rootId, path, query, onlyUnplayed, browsingCollection, canToggleCollection,
     dark, foreground, secondary, accent, playing, duration: formatTime(projectionDuration),
@@ -4166,7 +4239,20 @@ function PlayerFolderBrowser({
         return [entry.id, entry.path, entry.directory, entry.available, entry.size, media ? projectionMedia(media) : null];
       }) : importedRows.map(projectionMedia),
     roots: root ? [root.id, root.name, root.issue] : roots.map(item => [item.id, item.name]),
+  });
+  const [projectionState, setProjectionState] = useState(() => ({
+    instance: allocateProjectionInstance(),
+    signature: projectionSignature,
+    revision: 1,
   }));
+  if (projectionState.signature !== projectionSignature) {
+    setProjectionState(prev =>
+      prev.signature === projectionSignature
+        ? prev
+        : {instance: prev.instance, signature: projectionSignature, revision: prev.revision + 1},
+    );
+  }
+  const projectionModelID = `orvex-player-projection-model:${projectionState.instance}:${projectionState.revision}`;
   const currentPlaybackCaption = playing === null ? '当前视频' : playing ? '正在播放' : '已暂停';
   const title = browsingCollection ? '同一剧集' : '播放列表';
   const children = browsingCollection ? (

@@ -19,7 +19,13 @@ export function canonicalCandidates(state: LibraryStateV1, identity: string | un
     state.media.some(media => media.id === source.mediaId && Boolean(media.sourceKind))).map(source => source.mediaId))];
 }
 
-function ingest(state: LibraryStateV1, input: CommonInput, source: CatalogSource, media: ImportedMedia, existingId?: string): CatalogResult {
+function applyIngest(
+  state: LibraryStateV1,
+  input: CommonInput,
+  source: CatalogSource,
+  media: ImportedMedia,
+  existingId?: string,
+): {draft: LibraryStateV1; mediaId: string} {
   const identity = validCanonicalIdentity(input.canonicalIdentity) ? input.canonicalIdentity : undefined;
   const previous = state.catalogSources?.find(row => source.kind === 'reference'
     ? row.kind === 'reference' && row.sourceId === source.sourceId
@@ -41,8 +47,15 @@ function ingest(state: LibraryStateV1, input: CommonInput, source: CatalogSource
     ? {...oldMedia, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
   const nextMedia = oldMedia ? state.media.map(row => row.id === mediaId ? {...updatedMedia, id: mediaId} : row)
     : [...state.media, {...updatedMedia, id: mediaId}];
-  const next = parseLibraryState({...state, media: nextMedia,
-    catalogSources: [...sources, nextSource]});
+  return {
+    draft: {...state, media: nextMedia, catalogSources: [...sources, nextSource]},
+    mediaId,
+  };
+}
+
+function ingest(state: LibraryStateV1, input: CommonInput, source: CatalogSource, media: ImportedMedia, existingId?: string): CatalogResult {
+  const {draft, mediaId} = applyIngest(state, input, source, media, existingId);
+  const next = parseLibraryState(draft);
   if (!next.media.some(row => row.id === mediaId)) throw new Error('Invalid reference catalog input');
   return {state: next, mediaId};
 }
@@ -54,12 +67,43 @@ export function ingestReference(state: LibraryStateV1, input: ReferenceInput): C
   });
 }
 
+function folderSourceAndMedia(input: FolderMediaInput): {source: CatalogSource; media: ImportedMedia} {
+  return {
+    source: {kind: 'folder', rootId: input.rootId, entryId: input.entryId, mediaId: input.entryId},
+    media: {
+      id: input.entryId, relativePath: `Folders/${input.rootId}/${input.entryId}`, name: input.name,
+      importedAtMs: input.importedAtMs, sourceKind: 'folder', folderRootId: input.rootId,
+      folderEntryId: input.entryId, folderPath: input.path, available: input.available,
+    },
+  };
+}
+
 export function reconcileFolderMedia(state: LibraryStateV1, input: FolderMediaInput): CatalogResult {
-  return ingest(state, input, {kind: 'folder', rootId: input.rootId, entryId: input.entryId, mediaId: input.entryId}, {
-    id: input.entryId, relativePath: `Folders/${input.rootId}/${input.entryId}`, name: input.name,
-    importedAtMs: input.importedAtMs, sourceKind: 'folder', folderRootId: input.rootId,
-    folderEntryId: input.entryId, folderPath: input.path, available: input.available,
-  }, resolveFolderMediaId(state, input.rootId, input.entryId));
+  const {source, media} = folderSourceAndMedia(input);
+  return ingest(state, input, source, media, resolveFolderMediaId(state, input.rootId, input.entryId));
+}
+
+/** Reconcile a batch of folder media inputs and run parseLibraryState once at the end. */
+export function reconcileFolderMediaBatch(
+  state: LibraryStateV1,
+  inputs: readonly FolderMediaInput[],
+): {state: LibraryStateV1; mediaIds: Map<string, string>} {
+  const mediaIds = new Map<string, string>();
+  if (inputs.length === 0) return {state, mediaIds};
+  let draft = state;
+  for (const input of inputs) {
+    const {source, media} = folderSourceAndMedia(input);
+    const existingId = resolveFolderMediaId(draft, input.rootId, input.entryId);
+    const step = applyIngest(draft, input, source, media, existingId);
+    draft = step.draft;
+    mediaIds.set(input.entryId, step.mediaId);
+  }
+  const parsed = parseLibraryState(draft);
+  const parsedIds = new Set(parsed.media.map(row => row.id));
+  for (const mediaId of mediaIds.values()) {
+    if (!parsedIds.has(mediaId)) throw new Error('Invalid reference catalog input');
+  }
+  return {state: parsed, mediaIds};
 }
 
 function rebindRetainedMediaRow(

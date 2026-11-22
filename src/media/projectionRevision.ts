@@ -1,7 +1,12 @@
 // Opaque committed-view marker. Never put media names, paths or session IDs in nativeID.
 let nextProjectionInstance = 0;
+export function allocateProjectionInstance(): number {
+  nextProjectionInstance += 1;
+  return nextProjectionInstance;
+}
+
 export function createProjectionRevision() {
-  const instance = ++nextProjectionInstance;
+  const instance = allocateProjectionInstance();
   let previous: string | undefined;
   let revision = 0;
   return (signature: string) => {

@@ -88,3 +88,21 @@ test('known conflicting reacquired root identity vetoes, but absent identity nev
   expect(folderAccess.list).not.toHaveBeenCalled(); expect(folderAccess.release).toHaveBeenCalledWith('lease');
   expect((await controller.scan('missing-identity', options))?.automaticId).toBe(entries()[1].name);
 });
+
+test('invalidate returns true while scanning and resets active to false when scan completes or rejects', async () => {
+  const pending = deferred<Awaited<ReturnType<typeof folderAccess.list>>>();
+  jest.mocked(folderAccess.list).mockReturnValueOnce(pending.promise);
+  const inFlight = controller.scan('in-flight', options);
+  await Promise.resolve();
+  expect(controller.invalidate()).toBe(true);
+  expect(controller.invalidate()).toBe(false);
+  pending.resolve(entries());
+  await inFlight;
+
+  await controller.scan('done', options);
+  expect(controller.invalidate()).toBe(false);
+
+  context.root = undefined;
+  await controller.scan('early-error', options);
+  expect(controller.invalidate()).toBe(false);
+});
