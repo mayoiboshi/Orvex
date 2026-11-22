@@ -1,51 +1,58 @@
 # 活跃任务与上下文入口
 
-先读根目录 AGENTS.md，再读当前任务。每项 M/L 需求使用 [TEMPLATE.md](TEMPLATE.md) 建立一份主记录；S 不要求套完整模板。不要为七阶段建立七份重复文档。
+先读根目录 [AGENTS.md](../../AGENTS.md)，再读当前任务。每项 M/L 需求使用 [TEMPLATE.md](TEMPLATE.md) 建立一份主记录；S 不要求套完整模板。新功能原型与实现统一留在同一 `feature/*` 分支，验收通过后合入 `main` 并同步更新本索引。
+
+## 活跃与近期任务
 
 | 任务 | 等级 | 状态 | 当前阶段 | 下一步 |
 | --- | --- | --- | --- | --- |
-| [系统画中画正式集成](system-picture-in-picture/task.md) | L | 开发中 | Build 9 真机到阶段 1，随后缓冲池满 | 固定样本有界恢复；不放宽字幕验证，Test 50 不变 |
-| [竖屏玻璃祖先透明度](portrait-glass-opacity/task.md) | S | 待验收 | Test47真机证据修复 | 465项回归、签名构建及复审GO；待三轮重进/旋转真机验证 |
-| [玻璃显示有限诊断](glass-diagnostics/task.md) | S | 待验收 | Test46仅观测候选 | 458项检查与签名构建/复审GO；待手动复现后单文件取证 |
-| [保留播放器玻璃重显](retained-glass-reshow/task.md) | S | 开发中 | Test45真机仍失败 | 停止推测修复，转Test46受控取证 |
-| [首次竖屏玻璃附着](initial-glass-attachment/task.md) | S | 待验收 | Test44有限生命周期候选 | 446项回归及签名构建通过；源码复审GO，待首次竖屏原失败场景真机复验 |
-| [横屏状态首行与短反馈胶囊](landscape-status/task.md) | M | 待验收 | Test43隔离候选 | 442项回归与签名generic构建通过；独立复审GO，待真机验收 |
-| [退出播放页与迷你播放器](mini-player-exit/task.md) | M | 待验收 | 独立实现 | 431项测试通过，交接Test42合并构建与真机验收 |
-| [自然结束与重新播放恢复](player-natural-eof/task.md) | M | 待验收 | Test38 隔离修复 | 424 项回归及原生 EOF host 通过，独立复核 GO；待真机验收 |
-| [播放宿主、亮度与居中百分比](display-host-repair/task.md) | M | 待验收 | Test37隔离候选 | host与89项亮度主机回归通过，待真实设备验收 |
-| [双击命中与独立反馈](double-tap-feedback/task.md) | M | 待验收 | Test36 isolated source | 418 tests及host policy通过；待generic UIKit编译/真机验收 |
-| [智能按集数匹配](subtitle-episode-only/task.md) | M | 待验收 | Test34 隔离候选 | 唯一集数匹配与保护已验证；待真机体验 |
-| [iPhone 边缘手势与百分比HUD](phone-gesture-hud/task.md) | M | 待验收 | Test35隔离集成 | 71 suites/414 tests通过；待最终签名候选和真机验收 |
-| [字幕恢复就绪与子菜单材质](subtitle-restore-readiness/task.md) | M | 待验收 | Test33 隔离验证 | 已复现并修复生命周期及无docID目录记忆缺口；待最终候选/真机验收 |
-| [字幕选择记忆与内置字幕优先](subtitle-memory/task.md) | M | 待验收 | Test32 隔离候选 | 记忆/来源检测/柔和Clear字色；无设备操作，待最终候选与真机验收 |
-| [ASS 字体缺失回退](ass-font-fallback/task.md) | L（专项批准） | 待验收 | 隔离 Test29 staging | 固定源码framework与host probe通过；待最终候选记录及用户报告手机连接后的真机验收 |
-| [iPhone 字幕小浮层 V2](subtitle-popover-v2/task.md) | M | 待验收 | Acceptance | 独立视觉候选；342 tests、unsigned simulator build 通过；未安装，匹配信任另提交 |
-| [同目录字幕推荐与作品范围确认](subtitle-match-trust/task.md) | M | 待验收 | Acceptance | 隔离App/native接线、66 suites/372 tests与无签名Simulator编译；未安装 |
-| [iPhone 设置原生分组与导航](native-settings/task.md) | L | 待验收 | Acceptance | 隔离 Test 28，待用户报告原 iPhone 已连接再考虑安装 |
-| [iPhone 横屏字幕二级菜单](subtitle-menu/task.md) | M | 待验收 | Acceptance | 334 tests 与签名 Test 27 通过；复审通过；原 iPhone 查询 4016，待连接后安装及用户验收 |
-| [iPhone 横屏选集与轻量控件](landscape-episode-picker/task.md) | M | 待验收 | Acceptance | 原型已确认；自动检查通过，真机体验待验收 |
-| [iPhone 竖屏播放页 V1](portrait-player/task.md) | L | 待验收 | Acceptance | f72cee9 已覆盖原 iPhone；用户验收画面及触控 |
-| [首页模块自定义 V1](homepage-modules/task.md) | L | 待验收 | Acceptance | A/B 已确认；197 tests、签名 Test 通过，未安装；用户真机验收 |
-| [iPhone系统原生标签栏](native-system-tabs/task.md) | L（专项批准） | 待验收 | Acceptance | 8fee836独立候选，签名Test通过；真机由用户验收 |
-| [播放页目录/剧集筛选](player-browser-filter/task.md) | M | 待验收 | Acceptance | 双模拟器筛选/完整队列通过；可协调 iPhone Test 部署，未安装 |
-| [播放器参考图 V2](player-reference-v2/task.md) | L | 待验收 | Acceptance | 真实 iPhone/iPad 模拟器验收通过，未安装真机；保留 VLC，等待用户验收 |
+| [Orvex Glass V2 设计语言统一](design-language/task.md) | L | 已完成 | Acceptance（已通过并合入 `main`） | — |
+| [系统画中画正式集成](system-picture-in-picture/task.md) | L | 开发中 | 独立候选实验（详见任务内最新设备记录；非默认版启用） | 固定样本有界恢复；与默认稳定主线隔离 |
 | [Flutter 功能追齐与稳定性基线](flutter-parity/task.md) | L | 待设计 | Requirements | 核对差距并优先明确真实导入/播放验收；未批准整批实施 |
-| [首页重设计 V1.1](homepage-redesign/task.md) | L | 待验收 | Acceptance / iPhone/iPad 已覆盖安装 | 用户自行打开验收；P4 最终自动回归与 Production 修复版待复核；Android 暂不关注 |
-| [移动端 UI 方向](ui-direction/task.md) | L | 待设计 | Requirements | 明确试点范围，评估 Expo UI 与当前架构的兼容性；尚未批准安装或集成 |
-| [单文件 MKV 类型筛选](video-import-types/task.md) | M | 待验收 | Acceptance / 5 项 UI 测试通过 | 实际用户 MKV 与设备交付待确认，本轮未安装真机 |
+| [移动端 UI 方向](ui-direction/task.md) | L | 待设计 | Requirements | 仅试点范围评估；完整设计语言已由 `design-language` 落地 |
+
+## 待验收与历史任务索引（按时间/域归档）
+
+> 以下任务代码均已集成在当前基线或对应主题切片中，尚未逐一补录最终真机闭环签收；若重启或大改请先核对当前 `main` 现状。
+
+| 任务 | 等级 | 状态 | 当前阶段 | 摘要 / 备注 |
+| --- | --- | --- | --- | --- |
+| [单文件引用与查重](file-reference-dedup/task.md) | L | 待验收 | Acceptance | 原地安全书签与持久身份去重已集成 |
+| [媒体记录清空与恢复](library-record-reset/task.md) | M | 待验收 | Acceptance | `catalogReset` pending 恢复已集成 |
+| [媒体库根目录与浏览打磨](library-root-polish/task.md) | M | 待验收 | Acceptance | 根目录管理、浏览与重授权已集成 |
+| [单文件 MKV 类型筛选](video-import-types/task.md) | M | 待验收 | Acceptance | 5 项 UI 测试通过；待用户实际 MKV 样本确认 |
+| [首页重设计 V1.1](homepage-redesign/task.md) | L | 待验收 | Acceptance | 已覆写并被 `design-language` 进一步统一 |
+| [首页模块自定义 V1](homepage-modules/task.md) | L | 待验收 | Acceptance | 197 tests 通过；待真机验收 |
+| [iPhone 系统原生标签栏](native-system-tabs/task.md) | L | 待验收 | Acceptance | `OrvexSystemTabs` 已集成 |
+| [iPhone 设置原生分组与导航](native-settings/task.md) | L | 待验收 | Acceptance | `OrvexSettings` 已集成 |
+| [作品详情边缘返回手势](work-detail-edge-back/task.md) | M | 待验收 | Acceptance | `OrvexEdgeBackView` 已集成 |
+| [播放器参考图 V2](player-reference-v2/task.md) | L | 待验收 | Acceptance | 横屏舞台与锚定控件，真机保留原布局 |
+| [iPhone 竖屏播放页 V1](portrait-player/task.md) | L | 待验收 | Acceptance | 竖屏 16:9 舞台与目录队列，真机保留原布局 |
+| [播放页目录/剧集筛选](player-browser-filter/task.md) | M | 待验收 | Acceptance | 双模拟器筛选与完整队列通过 |
+| [播放续播与位置恢复](player-resume/task.md) | M | 待验收 | Acceptance | 续播恢复基线 |
+| [自然结束与重新播放恢复](player-natural-eof/task.md) | M | 待验收 | Acceptance | 原生 EOF/resume 宿主验证通过 |
+| [退出播放页与迷你播放器](mini-player-exit/task.md) | M | 待验收 | Acceptance | 保留 VLC 宿主与胶囊迷你播放器 |
+| [播放器单次旋转控制](player-single-rotation/task.md) | M | 待验收 | Acceptance | 避免全屏切换反复旋转 |
+| [iPhone 横屏选集与轻量控件](landscape-episode-picker/task.md) | M | 待验收 | Acceptance | 横向缩略图选集栏 |
+| [横屏状态首行与短反馈胶囊](landscape-status/task.md) | M | 待验收 | Acceptance | 横屏状态首行与反馈胶囊 |
+| [iPhone 边缘手势与百分比HUD](phone-gesture-hud/task.md) | M | 待验收 | Acceptance | 滑动与百分比 HUD |
+| [双击命中与独立反馈](double-tap-feedback/task.md) | M | 待验收 | Acceptance | 双击安全区与独立 0.9s 反馈 |
+| [播放宿主、亮度与居中百分比](display-host-repair/task.md) | M | 待验收 | Acceptance | 亮度与音量宿主修复 |
+| [iPhone 横屏字幕二级菜单](subtitle-menu/task.md) | M | 待验收 | Acceptance | 横屏二级字幕菜单 |
+| [iPhone 字幕小浮层 V2](subtitle-popover-v2/task.md) | M | 待验收 | Acceptance | 锚定字幕浮层 |
+| [同目录字幕推荐与作品范围确认](subtitle-match-trust/task.md) | M | 待验收 | Acceptance | 同目录字幕推荐与信任范围 |
+| [字幕选择记忆与内置字幕优先](subtitle-memory/task.md) | M | 待验收 | Acceptance | 字幕记忆与来源优先级 |
+| [字幕恢复就绪与子菜单材质](subtitle-restore-readiness/task.md) | M | 待验收 | Acceptance | 解析就绪与目录记忆恢复 |
+| [智能按集数匹配](subtitle-episode-only/task.md) | M | 待验收 | Acceptance | 唯一集数匹配保护 |
+| [ASS 字体缺失回退](ass-font-fallback/task.md) | L | 待验收 | Acceptance | 已于 2026-11-22 完成本机 `MobileVLCKit` 源码构建并集成 |
+| [首次竖屏玻璃附着](initial-glass-attachment/task.md) | S | 待验收 | Acceptance | 首次竖屏玻璃材质附着修复 |
+| [保留播放器玻璃重显](retained-glass-reshow/task.md) | S | 开发中 | Test45 | 转为 Test46 受控取证 |
+| [玻璃显示有限诊断](glass-diagnostics/task.md) | S | 待验收 | Test46 | 仅观测诊断开关 |
+| [竖屏玻璃祖先透明度](portrait-glass-opacity/task.md) | S | 待验收 | Test47 | 465 项回归与签名构建通过 |
+| [六处竖屏玻璃独立衬底](portrait-visual-floor/task.md) | S | 待验收 | Test48 | 独立可见衬底 |
+| [保留播放器路由原生显隐](retained-route-hidden/task.md) | S | 待验收 | Test49 | 限定保留宿主 hidden |
 
 ## 记录边界
 
-- 用户已恢复 Flutter 功能追齐目标；首页已通过 A/B 审批并分阶段实施；其他需求不以总体方向跳过大型需求审批。
-- 产品愿景、路线图、实际架构、长期技术决策及设计系统继续使用已有文档；任务只链接相关内容。测试产物链接到现有验证记录，不复制日志。
-- 历史 `docs/plans/` 不批量搬迁；重启相关需求时链接原计划并说明当前有效范围。
+- 产品愿景、路线图、实际架构、长期技术决策、数据契约、现行功能规格及设计系统集中维护在 `docs/*.md`；任务只链接相关内容，不写流水账。
 - 状态与阶段分开：原型审批后技术设计仍可为“待设计”；技术计划待批为“待确认”；两关通过才“可开发”。阻碍使用任务内字段，不新增状态。
-- 每次交接只更新事实、证据和下一步，不写流水账。跨需求长期有效的决定才提炼至 DECISIONS。
-
-## 当前工作树提示（2026-11-14，只是检查时快照）
-
-最新稳定性成果位于 `rn-stability-import/Orvex_RN` 工作树，本次对照基线 HEAD 为 `3d8ae0d`、detached；本规范在该工作树落地。主仓 main 存在其他未提交改动。下次必须重新核对状态，未经确认不合并、清理或覆盖主仓；此记录不指定永久开发主线。
-
-- [六处竖屏玻璃独立衬底](portrait-visual-floor/task.md)：Test48 待验收；真实玻璃保留，普通衬底提供可见底面。
-
-- [保留播放器路由原生显隐](retained-route-hidden/task.md)：Test49 待验收；撤回48衬底，限定保留宿主hidden。

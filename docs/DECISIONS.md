@@ -21,17 +21,16 @@
 - 官方 3.7.5 CocoaPods 归档内的 NEWS/头文件仍标注较旧的 libVLC 版本，二进制字符串显示 libVLC 3.0.24（VideoLAN 3.0.24 稳定版）；当前尚未从运行时 API 查询版本，见验证状态。
 - 完成状态：选型已批准，构建/播放验收以 `docs/verification/STATUS.md` 为准。
 
-## D4：本地仓库，不默认发布
+## D4：GitHub 远端协作与分支交付闭环（已更新）
 
-- 只建立 `Orvex_RN` 本地 Git 仓库，不配置远端或推送。
-- 只有用户另行授权后才能发布、上架或改变签名团队；不得继承 Flutter App 的设备安装授权而覆盖其 App。
+- 经用户明确授权已配置 GitHub 远端 `origin`（`git@github.com:mayoiboshi/orvex_rn.git`）。新功能在 `feature/*`（含原型），缺陷修复在 `bugfix/*`，杂项与架构整理在 `chores/*` 进行；真机验收通过后合入 `main` 并推送 `origin/main`。
+- 不将个人开发凭据、签名私钥、本机缓存、构建产物或私人媒体提交入库；不得继承 Flutter App 的设备安装授权而覆盖其 App。
 
-## D5：私有媒体副本与版本化 RN 媒体库
+## D5：版本化 RN 媒体库（单文件复制策略已被 D10 取代）
 
-- 导入使用 iOS 文档选择器，并将用户选中的单个文件复制进 `Documents/Imports/<UUID>/<safe filename>`；先写 UUID 临时目录，再同卷移动到稳定目录。源文件保持不变。
-- 业务身份是 UUID，文件定位使用相对路径；不同导入副本即使标题相同也分别保留。AsyncStorage 使用精确依赖版本 3.1.1、键 `@orvex/library/v1` 和 schemaVersion 1。历史保存毫秒进度且最多 100 个条目。
-- 兼容性：这是 RN 新仓库的首个数据格式，不存在待迁移的旧 RN 用户数据；不读取/导入 Flutter App 私有数据。坏记录按条隔离；无法解析的顶层 JSON 或未知 schema 读取为空库，后续成功写入会以 schema v1 替换该单键数据。
-- 状态：实现及模拟测试已接入；设备真实导入、播放、退出重启后的恢复尚未验证。
+- **[部分已被 D10 取代]** 初版将用户选中的单个文件复制进 `Documents/Imports/<UUID>/<safe filename>`；自 D10 起，新选单文件与文件夹均改用 iOS 原地安全书签引用（不复制原文件），旧 `Imports/` 副本仅保留只读兼容与播放能力。
+- `@orvex/library/v1`（schemaVersion 1）作为媒体与播放记录主索引的决定继续有效：业务身份为 UUID，历史保存毫秒进度且最多 100 条；坏记录按条隔离；不读取/导入 Flutter App 私有数据。
+- 状态：已集成并用于设备测试；详见 `docs/DATA_MODEL.md`。
 
 ## D6：字幕同步延迟使用独立偏好与 VLC 回读
 
@@ -69,6 +68,19 @@
 - 候选保留正式 RN 路由和原 VLC 播放宿主，仅在编译时选现代 VLCKit。真正 AVKit 控制器绑定当前合成输出并确认启动后才算进入画中画；系统恢复回原播放会话。不以按钮、旧字幕帧、解码请求回执或应用内迷你条当成功。
 - 首轮仅验证受支持的本地普通内嵌 ASS。视口取整修复只认相同 VLC 算法复算出的精确整数位置和尺寸，保留所有格式、色彩、字幕来源和系统生命周期检查。PGS、HDR、10-bit 或外挂字幕画中画不因本修复获得支持。
 - 状态：候选实现与本地验证和正式默认入口分开；构建、安装、实际显示字幕、拖动后恢复及系统返原窗口分别验收。未完成端到端真机验收，不视为正式支持。详见[系统画中画](tasks/system-picture-in-picture/task.md)及[验证状态](verification/STATUS.md)。
+
+## D12：Orvex Glass V2 统一设计令牌与实色内容层边界
+
+- 以 `src/ui/designTokens.ts` 作为全应用唯一视觉令牌真源（浅/深双语义色板、6 级同心圆角 `8/12/16/22/28/999`、4pt 间距网格、Dynamic Type 11 级字阶），并以 `src/ui/surfaces.tsx` 提供 `SurfaceCard`、`PageHeader`、`GlassActionCapsule`。
+- Liquid Glass（`OrvexGlassSurface` / SwiftUI `glassEffect`）严格限定于导航栏、迷你播放器配件、操作胶囊、菜单与播放器浮控；列表行（`MediaRow`）、卡片与设置分组保持高对比实色容器，杜绝父子叠玻璃。既有播放器页面布局保持原样不变。
+- 状态：已合入 `main` 并于 2026-11-22 通过 iPhone 17 Pro Max / iPad Pro 2022 双真机验收（见 [design-language](tasks/design-language/task.md)）。
+
+## D13：目录完整重扫移除已删除条目与失效来源清理
+
+- 当文件夹完整扫描完成且对应目录可读时，磁盘上已消失的文件条目直接从 `@orvex/folders/v1` 与 `@orvex/library/v1`（连同孤立播放历史）移除；仅在用户取消扫描或子目录读取失败时保留未访问条目；同目录重命名/移动仍按 `identity` 复用。
+- 若同一媒体同时被单文件引用等其他来源支撑，移除某一来源时自动重绑 `sourceKind` 与访问字段而不删除存活来源。
+- 媒体库文件夹选项菜单对同名目录做首子项消歧，支持「移除文件夹」与对失效单文件引用弹出「从媒体库移除」。
+- 状态：已合入 `main` 并通过真机验收。
 
 ## 未决定
 
