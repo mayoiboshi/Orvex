@@ -1,0 +1,13 @@
+{
+  "patch": "a84ecf7497362074d582ef3d1fa392da89b35d0ca63f138ea5d06f9bea05e445",
+  "files": {
+    "src/input/input.c": {
+      "base": "be46af1a64b53033a5ac6aa853d66b75175c3f8bbebadfe1c16939eec4bf0ffc",
+      "patched": "4b1d04fd678aea43c76534cda7670397aad3edd1bcff7cd7ee89105cf8ea48b6"
+    },
+    "src/input/input_internal.h": {
+      "base": "918953f8008fafb76cc54e0d761e6ede64ed4ddc831831a735f8668c62a73bac",
+      "patched": "d4749b0df6cd42d0927ecedcc4e414a60180d568882cc05f596e0da8eece6702"
+    }
+  }
+}

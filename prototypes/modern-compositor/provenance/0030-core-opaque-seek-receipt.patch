@@ -1,0 +1,147 @@
+--- a/src/input/input.c
++++ b/src/input/input.c
+@@ -142,0 +143,51 @@
++#if ORVEX_ASS_TRACKED_SEEK
++enum orvex_seek_receipt_state {
++    ORVEX_SEEK_QUEUED, ORVEX_SEEK_APPLIED, ORVEX_SEEK_RETIRED
++};
++struct orvex_seek_receipt {
++    vlc_atomic_rc_t refs;
++    atomic_int state;
++};
++
++struct orvex_seek_receipt *orvex_SeekReceiptHold(struct orvex_seek_receipt *receipt)
++{
++    if (receipt)
++        vlc_atomic_rc_inc(&receipt->refs);
++    return receipt;
++}
++
++void orvex_SeekReceiptRelease(struct orvex_seek_receipt *receipt)
++{
++    if (receipt && vlc_atomic_rc_dec(&receipt->refs))
++        free(receipt);
++}
++
++bool orvex_SeekReceiptApplied(const struct orvex_seek_receipt *receipt)
++{
++    return receipt && atomic_load_explicit(&receipt->state, memory_order_acquire)
++                      == ORVEX_SEEK_APPLIED;
++}
++
++/* Only under lock_control, or during destruction after the thread joined. */
++static void OrvexInvalidateSeek(input_thread_private_t *sys)
++{
++    struct orvex_seek_receipt *receipt = sys->orvex_seek_receipt;
++    sys->orvex_seek_receipt = NULL;
++    sys->orvex_seek_pending = sys->orvex_seek_applied = 0;
++    if (receipt)
++    {
++        atomic_store_explicit(&receipt->state, ORVEX_SEEK_RETIRED, memory_order_release);
++        orvex_SeekReceiptRelease(receipt);
++    }
++}
++
++static void OrvexEndSeek(input_thread_t *input)
++{
++    input_thread_private_t *sys = input_priv(input);
++    vlc_mutex_lock(&sys->lock_control);
++    sys->orvex_seek_ending = true;
++    OrvexInvalidateSeek(sys);
++    vlc_mutex_unlock(&sys->lock_control);
++}
++#endif
++
+@@ -161 +212,2 @@
+-    sys->orvex_seek_pending = sys->orvex_seek_applied = 0;
++    sys->orvex_seek_ending = true;
++    OrvexInvalidateSeek(sys);
+@@ -339,0 +392,2 @@
++    priv->orvex_seek_receipt = NULL;
++    priv->orvex_seek_ending = false;
+@@ -383,0 +438,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    OrvexEndSeek(input);
++#endif
+@@ -429,0 +487,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    OrvexEndSeek(p_input);
++#endif
+@@ -1441,0 +1502,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    OrvexEndSeek(p_input);
++#endif
+@@ -1560 +1623,2 @@
+-                            const input_control_param_t *p_param, uint64_t *generation)
++                            const input_control_param_t *p_param, uint64_t *generation,
++                            struct orvex_seek_receipt *receipt)
+@@ -1577 +1641 @@
+-        sys->orvex_seek_pending = sys->orvex_seek_applied = 0;
++        OrvexInvalidateSeek(sys);
+@@ -1579 +1643,2 @@
+-        (!p_param || !generation || sys->orvex_seek_counter == UINT64_MAX))
++        (!p_param || !generation || sys->orvex_seek_ending ||
++         sys->orvex_seek_counter == UINT64_MAX))
+@@ -1606,0 +1672 @@
++        sys->orvex_seek_receipt = orvex_SeekReceiptHold(receipt);
+@@ -1621 +1687 @@
+-    return OrvexPushControl(p_input, type, param, NULL);
++    return OrvexPushControl(p_input, type, param, NULL, NULL);
+@@ -1629 +1695 @@
+-    OrvexPushControl(input, INPUT_CONTROL_ORVEX_TRACKED_TIME, &param, &generation);
++    OrvexPushControl(input, INPUT_CONTROL_ORVEX_TRACKED_TIME, &param, &generation, NULL);
+@@ -1630,0 +1697,19 @@
++}
++
++struct orvex_seek_receipt *input_OrvexQueueTrackedSeekReceipt(input_thread_t *input,
++                                                           vlc_tick_t target, bool fast)
++{
++    struct orvex_seek_receipt *receipt = malloc(sizeof(*receipt));
++    if (!receipt)
++        return NULL;
++    vlc_atomic_rc_init(&receipt->refs);
++    atomic_init(&receipt->state, ORVEX_SEEK_QUEUED);
++    const input_control_param_t param = { .time = { .b_fast_seek = fast, .i_val = target } };
++    uint64_t generation = 0;
++    if (OrvexPushControl(input, INPUT_CONTROL_ORVEX_TRACKED_TIME, &param,
++                         &generation, receipt) != VLC_SUCCESS)
++    {
++        orvex_SeekReceiptRelease(receipt);
++        return NULL;
++    }
++    return receipt;
+@@ -1647,2 +1732,13 @@
+-    if (!sys->is_stopped && generation && sys->orvex_seek_pending == generation)
+-        sys->orvex_seek_applied = result == VLC_SUCCESS ? generation : 0;
++    if (!sys->is_stopped && !sys->orvex_seek_ending &&
++        generation && sys->orvex_seek_pending == generation)
++    {
++        if (result == VLC_SUCCESS)
++        {
++            sys->orvex_seek_applied = generation;
++            if (sys->orvex_seek_receipt)
++                atomic_store_explicit(&sys->orvex_seek_receipt->state,
++                                      ORVEX_SEEK_APPLIED, memory_order_release);
++        }
++        else
++            OrvexInvalidateSeek(sys);
++    }
+@@ -2217,0 +2314,4 @@
++#if ORVEX_ASS_TRACKED_SEEK
++                if (i_type == INPUT_CONTROL_ORVEX_TRACKED_TIME)
++                    OrvexRecordAppliedSeek(p_input, param.time.orvex_generation, VLC_EGENERIC);
++#endif
+--- a/src/input/input_internal.h
++++ b/src/input/input_internal.h
+@@ -572,0 +573,2 @@
++    struct orvex_seek_receipt *orvex_seek_receipt;
++    bool orvex_seek_ending; /* permanent for this input, under lock_control */
+@@ -669,0 +672,8 @@
++/* Opaque per-command identity, not an input pointer. A successful insertion
++ * returns one retained handle; the input retains/revokes another reference. */
++struct orvex_seek_receipt;
++struct orvex_seek_receipt *input_OrvexQueueTrackedSeekReceipt(input_thread_t *,
++                                                           vlc_tick_t, bool);
++struct orvex_seek_receipt *orvex_SeekReceiptHold(struct orvex_seek_receipt *);
++void orvex_SeekReceiptRelease(struct orvex_seek_receipt *);
++bool orvex_SeekReceiptApplied(const struct orvex_seek_receipt *);

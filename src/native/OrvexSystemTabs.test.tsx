@@ -1,0 +1,30 @@
+import React from 'react';
+import Renderer, {act} from 'react-test-renderer';
+import {OrvexSystemTabs} from './OrvexSystemTabs';
+import NativeTabs from '../../specs/OrvexSystemTabsNativeComponent';
+const items = ['home', 'library', 'history', 'settings'].map(id => ({id, label: id, icon: 'house', selectedIcon: 'house.fill'}));
+
+test('native event bridge validates indices, controlled selection, hidden state and geometry', async () => {
+  const onSelect = jest.fn(), onBottomInset = jest.fn();
+  const props = {items, selected: 'history', hidden: false, dark: true, accent: '#91B5FF', onSelect, onBottomInset};
+  let tree!: Renderer.ReactTestRenderer;
+  await act(() => {tree = Renderer.create(<OrvexSystemTabs {...props} />);});
+  const native = () => tree.root.findByType(NativeTabs);
+  expect(native().props.selectedIndex).toBe(2);
+  await act(() => native().props.onTabEvent({nativeEvent: {type: 'select', index: 1, bottomInset: 0}}));
+  expect(onSelect).toHaveBeenLastCalledWith('library');
+  await act(() => native().props.onTabEvent({nativeEvent: {type: 'select', index: 9, bottomInset: 0}}));
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  await act(() => native().props.onTabEvent({nativeEvent: {type: 'layout', index: 2, bottomInset: 92}}));
+  expect(onBottomInset).toHaveBeenCalledWith(92);
+  await act(() => tree.update(<OrvexSystemTabs {...props} selected="settings" hidden />));
+  expect(native().props.selectedIndex).toBe(3);
+  await act(() => native().props.onTabEvent({nativeEvent: {type: 'select', index: 0, bottomInset: 0}}));
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  await act(() => native().props.onTabEvent({nativeEvent: {type: 'layout', index: 3, bottomInset: NaN}}));
+  expect(onBottomInset).toHaveBeenCalledTimes(1);
+  await act(() => tree.unmount());
+  await act(() => {tree = Renderer.create(<OrvexSystemTabs {...props} selected="home" />);});
+  expect(native().props.selectedIndex).toBe(0);
+  await act(() => tree.unmount());
+});

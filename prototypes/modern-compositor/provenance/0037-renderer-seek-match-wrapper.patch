@@ -1,0 +1,16 @@
+--- a/Sources/Playback/VLCMediaPlayer.m
++++ b/Sources/Playback/VLCMediaPlayer.m
+@@ -703 +703,8 @@
+-@interface OrvexRetainedSeekReceipt : NSObject {
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++#import "OrvexPendingASSSeekReceipt.h"
++#endif
++@interface OrvexRetainedSeekReceipt : NSObject
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++<OrvexPendingASSSeekReceipt>
++#endif
++{
+@@ -708,0 +716,3 @@
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++- (const struct orvex_seek_receipt *)orvexBorrowSeekReceipt { return _receipt; }
++#endif

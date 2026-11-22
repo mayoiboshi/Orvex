@@ -1,0 +1,29 @@
+{
+  "patchSHA256": "6296d494f87f850d3cbcc4502c8c71788321bd1beae15ef0c990c1a4d822dfeb",
+  "files": {
+    "src/input/decoder.c": {
+      "base": "a114e9ea5730dbc84ef4c9796f0cbef48c4cd19d3d17782d7e59dec5fb7a1eb6",
+      "patched": "8144f470d648effa09b017c1c60e5aace09b806289487e131fe8495c7700a6c3"
+    },
+    "src/misc/subpicture.c": {
+      "base": "98c13de1bedc284974e5ad6780692cacfab86c4088866c2c24ad6670218c92a8",
+      "patched": "9c20b1ad229b3b4545dea0230dcae0c27cd6d4f83002a4cf33af0068b44ce08e"
+    },
+    "src/misc/subpicture.h": {
+      "base": "2d0ffab120798d3ceee87022bdfaebed1bf05e761a9a9aea20e89fd86862bbb6",
+      "patched": "8a4f9f745324401c0a25549eaa091ab3d093b95c4f11796e96596003271c75dd"
+    },
+    "src/video_output/video_output.c": {
+      "base": "596bf6504986d8a8dcf287b8c6e5d476e56dcf697171811bfcee7cf1e7e7ba56",
+      "patched": "489defc9cbd30447fe29274b4b696d3858a9d18a4f2395544383902d8fc265a9"
+    },
+    "src/video_output/vout_subpictures.c": {
+      "base": "99ee67c10c11506cf13e19166a224364214124a3376cbc67f1b6d6242ceaa9b3",
+      "patched": "ac543f8d05b1913e458df68ec2fbcc50512b3a5d7dc1a68fb5393d5381e127c7"
+    },
+    "src/video_output/vout_wrapper.c": {
+      "base": "c3de676217d45d80c324d8983fa4500fed7eb4f18236f5b0d5816d2d39394c98",
+      "patched": "cd96a2610849c7111cf1a5c89eb0f66f7dca5ae308849e05dd0c829fee5b4e76"
+    }
+  }
+}

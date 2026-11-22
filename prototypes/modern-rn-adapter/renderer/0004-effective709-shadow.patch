@@ -1,0 +1,23 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1476,6 +1476,10 @@
+ #endif
+     picture_Hold(pic);
+ 
++#if ORVEX_FORMAL_VOUT_SHADOW
++    // Snapshot on the live vout owner, before any converter/dst release.
++    const BOOL orvexDirectCVPX = sys->converter == NULL;
++#endif
+     picture_t *dst = pic;
+     if (sys->converter) {
+         dst = sys->converter->ops->filter_video(sys->converter, pic);
+@@ -1580,7 +1584,8 @@
+                 sys->_orvexShadowAdapter = [[OrvexVoutShadowAdapter alloc] initWithSoftware:NO];
+             OrvexComposeStatus status = OrvexComposeUnsupported;
+             candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
+-                picture:pic subpicture:fixtureSpu original:sampleBuffer status:&status];
++                picture:pic subpicture:fixtureSpu original:sampleBuffer
++                directCVPX:orvexDirectCVPX status:&status];
+             VLC_UNUSED(status);
+         } @catch (NSException *exception) {
+             VLC_UNUSED(exception); // Shadow failure never changes normal inline.

@@ -1,0 +1,17 @@
+{
+  "patchSHA256": "1e200ddc60898586616d1131351a396a348b2020ff5993ac4f228e1f826bac2b",
+  "base": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "432c16c4bfc6ac8ddd6c917357f8862fb628a0f601869e8e57713d09c6d99679",
+    "witness/OrvexASSWitness.mm": "38b6df6e282f94da551c160fba467aaf9142b75ec1e546a9c0e41edd19ee9c51",
+    "publisher/OrvexComposedPublisher.mm": "279f923daf3163ea63de93ae8c69d0eca66975c5df90625dfbfdfb4e19f9cbf4",
+    "OrvexVoutShadowAdapter.mm": "7af09ea51447d9224714936554ef54ea497c260a8c5449430a2e3f0035aed382",
+    "OrvexVoutShadowAdapter.h": "3f31039c6ca8b48f97725dc2f7c2c632729043bd546f30c5660de1a2bc886621"
+  },
+  "patched": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "0d0f6684310e945b9ab6222f871f33ed25e754a19e15ada416aabaeb743c9129",
+    "witness/OrvexASSWitness.mm": "b0eafedc0a69130d8ef9485fbf659e12c0ec2ddd50e0fcdef7117d32f956d247",
+    "publisher/OrvexComposedPublisher.mm": "14edddf1a224fb1192976569f30b5a0a43afdbb29aec84ff9f55c9245878fa9b",
+    "OrvexVoutShadowAdapter.mm": "52e5d7185fa8c1fb2069a5cb4998a913d7015dfcdae7386f53eb8b09cdf0c8a2",
+    "OrvexVoutShadowAdapter.h": "165cc4eee03694037fb3ea2e316baa556649c93a4d7e915bc0e065a315946dea"
+  }
+}

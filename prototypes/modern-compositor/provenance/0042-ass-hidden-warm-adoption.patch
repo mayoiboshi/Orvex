@@ -1,0 +1,155 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -122,0 +123,6 @@
++#endif
++#ifndef ORVEX_ASS_WARM_HIDDEN_ADOPTION
++#define ORVEX_ASS_WARM_HIDDEN_ADOPTION 0
++#endif
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION && !ORVEX_ASS_WARM_RENEW
++#error Warm-layer adoption requires the bounded renewal path
+@@ -1055,0 +1062,53 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++// A hidden prepared surface, distinct from stock playback and AVKit.
++@interface OrvexHiddenWarmAdoption : NSObject
++- (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                        layer:(AVSampleBufferDisplayLayer *)layer host:(CALayer *)host;
++- (BOOL)attachWithProof:(BOOL (^)(void))proof;
++- (BOOL)ownsHiddenLayer:(AVSampleBufferDisplayLayer *)layer;
++- (void)retire;
++@end
++@implementation OrvexHiddenWarmAdoption {
++    __weak id<OrvexPreparedASSOwnerContext> _owner;
++    __weak AVSampleBufferDisplayLayer *_layer;
++    __weak CALayer *_host;
++    BOOL _retired;
++}
++- (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                        layer:(AVSampleBufferDisplayLayer *)layer host:(CALayer *)host {
++    if ((self = [super init])) { _owner = owner; _layer = layer; _host = host; }
++    return self;
++}
++- (BOOL)ownsHiddenLayer:(AVSampleBufferDisplayLayer *)layer {
++    if (!NSThread.isMainThread || _retired) return NO;
++    id<OrvexPreparedASSOwnerContext> owner = _owner;
++    CALayer *host = _host;
++    return host && layer && layer == _layer && layer.superlayer == host && layer.hidden &&
++        owner.isCurrent && [owner orvexWarmAdoptionHost] == host && !_retired;
++}
++- (BOOL)attachWithProof:(BOOL (^)(void))proof {
++    if (!NSThread.isMainThread || _retired || !proof) return NO;
++    CALayer *host = _host;
++    AVSampleBufferDisplayLayer *layer = _layer;
++    id<OrvexPreparedASSOwnerContext> owner = _owner;
++    if (!host || !layer || !owner.isCurrent || [owner orvexWarmAdoptionHost] != host ||
++        !proof() || _retired || layer.superlayer || layer == host) return NO;
++    [CATransaction begin];
++    [CATransaction setDisableActions:YES];
++    @try {
++        layer.hidden = YES;
++        layer.frame = host.bounds;
++        [host addSublayer:layer];
++    } @finally { [CATransaction commit]; }
++    return [self ownsHiddenLayer:layer] && proof();
++}
++- (void)retire {
++    if (!NSThread.isMainThread || _retired) return;
++    _retired = YES;
++    AVSampleBufferDisplayLayer *layer = _layer;
++    CALayer *host = _host;
++    if (host && layer.superlayer == host && layer.hidden)
++        [layer removeFromSuperlayer];
++}
++@end
++#endif
+@@ -1059,0 +1119,3 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++@property(nonatomic,weak) OrvexHiddenWarmAdoption *adoption;
++#endif
+@@ -1072,0 +1135,9 @@
++    return [self warmLayerForOwner:owner allowAttached:NO];
++}
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++- (AVSampleBufferDisplayLayer *)warmLayerForOwner:(id<OrvexPreparedASSOwnerContext>)owner {
++    return [self warmLayerForOwner:owner allowAttached:YES];
++}
++#endif
++- (AVSampleBufferDisplayLayer *)warmLayerForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                                    allowAttached:(BOOL)allowAttached {
+@@ -1085,2 +1156,8 @@
+-        if (layer.superlayer || layer.status == AVQueuedSampleBufferRenderingStatusFailed ||
+-            !owner.isCurrent || !proof()) return nil;
++        if (layer.status == AVQueuedSampleBufferRenderingStatusFailed || !owner.isCurrent || !proof())
++            return nil;
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++        if (layer.superlayer && (!allowAttached || ![self.adoption ownsHiddenLayer:layer])) return nil;
++#else
++        (void)allowAttached;
++        if (layer.superlayer) return nil;
++#endif
+@@ -1112,0 +1190,3 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++    OrvexHiddenWarmAdoption *_adoption;
++#endif
+@@ -1162 +1242,5 @@
+-                        layer.superlayer || layer.status == AVQueuedSampleBufferRenderingStatusFailed)
++                        (layer.superlayer
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++                         && ![self->_adoption ownsHiddenLayer:layer]
++#endif
++                        ) || layer.status == AVQueuedSampleBufferRenderingStatusFailed)
+@@ -1171 +1255,5 @@
+-                if (!layer || layer.superlayer || !layer.readyForMoreMediaData ||
++                if (!layer || (layer.superlayer
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++                    && ![self->_adoption ownsHiddenLayer:layer]
++#endif
++                    ) || !layer.readyForMoreMediaData ||
+@@ -1180,0 +1269,4 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++                    observation.adoption = self->_adoption;
++                    if ([observation warmLayerForOwner:self->_owner] && !self->_retired) {
++#else
+@@ -1181,0 +1274 @@
++#endif
+@@ -1184,0 +1278,20 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++                        else if (!self->_adoption && !layer.superlayer &&
++                            [self->_owner respondsToSelector:@selector(orvexWarmAdoptionHost)] &&
++                            [self->_owner respondsToSelector:@selector(orvexRegisterWarmRemoval:)]) {
++                            CALayer *host = [self->_owner orvexWarmAdoptionHost];
++                            if (host && !self->_retired) {
++                                OrvexHiddenWarmAdoption *adoption = [[OrvexHiddenWarmAdoption alloc]
++                                    initWithOwner:self->_owner layer:layer host:host];
++                                __weak OrvexHiddenWarmAdoption *weakAdoption = adoption;
++                                if ([self->_owner orvexRegisterWarmRemoval:^{ [weakAdoption retire]; }]) {
++                                    self->_adoption = adoption;
++                                    observation.adoption = adoption;
++                                    if (![adoption attachWithProof:proof] || self->_retired) {
++                                        [adoption retire];
++                                        [observation invalidate];
++                                    }
++                                }
++                            }
++                        }
++#endif
+@@ -1194,0 +1308,3 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++                [self->_adoption retire];
++#endif
+@@ -1206,0 +1323,3 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++    OrvexHiddenWarmAdoption *adoption;
++#endif
+@@ -1208,0 +1328,4 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++        adoption = _adoption;
++        _adoption = nil;
++#endif
+@@ -1217,0 +1341,5 @@
++#if ORVEX_ASS_WARM_HIDDEN_ADOPTION
++    if (NSThread.isMainThread) [adoption retire];
++    else if (retiring || adoption)
++        dispatch_async(dispatch_get_main_queue(), ^{ [adoption retire]; (void)[retiring class]; });
++#else
+@@ -1219,0 +1348 @@
++#endif

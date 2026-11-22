@@ -1,0 +1,14 @@
+{
+  "scope": "Rejected composition reason only, unchanged concrete acceptance",
+  "patchSHA256": "c69ab923c0edbba7306d2b1207e29f74ec13052000bc4565aaef0fd2860805b2",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "651123947b9c8407c9153a7110d7d302603f8bf11c55008ea7a52bdad9cd1b61",
+      "patchedSHA256": "651946ae4ae40e1c85d72466d9b8b4e2c335c45d8f2186a8b93043e4b640877c"
+    },
+    "modules/video_output/apple/OrvexVoutShadowAdapter.mm": {
+      "baseSHA256": "0a85972b3f5c0872ce15a71182c465d180da1bfe15eb8011a664f950ebbffbc0",
+      "patchedSHA256": "757089f6860178ba8256f36fab5f40c0a8989bb757ba5e3c2713109a337a3351"
+    }
+  }
+}

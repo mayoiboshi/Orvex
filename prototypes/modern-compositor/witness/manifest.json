@@ -1,0 +1,15 @@
+{
+  "base": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "be4c3826693d7eaac613f469ffc896732e63b89be33f5ed6e9f0f6dd5a4cc109",
+    "publisher/OrvexComposedPublisher.h": "0f2170b7729c0ef15693c8427606a723cc38708fa7ebc0e83356e356e499efa1",
+    "publisher/OrvexComposedPublisher.mm": "1f9acefd0467c016ddc2ebaeba413d97d9086a376867889ea74652dba716d237"
+  },
+  "patched": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "e337bbd56a51a3ded4cd2cf296b0973eeda5249f8ced581eb215a29e1801be54",
+    "publisher/OrvexComposedPublisher.h": "da61c9d516fad8a805a2a97262eb76dfbea14447033efa6629cdd8d09ae15c3f",
+    "publisher/OrvexComposedPublisher.mm": "fcc9f8392d3097766c52e1b182044549fffcd2415c104d705c2fec429d78fbd5"
+  },
+  "patchSHA256": "6ec425ec17d9b2a91764eb75735ed486e307d12ac78777ef9e75dff4bdafcab0",
+  "defaultEnabled": false,
+  "appBuilt": false
+}

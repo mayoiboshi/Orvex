@@ -1,0 +1,19 @@
+{
+  "upstreamVlc": "f7caf7922478f6cb7f1654b813d0c462d3e86f4a",
+  "test50SourceCommit": "9310f64",
+  "frozenInputs": {
+    "modules/audio_filter/channel_mixer/simple.c": "efb07a69597db27a90758adabdff716ddebef178ce4a40e65cc78047e33d3dd5",
+    "build-iphoneos-arm64/build/config.h": "9347c147c67bf6ecaae7e83a2b77dce79bdb3a7896c107ffdbfd722c419dca88",
+    "build-iphoneos-arm64/build/modules/Makefile": "1d70ba8cdb3c93c0817bf5eeae81d370103a39900db542c9d9fe9f3b825e458c",
+    "build-iphoneos-arm64/build/modules/audio_filter/channel_mixer/libsimple_channel_mixer_plugin_la-simple.o": "6f5287ec61755d305f21c1b58016ae29f28a4c110ed36e2f4495049521d3e732",
+    "include/vlc_aout.h": "f32b1e35a049a60a8ed2cff28edd659d016c84ecaed731edde91aab44354f20a",
+    "include/vlc_filter.h": "376d8aa920da9fd24137649bf1cd20918382ce1e021ceb50c0301fa4619cff47",
+    "include/vlc_plugin.h": "836846396d902d711852625d1e0977cfe1238de3011e92d4e005f0f25ebcaadb",
+    "include/vlc_block.h": "b006f6c61c1159019b88db280ab4927aa813faa44713ef5a1291d425c15e8623"
+  },
+  "portInputs": {
+    "0001-exact-quad-stereo.patch": "7981f78b4bb8b7681faf47ae2939aa4e1705967ef53d80f849218be9654fe74a",
+    "quad-assertions.inc": "0a5637ac643cfa5d60a6389def9e85cd718e62426b8c3249281bf59a976d6980"
+  },
+  "patchedSourceSHA256": "bece2ea934f95fb1007b0f9ea48d38cc9c12e6405a6b575292aa8c3cbde32413"
+}

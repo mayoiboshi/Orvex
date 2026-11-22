@@ -1,0 +1,7 @@
+{
+  "base": "build/pip-drain-typed/modules/video_output/apple/VLCPictureInPictureController.m",
+  "baseSHA256": "5fc0144bad458005c0c620c76f31c46251733b35adcb85e7f188f2f81bbef4bc",
+  "patchSHA256": "d8c59606a03e86c7190d9fa408481ecdc27464f454a7c665374f5713402b7522",
+  "patchedSHA256": "203db4099af6f8b654567fc99846202b64bdf579d9e65244611e3b89c8735532",
+  "scope": "runtime protocol membership only; methods unchanged"
+}

@@ -1,0 +1,23 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -94,6 +94,9 @@
+      VLCPictureInPictureWindowControlling
+ #if ORVEX_FORMAL_PIP_OBSERVER
+      , OrvexPiPControllerPreparing
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++     , OrvexPiPDrainPreparing
++#endif
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+      , OrvexStockTokenOwner, OrvexStockEvidenceController
+ #endif
+@@ -143,10 +146,6 @@
+ 
+ @end
+ 
+-#if ORVEX_FORMAL_PIP_TYPED_DRAIN
+-@interface VLCPictureInPictureController (OrvexTypedDrain) <OrvexPiPDrainPreparing>
+-@end
+-#endif
+ @implementation VLCPictureInPictureController
+ 
+ - (instancetype)initWithPipController:(pip_controller_t *)pipcontroller {

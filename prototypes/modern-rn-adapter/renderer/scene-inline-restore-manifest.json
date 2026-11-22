@@ -1,0 +1,6 @@
+{
+  "base": "build/inline-pip-restore/modules/video_output/apple/VLCPictureInPictureController.m",
+  "baseSHA256": "07c5406a8e87fbce86e7cbf56a048075713d4fe0322fe00c434c5211ac5e2dd1",
+  "patchSHA256": "11ac91e1ce47c59496581b1e6f46ac7e0daf04d16cb228c37a3fef1f0d62af3f",
+  "patchedSHA256": "548373ab5e37ceb942716599799839da34c589d953b929d6362530c9c43afd18"
+}

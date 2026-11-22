@@ -1,0 +1,87 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -102,6 +102,16 @@
+ #import "OrvexStockFramePredicate.h"
+ #endif
+ 
++#ifndef ORVEX_OWNED_COMPOSITION_PREPARATION
++#define ORVEX_OWNED_COMPOSITION_PREPARATION 0
++#endif
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++#if !ORVEX_FORMAL_VOUT_SHADOW || ORVEX_STOCK_FRAME_EVIDENCE || ORVEX_VISIBLE_FIXTURE_TEST
++#error Owned preparation requires shadow only, never stock/proof output
++#endif
++#import "OrvexOwnedComposition.h"
++#endif
++
+ #pragma mark - VLCRotatedPixelBufferProvider
+ 
+ @interface VLCRotatedPixelBufferProvider : NSObject
+@@ -911,6 +921,11 @@
+     filter_t *converter;
+ #if ORVEX_FORMAL_VOUT_SHADOW
+     OrvexVoutShadowAdapter *_orvexShadowAdapter;
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++    // Deliberately never constructed/bound in this source-only experiment.
++    // Future fresh-epoch factory needs actual stop/ownership proof first.
++    OrvexOwnedCompositionEpoch *_orvexOwnedEpoch;
++#endif
+ #endif
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     id<OrvexFixtureControllerOwner> _orvexControllerOwner;
+@@ -1303,6 +1318,9 @@
+ - (void)close {
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     @synchronized(self) { _formalClosed = YES; }
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++    [self->_orvexOwnedEpoch invalidate];
++#endif
+     [_formalController formalClose];
+ #endif
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+@@ -1344,6 +1362,11 @@
+     VLCSampleBufferDisplay *sys;
+     sys = (__bridge VLCSampleBufferDisplay*)vd->sys;
+ 
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++    OrvexOwnedCompositionEpoch *ownedEpoch=sys->_orvexOwnedEpoch;
++    BOOL ownedPrepared=NO;
++    @try {
++#endif
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+     id<OrvexStockEvidenceController> stockController = (id)sys.formalController;
+     BOOL stockEnqueued = NO;
+@@ -1605,8 +1628,23 @@
+                 picture:pic subpicture:fixtureSpu original:sampleBuffer
+                 directCVPX:orvexDirectCVPX status:&status];
+             VLC_UNUSED(status);
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++            // ORVEX_OWNED_SPLICE_BEGIN
++            OrvexOwnedCompositionEpoch *epoch=ownedEpoch;
++            CMSampleTimingInfo originalTiming={};
++            if(!candidate||status!=OrvexComposeOK||CMSampleBufferGetSampleTimingInfo(sampleBuffer,0,&originalTiming))
++                [epoch invalidate];
++            else ownedPrepared=[epoch stageSample:candidate originalTiming:originalTiming
++                pictureTick:pic->date hasSubpicture:fixtureSpu!=NULL
++                spuOrder:fixtureSpu?fixtureSpu->i_order:0 regionCount:fixtureSpu?fixtureSpu->regions.size:0
++                renderer:sys layer:sys.displayLayer controller:sys.formalController];
++            // ORVEX_OWNED_SPLICE_END
++#endif
+         } @catch (NSException *exception) {
+             VLC_UNUSED(exception); // Shadow failure never changes normal inline.
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++            [ownedEpoch invalidate];
++#endif
+         } @finally {
+             if (candidate) CFRelease(candidate);
+         }
+@@ -1662,6 +1700,9 @@
+         [stockController formalObserveStockFrame:stockEnqueued layer:stockLayer];
+     }
+ #endif
++#if ORVEX_OWNED_COMPOSITION_PREPARATION
++    } @finally { if(!ownedPrepared) [ownedEpoch invalidate]; }
++#endif
+ }
+ 
+ static CGRect RegionBackingFrame(unsigned display_height,

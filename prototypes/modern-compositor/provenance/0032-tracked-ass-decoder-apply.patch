@@ -1,0 +1,228 @@
+--- a/src/input/decoder.c
++++ b/src/input/decoder.c
+@@ -60,0 +61 @@
++struct orvex_seek_receipt;
+@@ -181,0 +183,5 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    /* Only touched under decoder FIFO (or before start/after join). */
++    struct orvex_seek_receipt *orvex_ass_pending_seek, *orvex_ass_flushed_seek;
++    uint64_t orvex_ass_flushed_epoch;
++#endif
+@@ -559,0 +566,59 @@
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++static void OrvexClearTrackedASSFlush(vlc_input_decoder_t *owner)
++{
++    orvex_SeekReceiptRelease(owner->orvex_ass_pending_seek);
++    orvex_SeekReceiptRelease(owner->orvex_ass_flushed_seek);
++    owner->orvex_ass_pending_seek = owner->orvex_ass_flushed_seek = NULL;
++    owner->orvex_ass_flushed_epoch = 0;
++}
++
++static void OrvexBeginTrackedASSFlush(vlc_input_decoder_t *owner,
++                                       struct orvex_seek_receipt *receipt)
++{
++    OrvexClearTrackedASSFlush(owner);
++    /* VLC intentionally coalesces flush while one is pending/running.
++     * Neither the previous nor the incoming tracked request can prove apply. */
++    if (receipt && owner->orvex_ass_lease && owner->orvex_ass_selected &&
++        !owner->orvex_ass_retired && !owner->aborting && !owner->flushing &&
++        !vlc_input_decoder_IsSynchronous(owner))
++        owner->orvex_ass_pending_seek = orvex_SeekReceiptHold(receipt);
++}
++
++static void OrvexFinishTrackedASSFlush(vlc_input_decoder_t *owner,
++                                      bool module_flushed, uint64_t epoch)
++{
++    if (!owner->orvex_ass_pending_seek)
++        return;
++    if (module_flushed && epoch && owner->orvex_ass_selected &&
++        !owner->orvex_ass_retired && !owner->aborting &&
++        !owner->orvex_ass_preflight_pause)
++    {
++        owner->orvex_ass_flushed_seek = owner->orvex_ass_pending_seek;
++        owner->orvex_ass_flushed_epoch = epoch;
++        owner->orvex_ass_pending_seek = NULL;
++    }
++    else
++        OrvexClearTrackedASSFlush(owner);
++}
++
++uint64_t orvex_AssAppliedTrackedSeekEpoch(vlc_input_decoder_t *owner,
++                                         const struct orvex_seek_receipt *receipt)
++{
++    if (!owner || !receipt)
++        return 0;
++    vlc_fifo_Lock(owner->p_fifo);
++    uint64_t epoch = 0;
++    if (!owner->flushing && !owner->aborting && owner->orvex_ass_selected &&
++        !owner->orvex_ass_retired && !owner->orvex_ass_preflight_pause &&
++        owner->orvex_ass_flushed_seek == receipt)
++    {
++        const struct orvex_ass_owner live = orvex_AssLeaseCurrent(owner->orvex_ass_lease);
++        if (live.decoder && live.applied_epoch == owner->orvex_ass_flushed_epoch &&
++            orvex_SeekReceiptDirectResetAndApplied(receipt))
++            epoch = live.applied_epoch;
++    }
++    vlc_fifo_Unlock(owner->p_fifo);
++    return epoch;
++}
++#endif
++
+@@ -563,0 +629,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++    OrvexClearTrackedASSFlush(p_owner);
++#endif
+@@ -598,3 +666,8 @@
+-    if (LoadDecoder(p_dec, false, &p_owner->dec_fmt_in))
+-    {
+-        vlc_fifo_Lock(p_owner->p_fifo);
++    const int reload_result = LoadDecoder(p_dec, false, &p_owner->dec_fmt_in);
++    vlc_fifo_Lock(p_owner->p_fifo);
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++    /* Any enqueue while the old module was being replaced is uncorrelated. */
++    OrvexClearTrackedASSFlush(p_owner);
++#endif
++    if (reload_result)
++    {
+@@ -605 +677,0 @@
+-    vlc_fifo_Lock(p_owner->p_fifo);
+@@ -1062,0 +1135,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++            OrvexClearTrackedASSFlush(p_owner);
++#endif
+@@ -1089,0 +1165,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++            OrvexClearTrackedASSFlush(p_owner);
++#endif
+@@ -1971 +2049 @@
+-static void DecoderThread_Flush( vlc_input_decoder_t *p_owner )
++static bool DecoderThread_Flush( vlc_input_decoder_t *p_owner )
+@@ -1979,2 +2057,3 @@
+-    if ( p_dec->pf_flush != NULL )
+-        p_dec->pf_flush( p_dec );
++    const bool module_flushed = p_dec->pf_flush != NULL;
++    if (module_flushed)
++        p_dec->pf_flush(p_dec);
+@@ -1982,0 +2062 @@
++    return module_flushed;
+@@ -2044 +2124,5 @@
+-            DecoderThread_Flush( p_owner );
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++            const bool module_flushed = DecoderThread_Flush(p_owner);
++#else
++            DecoderThread_Flush(p_owner);
++#endif
+@@ -2053,0 +2138,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++            OrvexFinishTrackedASSFlush(p_owner, module_flushed, OrvexAdvanceAssEpoch(epoch));
++#endif
+@@ -2233,0 +2321,4 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    p_owner->orvex_ass_pending_seek = p_owner->orvex_ass_flushed_seek = NULL;
++    p_owner->orvex_ass_flushed_epoch = 0;
++#endif
+@@ -2460,0 +2552,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    OrvexClearTrackedASSFlush(p_owner);
++#endif
+@@ -2606,0 +2701,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    OrvexClearTrackedASSFlush(p_owner);
++#endif
+@@ -2854,0 +2952,4 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    if (!selected)
++        OrvexClearTrackedASSFlush(owner);
++#endif
+@@ -2872,0 +2974,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    OrvexClearTrackedASSFlush(owner);
++#endif
+@@ -2878,3 +2982,9 @@
+-void vlc_input_decoder_Flush( vlc_input_decoder_t *p_owner )
+-{
+-    vlc_fifo_Lock( p_owner->p_fifo );
++static void DecoderFlushWithReceipt(vlc_input_decoder_t *p_owner,
++                                    struct orvex_seek_receipt *receipt)
++{
++    vlc_fifo_Lock(p_owner->p_fifo);
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++    OrvexBeginTrackedASSFlush(p_owner, receipt);
++#else
++    VLC_UNUSED(receipt);
++#endif
+@@ -2975,0 +3086,13 @@
++void vlc_input_decoder_Flush(vlc_input_decoder_t *owner)
++{
++    DecoderFlushWithReceipt(owner, NULL);
++}
++
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++void orvex_AssFlushTrackedSeek(vlc_input_decoder_t *owner,
++                               struct orvex_seek_receipt *receipt)
++{
++    DecoderFlushWithReceipt(owner, receipt);
++}
++#endif
++
+--- a/src/input/decoder.h
++++ b/src/input/decoder.h
+@@ -202,0 +203,6 @@
++#if ORVEX_ASS_TRACKED_SEEK
++struct orvex_seek_receipt;
++void orvex_AssFlushTrackedSeek(vlc_input_decoder_t *, struct orvex_seek_receipt *);
++/* Requires owned decoder lifetime; does not prove a display or a video frame. */
++uint64_t orvex_AssAppliedTrackedSeekEpoch(vlc_input_decoder_t *,
++                                         const struct orvex_seek_receipt *);
+@@ -203,0 +210 @@
++#endif
+--- a/src/input/es_out.c
++++ b/src/input/es_out.c
+@@ -1162,2 +1162,4 @@
+-static void EsOutChangePosition(es_out_sys_t *p_sys,
+-                                es_out_id_t *p_next_frame_es)
++struct orvex_seek_receipt;
++static void EsOutChangePositionWithReceipt(es_out_sys_t *p_sys,
++                                           es_out_id_t *p_next_frame_es,
++                                           struct orvex_seek_receipt *receipt)
+@@ -1165,0 +1168,18 @@
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++    vlc_input_decoder_t *selected = NULL;
++    bool ambiguous = false;
++    if (receipt && p_sys->p_pgrm)
++        foreach_es_then_es_slaves(p_es)
++            if (p_es != p_next_frame_es && p_es->p_dec &&
++                p_es->fmt.i_cat == SPU_ES && !p_es->p_master &&
++                p_es->p_pgrm == p_sys->p_pgrm)
++            {
++                if (selected)
++                    ambiguous = true;
++                selected = p_es->p_dec;
++            }
++    if (ambiguous)
++        selected = NULL;
++#else
++    VLC_UNUSED(receipt);
++#endif
+@@ -1179,2 +1199,9 @@
+-            if( p_es != p_next_frame_es )
+-                vlc_input_decoder_Flush( p_es->p_dec );
++            if (p_es != p_next_frame_es)
++            {
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++                if (selected == p_es->p_dec)
++                    orvex_AssFlushTrackedSeek(p_es->p_dec, receipt);
++                else
++#endif
++                    vlc_input_decoder_Flush(p_es->p_dec);
++            }
+@@ -1210,0 +1238,6 @@
++}
++
++static void EsOutChangePosition(es_out_sys_t *p_sys,
++                                es_out_id_t *p_next_frame_es)
++{
++    EsOutChangePositionWithReceipt(p_sys, p_next_frame_es, NULL);
+@@ -4055 +4088 @@
+-        EsOutChangePosition(p_sys, NULL);
++        EsOutChangePositionWithReceipt(p_sys, NULL, receipt);

@@ -1,0 +1,79 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1366,6 +1366,14 @@
+                                                 [controller formalPrepare:output drainSession:publisher.session
+                                                     generation:publisher.generation rendererEpoch:publisher.rendererEpoch sink:publisher];
+                                             }];
++#if ORVEX_ASS_WARM_MANUAL_START
++                                            __weak OrvexComposedPublisher *weakPublisher=publisher;
++                                            if ([owner respondsToSelector:@selector(orvexSetWarmManualAdmissionForLayer:proof:)] &&
++                                                [publisher canStartHiddenWarmControllerForLayer:output])
++                                                [owner orvexSetWarmManualAdmissionForLayer:output proof:^BOOL{
++                                                    return [weakPublisher canStartHiddenWarmControllerForLayer:weakLayer];
++                                                }];
++#endif
+                                         }];
+ #endif
+                                         // No warm fall-back on an incomplete handoff.
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -48,6 +48,9 @@
+ #if ORVEX_ASS_WARM_TYPED_BIND
+ // Main-only; invoked once after verified continuous enqueue. Does not grant start.
+ - (BOOL)installHiddenWarmControllerPreparation:(void (^)(OrvexComposedPublisher *))prepare;
++#if ORVEX_ASS_WARM_MANUAL_START
++- (BOOL)canStartHiddenWarmControllerForLayer:(AVSampleBufferDisplayLayer *)layer;
++#endif
+ #endif
+ #endif
+ @property(nonatomic,readonly,weak) id renderer,preparingController;
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -18,6 +18,10 @@
+  void (^_warmPrepare)(OrvexComposedPublisher *);
+  BOOL _warmPreparing,_warmPreparationSpent;
+  BOOL (^_warmBindingProof)(void);
++#if ORVEX_ASS_WARM_MANUAL_START
++ BOOL (^_warmCommittedProof)(void);
++ NSTimeInterval _warmCommittedUptime;
++#endif
+ #endif
+ #endif
+ #if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
+@@ -60,6 +64,21 @@
+  }
+  return YES;
+ }
++#if ORVEX_ASS_WARM_MANUAL_START
++- (BOOL)canStartHiddenWarmControllerForLayer:(AVSampleBufferDisplayLayer *)layer {
++ if(!NSThread.isMainThread || !layer || layer!=_layer || self.revoked ||
++    layer.status==AVQueuedSampleBufferRenderingStatusFailed)return NO;
++ OrvexPiPDrainBinding *binding=self.acceptedBinding;
++ BOOL (^valid)(void)=_warmCommittedProof;
++ id<OrvexComposedPublisherRenderer> renderer=_renderer;
++ if(!binding || binding.layer!=layer ||
++    binding.controller.contentSource.sampleBufferDisplayLayer!=layer ||
++    !_warmMainProof() || ![renderer orvexOwnsComposedPublisher:self] || !valid || !valid())return NO;
++ NSTimeInterval age=NSProcessInfo.processInfo.systemUptime-_warmCommittedUptime;
++ return age>=0 && age<=0.75 && !self.revoked && self.acceptedBinding==binding &&
++   binding.controller.contentSource.sampleBufferDisplayLayer==layer && valid();
++}
++#endif
+ - (void)prepareControllerAfterHiddenCommit:(OrvexOwnedCompositionTuple *)tuple {
+  void (^prepare)(OrvexComposedPublisher *);
+  @synchronized(self) {
+@@ -387,7 +406,14 @@
+      @synchronized(self){if(!self.revoked)_committedFrames++;}
+ #if ORVEX_ASS_WARM_TYPED_BIND
+      if(!self.revoked && _warmMainProof() && OrvexCurrentLiveAssTuple(tuple))
++     {
++#if ORVEX_ASS_WARM_MANUAL_START
++       // Copy only the revocable lane evidence; do not retain the pixel/sample tuple.
++       _warmCommittedProof=[tuple.liveAssProof copy];
++       _warmCommittedUptime=NSProcessInfo.processInfo.systemUptime;
++#endif
+        [self prepareControllerAfterHiddenCommit:tuple];
++     }
+ #endif
+    }
+  } @catch(NSException *exception) {(void)exception;[self revoke];}

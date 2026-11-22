@@ -1,0 +1,58 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -81,6 +81,17 @@
+ #import "OrvexFixtureCompose.h"
+ #endif
+ 
++// Source-integration validation only. Never takes over enqueue/SPU ownership.
++#ifndef ORVEX_FORMAL_VOUT_SHADOW
++#define ORVEX_FORMAL_VOUT_SHADOW 0
++#endif
++#if ORVEX_FORMAL_VOUT_SHADOW
++#if ORVEX_VISIBLE_FIXTURE_TEST
++#error Formal shadow cannot be combined with the terminal fixture renderer
++#endif
++#import "OrvexVoutShadowAdapter.h"
++#endif
++
+ #pragma mark - VLCRotatedPixelBufferProvider
+ 
+ @interface VLCRotatedPixelBufferProvider : NSObject
+@@ -888,6 +899,9 @@
+ {
+     @public
+     filter_t *converter;
++#if ORVEX_FORMAL_VOUT_SHADOW
++    OrvexVoutShadowAdapter *_orvexShadowAdapter;
++#endif
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     id<OrvexFixtureControllerOwner> _orvexControllerOwner;
+     BOOL _orvexFixtureMarked;
+@@ -1555,6 +1569,27 @@
+         return;
+     }
+ 
++#if ORVEX_FORMAL_VOUT_SHADOW
++    // Both the current picture and current selected rendered-SPU are live here.
++    // Candidate timing/owned pixels are checked by the adapter, then discarded.
++    // No layer enqueue/flush, subtitle sibling toggle, player or PiP command.
++    @autoreleasepool {
++        CMSampleBufferRef candidate = NULL;
++        @try {
++            if (!sys->_orvexShadowAdapter)
++                sys->_orvexShadowAdapter = [[OrvexVoutShadowAdapter alloc] initWithSoftware:NO];
++            OrvexComposeStatus status = OrvexComposeUnsupported;
++            candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
++                picture:pic subpicture:fixtureSpu original:sampleBuffer status:&status];
++            VLC_UNUSED(status);
++        } @catch (NSException *exception) {
++            VLC_UNUSED(exception); // Shadow failure never changes normal inline.
++        } @finally {
++            if (candidate) CFRelease(candidate);
++        }
++    }
++#endif
++
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     if(sys->_orvexFixtureMarked) {
+         @autoreleasepool {

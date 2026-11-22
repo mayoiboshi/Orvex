@@ -1,0 +1,10 @@
+{
+  "scope": "Private composed sample and bounded synchronous proof, no enqueue/AVKit",
+  "patchSHA256": "36f11eb64193d74607ac5f825252e7bd8536828018ae57e86b302f504d61b5a1",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "6bc1bd3b05c751c174887eeaa08bd02fcd646f8c478c948bbdb08d5fc6e2c96b",
+      "patchedSHA256": "f679ebd95b512a186e45cbfaa6865a8d87ab25e69f3dd347a387fdf04af1c8b4"
+    }
+  }
+}

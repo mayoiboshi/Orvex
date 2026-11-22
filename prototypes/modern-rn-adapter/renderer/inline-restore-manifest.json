@@ -1,0 +1,7 @@
+{
+  "base": "build/controller-runtime-conformance/modules/video_output/apple/VLCPictureInPictureController.m",
+  "baseSHA256": "203db4099af6f8b654567fc99846202b64bdf579d9e65244611e3b89c8735532",
+  "patchSHA256": "c6a53eeec6b3294517cd19dfb03a347233769519469b14de7af810ef2e3018fd",
+  "patchedSHA256": "07c5406a8e87fbce86e7cbf56a048075713d4fe0322fe00c434c5211ac5e2dd1",
+  "scope": "Isolated default-off actual AVKit restore callback; never creates a player"
+}

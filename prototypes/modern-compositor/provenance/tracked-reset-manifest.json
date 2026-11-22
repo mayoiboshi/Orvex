@@ -1,0 +1,30 @@
+{
+  "patch": "78684027b69a2d1eb583da914e8660f4649b4171e8a93af99f5c3162653ab1fa",
+  "files": {
+    "src/input/es_out.c": {
+      "stage": "supplier",
+      "base": "20ba62ed754ae29c79b6dbd2a116a7ddcd83b8b8b10ff573c586b051e952a5b7",
+      "patched": "33fcee2b114469a74c9b27f2feaac09f7b74a741f4a6b64bfcaa31deaea63e96"
+    },
+    "src/input/es_out.h": {
+      "stage": "pinned",
+      "base": "b84b49566eb0c16daa1fcb7ec0b0ca89483b69c22ff1b3c4bcba9dfd93f33e4a",
+      "patched": "c34ffc82e90cbf0cecab99fc830c218c0056944e55da493a1784bf2141294695"
+    },
+    "src/input/es_out_timeshift.c": {
+      "stage": "pinned",
+      "base": "22b8ca6e8b84bb64196b0ffc9aa0baba4feb437f7ba3391c8879276df63609aa",
+      "patched": "8c1bec26639610c7b51270a8eb87bf0f0d279f68e7699bf4f128f96233a051c2"
+    },
+    "src/input/input.c": {
+      "stage": "receipt",
+      "base": "4b1d04fd678aea43c76534cda7670397aad3edd1bcff7cd7ee89105cf8ea48b6",
+      "patched": "e3202c00fc15e7523069b433edc91124e7cce6a2d0ffa6dee2113ee4dbb143d0"
+    },
+    "src/input/input_internal.h": {
+      "stage": "receipt",
+      "base": "d4749b0df6cd42d0927ecedcc4e414a60180d568882cc05f596e0da8eece6702",
+      "patched": "b097e0548820e9cfce1208f13a0e01890dfaa68cfec2476f1769bfb5e9980201"
+    }
+  }
+}

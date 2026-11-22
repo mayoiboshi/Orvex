@@ -1,0 +1,188 @@
+--- a/src/input/decoder.c
++++ b/src/input/decoder.c
+@@ -568,0 +569 @@
++    orvex_AssLeaseClearSeek(owner->orvex_ass_lease);
+@@ -598,0 +600 @@
++        orvex_AssLeaseRecordSeek(owner->orvex_ass_lease, epoch, owner->orvex_ass_flushed_seek);
+@@ -2551 +2552,0 @@
+-    orvex_AssLeaseRelease(p_owner->orvex_ass_lease);
+@@ -2554,0 +2556 @@
++    orvex_AssLeaseRelease(p_owner->orvex_ass_lease);
+--- a/src/misc/subpicture.c
++++ b/src/misc/subpicture.c
+@@ -38,0 +39,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE && ORVEX_ASS_TRACKED_SEEK
++# include "../input/input_internal.h"
++#endif
+@@ -58,0 +62,6 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    /* No lock here may acquire a decoder FIFO, SPU or input lock. */
++    vlc_mutex_t seek_lock;
++    struct orvex_seek_receipt *applied_seek;
++    uint64_t seek_epoch;
++#endif
+@@ -70,0 +80,5 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    vlc_mutex_init(&lease->seek_lock);
++    lease->applied_seek = NULL;
++    lease->seek_epoch = 0;
++#endif
+@@ -73,0 +88,18 @@
++#if ORVEX_ASS_TRACKED_SEEK
++static void OrvexClearLeaseSeekLocked(struct orvex_ass_lease *lease)
++{
++    orvex_SeekReceiptRelease(lease->applied_seek);
++    lease->applied_seek = NULL;
++    lease->seek_epoch = 0;
++}
++
++void orvex_AssLeaseClearSeek(struct orvex_ass_lease *lease)
++{
++    if (!lease)
++        return;
++    vlc_mutex_lock(&lease->seek_lock);
++    OrvexClearLeaseSeekLocked(lease);
++    vlc_mutex_unlock(&lease->seek_lock);
++}
++#endif
++
+@@ -76,2 +108,10 @@
+-    if (lease)
+-        atomic_store_explicit(&lease->eligible_epoch, eligible_epoch, memory_order_release);
++    if (!lease)
++        return;
++#if ORVEX_ASS_TRACKED_SEEK
++    vlc_mutex_lock(&lease->seek_lock);
++    OrvexClearLeaseSeekLocked(lease);
++#endif
++    atomic_store_explicit(&lease->eligible_epoch, eligible_epoch, memory_order_release);
++#if ORVEX_ASS_TRACKED_SEEK
++    vlc_mutex_unlock(&lease->seek_lock);
++#endif
+@@ -104,2 +144,10 @@
+-    if (lease)
+-        atomic_store_explicit(&lease->retired, true, memory_order_release);
++    if (!lease)
++        return;
++#if ORVEX_ASS_TRACKED_SEEK
++    vlc_mutex_lock(&lease->seek_lock);
++    OrvexClearLeaseSeekLocked(lease);
++#endif
++    atomic_store_explicit(&lease->retired, true, memory_order_release);
++#if ORVEX_ASS_TRACKED_SEEK
++    vlc_mutex_unlock(&lease->seek_lock);
++#endif
+@@ -110,0 +159,4 @@
++    {
++#if ORVEX_ASS_TRACKED_SEEK
++        orvex_SeekReceiptRelease(lease->applied_seek);
++#endif
+@@ -111,0 +164 @@
++    }
+@@ -113,0 +167,35 @@
++#if ORVEX_ASS_TRACKED_SEEK
++void orvex_AssLeaseRecordSeek(struct orvex_ass_lease *lease, uint64_t epoch,
++                              struct orvex_seek_receipt *receipt)
++{
++    if (!lease || !receipt)
++        return;
++    vlc_mutex_lock(&lease->seek_lock);
++    /* Only the decoder's exact successful apply can associate this epoch.
++     * Demux may still be executing; its independently revocable result is
++     * required on each later read. Never replace an existing association. */
++    if (!lease->applied_seek &&
++        orvex_AssLeaseMatches(lease, (struct orvex_ass_owner){lease->decoder, epoch}))
++    {
++        lease->applied_seek = orvex_SeekReceiptHold(receipt);
++        lease->seek_epoch = epoch;
++    }
++    vlc_mutex_unlock(&lease->seek_lock);
++}
++
++bool orvex_AssLeaseAppliedSeekMatches(struct orvex_ass_lease *lease,
++                                      struct orvex_ass_owner owner,
++                                      const struct orvex_seek_receipt *receipt)
++{
++    if (!lease || !receipt)
++        return false;
++    vlc_mutex_lock(&lease->seek_lock);
++    const bool matches = lease->applied_seek == receipt &&
++        owner.applied_epoch == lease->seek_epoch &&
++        orvex_AssLeaseMatches(lease, owner) &&
++        orvex_SeekReceiptDirectResetAndApplied(receipt);
++    vlc_mutex_unlock(&lease->seek_lock);
++    return matches;
++}
++#endif
++
+--- a/src/misc/subpicture.h
++++ b/src/misc/subpicture.h
+@@ -63,0 +64,17 @@
++#if ORVEX_ASS_TRACKED_SEEK
++struct orvex_seek_receipt;
++void orvex_AssLeaseClearSeek(struct orvex_ass_lease *);
++void orvex_AssLeaseRecordSeek(struct orvex_ass_lease *, uint64_t,
++                              struct orvex_seek_receipt *);
++bool orvex_AssLeaseAppliedSeekMatches(struct orvex_ass_lease *,
++        struct orvex_ass_owner, const struct orvex_seek_receipt *);
++bool spu_AssAppliedSeekMatches(spu_t *, struct orvex_ass_lease *,
++        struct orvex_ass_owner, const struct orvex_seek_receipt *);
++bool vout_AssAppliedSeekMatches(vout_thread_t *, struct vout_display_t *,
++        const picture_t *, struct orvex_ass_lease *, struct orvex_ass_owner,
++        const struct orvex_seek_receipt *);
++/* Exact synchronous owning prepare only. Callers separately supply their
++ * retained cue/gap frame lease and retain/revalidate it at publication. */
++bool orvex_AssAppliedSeekForDisplay(struct vout_display_t *, const picture_t *,
++        struct orvex_ass_lease *, struct orvex_ass_owner, const struct orvex_seek_receipt *);
++#endif
+--- a/src/video_output/video_output.c
++++ b/src/video_output/video_output.c
+@@ -401,0 +402,15 @@
++#if ORVEX_ASS_TRACKED_SEEK
++bool vout_AssAppliedSeekMatches(vout_thread_t *vout, vout_display_t *display,
++        const picture_t *picture, struct orvex_ass_lease *lease,
++        struct orvex_ass_owner owner, const struct orvex_seek_receipt *receipt)
++{
++    const struct orvex_ass_prepare *prepare = orvex_ass_prepare;
++    if (!prepare || !picture || prepare->vout != vout || prepare->display != display ||
++        prepare->picture != picture)
++        return false;
++    vout_thread_sys_t *sys = VOUT_THREAD_TO_SYS(vout);
++    return !sys->dummy && sys->spu && sys->display == display &&
++        spu_AssAppliedSeekMatches(sys->spu, lease, owner, receipt);
++}
++#endif
++
+--- a/src/video_output/vout_subpictures.c
++++ b/src/video_output/vout_subpictures.c
+@@ -2582,0 +2583,12 @@
++    vlc_mutex_unlock(&sys->lock);
++}
++
++#if ORVEX_ASS_TRACKED_SEEK
++bool spu_AssAppliedSeekMatches(spu_t *spu, struct orvex_ass_lease *lease,
++                                struct orvex_ass_owner owner,
++                                const struct orvex_seek_receipt *receipt)
++{
++    spu_private_t *sys = container_of(spu, spu_private_t, spu);
++    vlc_mutex_lock(&sys->lock);
++    const bool matches = lease && lease == SpuSelectedAssLeaseLocked(sys) &&
++        orvex_AssLeaseAppliedSeekMatches(lease, owner, receipt);
+@@ -2583,0 +2596 @@
++    return matches;
+@@ -2584,0 +2598 @@
++#endif
+--- a/src/video_output/vout_wrapper.c
++++ b/src/video_output/vout_wrapper.c
+@@ -56,0 +57,11 @@
++#if ORVEX_ASS_TRACKED_SEEK
++bool orvex_AssAppliedSeekForDisplay(vout_display_t *display, const picture_t *picture,
++        struct orvex_ass_lease *lease, struct orvex_ass_owner owner,
++        const struct orvex_seek_receipt *receipt)
++{
++    return display && display->owner.viewpoint_moved == VoutViewpointMoved &&
++        display->owner.sys && vout_AssAppliedSeekMatches(display->owner.sys,
++            display, picture, lease, owner, receipt);
++}
++#endif
++

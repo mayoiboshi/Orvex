@@ -1,0 +1,133 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -152,6 +152,15 @@
+ #error ASS fixture witness requires composed publisher and one-way fallback
+ #endif
+ #import "OrvexASSWitness.h"
++#if defined(ORVEX_ASS_CHROMA_LEFT_PAIR) && ORVEX_ASS_CHROMA_LEFT_PAIR
++// ORVEX_LEFT_SCOPE_BEGIN
++static BOOL OrvexASSAllowsLeftPair(OrvexASSWitness *witness,id<OrvexASSFixtureContext> context,BOOL bound) {
++    // The witness constructor already proved the exact pinned asset/codec/track
++    // and the current playback identity; do not opt in from a generic drawable.
++    return bound && witness && context && witness.context==context && !witness.isRevoked;
++}
++// ORVEX_LEFT_SCOPE_END
++#endif
+ #endif
+ #pragma mark - VLCRotatedPixelBufferProvider
+ 
+@@ -1893,9 +1902,21 @@
+             if (!sys->_orvexShadowAdapter)
+                 sys->_orvexShadowAdapter = [[OrvexVoutShadowAdapter alloc] initWithSoftware:NO];
+             OrvexComposeStatus status = OrvexComposeUnsupported;
++#if defined(ORVEX_ASS_CHROMA_LEFT_PAIR) && ORVEX_ASS_CHROMA_LEFT_PAIR
++#if !ORVEX_ASS_FIXTURE_WITNESS || !ORVEX_ASS_STARTUP_GATE
++#error ASS-only left pair requires the exact typed witness and startup binding gate
++#endif
++            OrvexASSWitness *witness=framePublisher.fixtureWitness;
++            BOOL fixedASSLeftPair=OrvexASSAllowsLeftPair(witness,sys->_orvexASSContext,
++                                                       framePublisher.acceptedBinding!=nil);
++            candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
++                picture:pic subpicture:fixtureSpu original:sampleBuffer
++                directCVPX:orvexDirectCVPX fixedASSLeftPair:fixedASSLeftPair status:&status];
++#else
+             candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
+                 picture:pic subpicture:fixtureSpu original:sampleBuffer
+                 directCVPX:orvexDirectCVPX status:&status];
++#endif
+ #if ORVEX_ASS_FIRST_FAILURE
+             if(framePublisher && !framePublisher.revoked && !sys.formalClosed && (!candidate || status!=OrvexComposeOK)) {
+                 OrvexASSFirstFailure f=OrvexASSSampleFailure(OrvexASSFailureCandidate,sampleBuffer,pic->date,fixtureSpu?(uint32_t)MIN(fixtureSpu->regions.size,UINT32_MAX):0);
+--- a/OrvexEffective709Bridge.h
++++ b/OrvexEffective709Bridge.h
+@@ -6,4 +6,7 @@
+ @interface OrvexEffective709Bridge:NSObject
+ - (instancetype)initWithWidth:(size_t)width height:(size_t)height software:(BOOL)software;
+ - (CVPixelBufferRef)copySRGBFor420v:(CVPixelBufferRef)input status:(OrvexComposeStatus *)status CF_RETURNS_RETAINED;
++// Explicit dev-only policy; still verifies actual typed attachment values.
++- (CVPixelBufferRef)copySRGBFor420v:(CVPixelBufferRef)input
++ fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status CF_RETURNS_RETAINED;
+ @end
+--- a/OrvexEffective709Bridge.mm
++++ b/OrvexEffective709Bridge.mm
+@@ -39,7 +39,12 @@
+ }
+ - (void)dealloc {if(_source709)CGColorSpaceRelease(_source709);if(_srgb)CGColorSpaceRelease(_srgb);if(_pool)CVPixelBufferPoolRelease(_pool);}
+ - (CVPixelBufferRef)copySRGBFor420v:(CVPixelBufferRef)input status:(OrvexComposeStatus*)status {
++ return [self copySRGBFor420v:input fixedASSLeftPair:NO status:status];
++}
++- (CVPixelBufferRef)copySRGBFor420v:(CVPixelBufferRef)input
++ fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus*)status {
+  *status=OrvexComposeUnsupported;
++ if(fixedASSLeftPair && (_width!=512 || _height!=288))return NULL;
+  if(NSThread.currentThread!=_thread||!input||CVPixelBufferGetPixelFormatType(input)!=kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange||
+   CVPixelBufferGetWidth(input)!=_width||CVPixelBufferGetHeight(input)!=_height||!CVPixelBufferIsPlanar(input)||CVPixelBufferGetPlaneCount(input)!=2||
+   CVPixelBufferGetWidthOfPlane(input,0)!=_width||CVPixelBufferGetHeightOfPlane(input,0)!=_height||
+@@ -49,10 +54,22 @@
+   !ExactString(input,kCVImageBufferTransferFunctionKey,kCVImageBufferTransferFunction_ITU_R_709_2)||
+   !ExactString(input,kCVImageBufferYCbCrMatrixKey,kCVImageBufferYCbCrMatrix_ITU_R_709_2)||!SquarePAR(input))return NULL;
+  NSSet*allowed=[NSSet setWithArray:@[(id)kCVImageBufferColorPrimariesKey,(id)kCVImageBufferTransferFunctionKey,(id)kCVImageBufferYCbCrMatrixKey,(id)kCVImageBufferPixelAspectRatioKey,(id)kCVImageBufferCGColorSpaceKey]];
++ unsigned leftPair=0;
+  for(NSNumber*mode in @[@(kCVAttachmentMode_ShouldPropagate),@(kCVAttachmentMode_ShouldNotPropagate)]){
+   NSDictionary*d=CFBridgingRelease(CVBufferCopyAttachments(input,(CVAttachmentMode)mode.intValue));
+-  for(id key in d)if(![allowed containsObject:key])return NULL;
++  for(id key in d){
++   if([allowed containsObject:key])continue;
++   unsigned bit=[key isEqual:(id)kCVImageBufferChromaLocationTopFieldKey]?1:
++      ([key isEqual:(id)kCVImageBufferChromaLocationBottomFieldKey]?2:0);
++   if(!fixedASSLeftPair || !bit)return NULL; // Strict on every other key and route.
++   CFTypeRef value=(__bridge CFTypeRef)d[key];
++   if(!value || CFGetTypeID(value)!=CFStringGetTypeID() ||
++      !CFEqual(value,kCVImageBufferChromaLocation_Left))return NULL;
++   leftPair|=bit;
++  }
+  }
++ if(leftPair && leftPair!=3)return NULL; // No half-declared chroma siting.
++ // Do not remove or rewrite siting; Core Image receives the actual CV buffer.
+  CFTypeRef attached=CVBufferCopyAttachment(input,kCVImageBufferCGColorSpaceKey,NULL);
+  if(attached){BOOL equal=CFGetTypeID(attached)==CGColorSpaceGetTypeID()&&CFEqual(attached,_source709);CFRelease(attached);if(!equal)return NULL;}
+  CVPixelBufferRef output=NULL;CVReturn code=CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(NULL,_pool,(__bridge CFDictionaryRef)_allocation,&output);
+--- a/OrvexVoutShadowAdapter.h
++++ b/OrvexVoutShadowAdapter.h
+@@ -17,4 +17,9 @@
+  picture:(const picture_t *)picture subpicture:(const vlc_render_subpicture *)subpicture
+  original:(CMSampleBufferRef)original directCVPX:(BOOL)directCVPX
+  status:(OrvexComposeStatus *)status CF_RETURNS_RETAINED;
++// The opt-in must come from the same live exact-fixture witness/renderer.
++- (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)display
++ picture:(const picture_t *)picture subpicture:(const vlc_render_subpicture *)subpicture
++ original:(CMSampleBufferRef)original directCVPX:(BOOL)directCVPX
++ fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status CF_RETURNS_RETAINED;
+ @end
+--- a/OrvexVoutShadowAdapter.mm
++++ b/OrvexVoutShadowAdapter.mm
+@@ -39,6 +39,12 @@
+ }
+ - (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)vd picture:(const picture_t *)pic
+  subpicture:(const vlc_render_subpicture *)spu original:(CMSampleBufferRef)sample directCVPX:(BOOL)directCVPX status:(OrvexComposeStatus *)status {
++ return [self copyCandidateForDisplay:vd picture:pic subpicture:spu original:sample
++                           directCVPX:directCVPX fixedASSLeftPair:NO status:status];
++}
++- (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)vd picture:(const picture_t *)pic
++ subpicture:(const vlc_render_subpicture *)spu original:(CMSampleBufferRef)sample directCVPX:(BOOL)directCVPX
++ fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status {
+  *status=OrvexComposeUnsupported;
+  if(NSThread.currentThread!=_thread||!vd||!pic||!sample||!vd->place||pic->b_force||pic->date<VLC_TICK_0||
+   !CMSampleBufferDataIsReady(sample)||CMSampleBufferGetNumSamples(sample)!=1||
+@@ -46,6 +52,7 @@
+  CVPixelBufferRef input=CMSampleBufferGetImageBuffer(sample);if(!input)return NULL;
+  size_t w=CVPixelBufferGetWidth(input),h=CVPixelBufferGetHeight(input);
+  BOOL effective709=pic->format.i_chroma==VLC_CODEC_CVPX_NV12;
++ if(fixedASSLeftPair && (!effective709 || !directCVPX || w!=512 || h!=288))return NULL;
+  // No converter output is interpreted using original-picture metadata.
+  if(effective709 && (!directCVPX || CVPixelBufferGetPixelFormatType(input)!=kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange))return NULL;
+  if(!w||!h||w>1920||h>1080||!SupportedFormat(&pic->format,w,h,effective709)||!SupportedFormat(vd->fmt,w,h,effective709)||!SupportedFormat(vd->source,w,h,effective709))return NULL;
+@@ -78,7 +85,7 @@
+   if(effective709){
+    if(!_effective709)_effective709=[[OrvexEffective709Bridge alloc]initWithWidth:w height:h software:_software];
+    if(!_effective709){*status=OrvexComposeRenderFailed;return NULL;}
+-   normalized=[_effective709 copySRGBFor420v:input status:status];if(!normalized)return NULL;
++   normalized=[_effective709 copySRGBFor420v:input fixedASSLeftPair:fixedASSLeftPair status:status];if(!normalized)return NULL;
+   }
+   output=[_compositor copyOutputForInput:normalized?normalized:input regions:regions status:status];
+  }@finally{if(normalized)CVPixelBufferRelease(normalized);}

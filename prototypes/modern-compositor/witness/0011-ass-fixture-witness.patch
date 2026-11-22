@@ -1,0 +1,146 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -132,6 +132,15 @@
+ #import "OrvexVisualFallback.h"
+ #endif
+ 
++#ifndef ORVEX_ASS_FIXTURE_WITNESS
++#define ORVEX_ASS_FIXTURE_WITNESS 0
++#endif
++#if ORVEX_ASS_FIXTURE_WITNESS
++#if !ORVEX_VISUAL_FALLBACK || !ORVEX_COMPOSED_PUBLISHER
++#error ASS fixture witness requires composed publisher and one-way fallback
++#endif
++#import "OrvexASSWitness.h"
++#endif
+ #pragma mark - VLCRotatedPixelBufferProvider
+ 
+ @interface VLCRotatedPixelBufferProvider : NSObject
+@@ -947,6 +956,12 @@
+     @public
+     filter_t *converter;
+ #if ORVEX_COMPOSED_PUBLISHER
++#if ORVEX_ASS_FIXTURE_WITNESS
++    id<OrvexASSFixtureContext> _orvexASSContext;
++    __weak id<OrvexASSFixtureDrawable> _orvexASSDrawable;
++    NSUInteger _orvexASSPrerollCount;
++    vlc_tick_t _orvexASSPrerollStart;
++#endif
+     NSDictionary *_orvexCompositionContext;
+     OrvexComposedPublisher *_orvexPublisher;
+ #if ORVEX_VISUAL_FALLBACK
+@@ -1044,6 +1059,16 @@
+            [context[@"generation"] isKindOfClass:NSNumber.class] && [context[@"generation"] longLongValue]>0)
+             _orvexCompositionContext=@{@"session":[context[@"session"] copy],@"generation":@([context[@"generation"] unsignedIntegerValue])};
+     }
++#if ORVEX_ASS_FIXTURE_WITNESS
++    if([composedDrawable conformsToProtocol:@protocol(OrvexASSFixtureDrawable)]) {
++        id<OrvexASSFixtureContext> fixtureContext=[(id<OrvexASSFixtureDrawable>)composedDrawable orvexASSFixtureContext];
++        if(fixtureContext.session.length && fixtureContext.generation) {
++            _orvexASSContext=fixtureContext;
++            _orvexASSDrawable=composedDrawable;
++            _orvexCompositionContext=@{@"session":[fixtureContext.session copy],@"generation":@(fixtureContext.generation)};
++        }
++    }
++#endif
+     // ORVEX_PUBLISHER_CONTEXT_END
+ #endif
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+@@ -1239,6 +1264,14 @@
+             OrvexVisualFallback *fallback=[[OrvexVisualFallback alloc]initWithRenderer:sys publisher:publisher oldVideo:displayView oldSubtitle:spuView];
+             @synchronized(sys){sys->_orvexFallback=fallback;}
+             [publisher installVisualObserver:fallback];
++#endif
++#if ORVEX_ASS_FIXTURE_WITNESS
++            if(sys->_orvexASSContext) {
++                OrvexASSWitness *witness=[[OrvexASSWitness alloc]initWithContext:sys->_orvexASSContext publisher:publisher drawable:sys->_orvexASSDrawable];
++                publisher.fixtureWitness=witness;
++                if(witness)[sys->_orvexASSDrawable orvexASSFixtureDidCreateEvidence:witness];
++                else [publisher revoke];
++            }
+ #endif
+             if([sys.formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
+                 [(id<OrvexPiPDrainPreparing>)sys.formalController formalPrepare:displayView.displayLayer
+@@ -1498,6 +1531,16 @@
+     OrvexComposedPublisher *framePublisher;
+     @synchronized(sys) { framePublisher=sys->_orvexPublisher; }
+     BOOL composedIntent=sys->_orvexCompositionContext!=nil, composedSubmitted=NO;
++#if ORVEX_ASS_FIXTURE_WITNESS
++    // Only pre-first-output forced preroll waits; never authorize a start from it.
++    // No clock/sample mutation, fake success, or stock/composed output switch.
++    if(composedIntent && sys->_orvexASSContext && pic->b_force && !framePublisher.committedFrames && !framePublisher.revoked) {
++        vlc_tick_t prerollNow=vlc_tick_now();
++        if(!sys->_orvexASSPrerollStart)sys->_orvexASSPrerollStart=prerollNow;
++        if(++sys->_orvexASSPrerollCount<=64 && prerollNow>=sys->_orvexASSPrerollStart && prerollNow-sys->_orvexASSPrerollStart<=VLC_TICK_FROM_SEC(5))return;
++        [framePublisher revoke]; // Budget exhaustion is terminal for this composed epoch.
++    }
++#endif
+ #if ORVEX_VISUAL_FALLBACK
+     OrvexVisualFallback *frameFallback;
+     @synchronized(sys){frameFallback=sys->_orvexFallback;}
+--- a/publisher/OrvexComposedPublisher.h
++++ b/publisher/OrvexComposedPublisher.h
+@@ -14,6 +14,9 @@
+ @class UIView;
+ #endif
+ @class OrvexComposedPublisher;
++#if ORVEX_ASS_FIXTURE_WITNESS
++@class OrvexASSWitness;
++#endif
+ @protocol OrvexComposedVisualObserver <NSObject>
+ - (void)composedPublisherWasRevoked:(OrvexComposedPublisher *)publisher;
+ - (void)composedPublisher:(OrvexComposedPublisher *)publisher detachedBinding:(OrvexPiPDrainBinding *)binding outcome:(OrvexPiPDrainOutcome)outcome;
+@@ -34,6 +37,9 @@
+ @property(nonatomic,readonly,weak) id renderer,preparingController;
+ @property(nonatomic,readonly,weak) AVSampleBufferDisplayLayer *layer;
+ @property(nonatomic,readonly,weak) UIView *sibling;
++#if ORVEX_ASS_FIXTURE_WITNESS
++@property(nonatomic,strong) OrvexASSWitness *fixtureWitness; // main, once before binding
++#endif
+ @property(nonatomic,readonly) BOOL revoked;
+ @property(nonatomic,readonly) NSUInteger committedFrames;
+ - (instancetype)initWithSession:(NSString *)session generation:(NSUInteger)generation
+--- a/publisher/OrvexComposedPublisher.mm
++++ b/publisher/OrvexComposedPublisher.mm
+@@ -1,4 +1,7 @@
+ #import "OrvexComposedPublisher.h"
++#if ORVEX_ASS_FIXTURE_WITNESS
++#import "OrvexASSWitness.h"
++#endif
+ @implementation OrvexComposedPublisher {
+  OrvexOwnedCompositionEpoch *_mailbox;
+  OrvexPiPDrainBinding *_binding;
+@@ -26,6 +29,9 @@
+  return YES;
+ }
+ - (void)revoke {
++#if ORVEX_ASS_FIXTURE_WITNESS
++ [_fixtureWitness revoke];
++#endif
+  OrvexOwnedCompositionEpoch *mailbox;id<OrvexComposedVisualObserver> observer;BOOL first;
+  @synchronized(self){first=!_revoked;_revoked=YES;mailbox=_mailbox;observer=_visualObserver;}
+  [mailbox invalidate];
+@@ -56,6 +62,9 @@
+ }
+ - (BOOL)submitSample:(CMSampleBufferRef)sample originalTiming:(CMSampleTimingInfo)timing
+  pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count {
++#if ORVEX_ASS_FIXTURE_WITNESS
++ if(_fixtureWitness && ![_fixtureWitness inspectSample:sample tick:tick regionCount:count]){[self revoke];return NO;}
++#endif
+  OrvexOwnedCompositionEpoch *mailbox;OrvexPiPDrainBinding *binding;
+  @synchronized(self){if(self.revoked||!_binding)return NO;mailbox=_mailbox;binding=_binding;}
+  BOOL accepted=[mailbox stageSample:sample originalTiming:timing pictureTick:tick hasSubpicture:has spuOrder:order regionCount:count renderer:_renderer layer:_layer controller:binding.controller];
+@@ -86,7 +95,12 @@
+   sibling.hidden=YES;
+   [layer enqueueSampleBuffer:tuple.sample];
+   if(layer.status==AVQueuedSampleBufferRenderingStatusFailed)[self revoke];
+-  else {@synchronized(self){_committedFrames++;}}
++  else {
++   @synchronized(self){_committedFrames++;}
++#if ORVEX_ASS_FIXTURE_WITNESS
++   [_fixtureWitness didEnqueueTuple:tuple binding:binding];
++#endif
++  }
+  } @catch(NSException *exception){(void)exception;[self revoke];}
+  @finally {
+   [mailbox completeTuple:tuple epochID:mailbox.epochID];

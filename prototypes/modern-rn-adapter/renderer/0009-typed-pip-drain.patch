@@ -1,0 +1,184 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -78,6 +78,16 @@
+ #import "OrvexPiPDrainLease.inc"
+ #endif
+ 
++#ifndef ORVEX_FORMAL_PIP_TYPED_DRAIN
++#define ORVEX_FORMAL_PIP_TYPED_DRAIN 0
++#endif
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++#if !ORVEX_FORMAL_PIP_DRAIN
++#error Typed drain requires true drain
++#endif
++#import "OrvexPiPDrainCompletion.h"
++#import "OrvexPiPDrainBinding.inc"
++#endif
+ @interface VLCPictureInPictureController: NSObject
+     <AVPictureInPictureSampleBufferPlaybackDelegate, 
+      AVPictureInPictureControllerDelegate,
+@@ -104,6 +114,16 @@
+ @property(nonatomic) BOOL formalClosed, formalPrepared, formalPreparing, formalObserving;
+ #if ORVEX_FORMAL_PIP_DRAIN
+ @property(nonatomic,strong) OrvexPiPDrainLease *formalDrain;
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++@property(nonatomic,copy) NSString *drainRequestSession;
++@property(nonatomic) NSUInteger drainRequestGeneration;
++@property(nonatomic,copy) NSUUID *drainRequestEpoch;
++@property(nonatomic,strong) AVSampleBufferDisplayLayer *drainRequestLayer;
++@property(nonatomic,weak) id<OrvexPiPDrainCompletionSink> drainRequestSink;
++@property(nonatomic,strong) OrvexPiPDrainBinding *drainBinding;
++@property(nonatomic,weak) id<OrvexPiPDrainCompletionSink> drainBoundSink;
++@property(nonatomic) BOOL drainCompletionSent;
++#endif
+ #endif
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+ @property(nonatomic,strong) OrvexStockEvidenceToken *stockEvidence;
+@@ -123,6 +143,10 @@
+ 
+ @end
+ 
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++@interface VLCPictureInPictureController (OrvexTypedDrain) <OrvexPiPDrainPreparing>
++@end
++#endif
+ @implementation VLCPictureInPictureController
+ 
+ - (instancetype)initWithPipController:(pip_controller_t *)pipcontroller {
+@@ -200,6 +224,30 @@
+         [_stockEvidence recordEligible:NO]; return;
+     }
+     [(id<OrvexStockEvidenceObserver>)_formalObserver stockFrameEvidenceDidChange:evidence controller:controller layer:_formalLayer];
++}
++#endif
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++- (void)formalPrepare:(AVSampleBufferDisplayLayer *)layer drainSession:(NSString *)session generation:(NSUInteger)generation rendererEpoch:(NSUUID *)rendererEpoch sink:(id<OrvexPiPDrainCompletionSink>)sink {
++    NSAssert(NSThread.isMainThread,@"typed drain owner queue");
++    if(!layer || !session.length || !rendererEpoch || !sink)return;
++    @synchronized(self){if(_formalClosed || _formalPrepared || _formalPreparing || _drainRequestEpoch)return;
++        _drainRequestSession=[session copy];_drainRequestGeneration=generation;_drainRequestEpoch=[rendererEpoch copy];_drainRequestLayer=layer;_drainRequestSink=sink;}
++    [self formalPrepare:layer];
++}
++- (void)completeDrainBinding:(OrvexPiPDrainBinding *)binding outcome:(NSString *)outcome {
++    NSAssert(NSThread.isMainThread,@"typed drain owner queue");
++    if(!binding || binding!=_drainBinding || _drainCompletionSent || binding.layer!=_drainRequestLayer ||
++       binding.generation!=_drainRequestGeneration || ![binding.session isEqual:_drainRequestSession] || ![binding.rendererEpoch isEqual:_drainRequestEpoch] ||
++       binding.controller.contentSource || binding.controller.delegate || _formalObserving)return;
++    OrvexPiPDrainOutcome typed;
++    if([outcome isEqual:@"did-stop"])typed=OrvexPiPDrainOutcomeDidStop;
++    else if([outcome isEqual:@"never-started"])typed=OrvexPiPDrainOutcomeNeverStarted;
++    else return;
++    id<OrvexPiPDrainCompletionSink> sink=_drainBoundSink;
++    _drainCompletionSent=YES;_drainBoundSink=nil;_drainBinding=nil;
++    // Clear identity-bearing state before calling external sink. No lock held.
++    _drainRequestSink=nil;_drainRequestLayer=nil;_drainRequestSession=nil;_drainRequestEpoch=nil;
++    if(sink)[sink pipDrainDidDetachBinding:binding outcome:typed];
+ }
+ #endif
+ - (void)formalPrepare:(AVSampleBufferDisplayLayer *)layer {
+@@ -247,30 +295,46 @@
+         if (!drain) { [observer retire]; controller.contentSource=nil; return; }
+         if (![(id<OrvexPiPDrainBindable>)observer installDrainGate:drain]) {
+             [observer retire];
+-            [drain beginDrain:^(NSString *outcome){ (void)outcome; controller.contentSource=nil; }];return;
++            [drain beginDrain:^(NSString *outcome){ controller.delegate=nil;controller.contentSource=nil;
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++                    [self completeDrainBinding:self->_drainBinding outcome:outcome];
++#else
++                    (void)outcome;
++#endif
++                }];return;
+         }
+ #endif
++        BOOL closed;
+         @synchronized(self) {
+-            if (_formalClosed) {
++            closed=_formalClosed;
++            if(!closed){
++#if ORVEX_FORMAL_PIP_DRAIN
++                _formalDrain=drain;
++#endif
++                _formalMedia=media;_formalLayer=layer;_formalObserver=observer;
++                _avPipController=controller;_formalPrepared=YES;
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+-                [token recordEligible:NO];
+-#endif
+-                [observer retire];
++                _stockEvidence=token;
++#endif
++            }
++        }
++        if(closed){
++#if ORVEX_STOCK_FRAME_EVIDENCE
++            [token recordEligible:NO];
++#endif
++            [observer retire];
+ #if ORVEX_FORMAL_PIP_DRAIN
+-                [drain beginDrain:^(NSString *outcome){ (void)outcome; controller.contentSource=nil; }];
++            [drain beginDrain:^(NSString *outcome){controller.delegate=nil;controller.contentSource=nil;
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++                [self completeDrainBinding:self->_drainBinding outcome:outcome];
+ #else
+-                controller.contentSource = nil;
+-#endif
+-                return;
+-            }
+-#if ORVEX_FORMAL_PIP_DRAIN
+-            _formalDrain=drain;
+-#endif
+-            _formalMedia = media; _formalLayer = layer; _formalObserver = observer;
+-            _avPipController = controller; _formalPrepared = YES;
+-#if ORVEX_STOCK_FRAME_EVIDENCE
+-            _stockEvidence = token;
+-#endif
++                (void)outcome;
++#endif
++            }];
++#else
++            controller.contentSource=nil;
++#endif
++            return;
+         }
+         controller.delegate = self;
+         controller.requiresLinearPlayback = !media.isMediaSeekable;
+@@ -280,6 +344,30 @@
+         _formalObserving = YES;
+         [controller addObserver:self forKeyPath:@"isPictureInPicturePossible"
+                         options:NSKeyValueObservingOptionInitial|NSKeyValueObservingOptionNew context:NULL];
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++        // Publish binding only after native preparation. No AVKit setup remains
++        // after an accepting sink; queued publisher work cannot run before return.
++        if (_drainRequestEpoch) {
++            id<OrvexPiPDrainCompletionSink> sink=_drainRequestSink;
++            OrvexPiPDrainBinding *binding=layer==_drainRequestLayer ? [[OrvexPiPDrainBinding alloc]initWithSession:_drainRequestSession generation:_drainRequestGeneration rendererEpoch:_drainRequestEpoch controller:controller layer:layer] : nil;
++            if (!sink || !binding) { [self formalClose]; return; }
++            _drainBinding=binding;_drainBoundSink=sink;
++            if (![sink pipDrainWillBindBinding:binding]) {
++                _drainBinding=nil;_drainBoundSink=nil; // declined, never ACK
++                [self formalClose];return;
++            }
++            // A sink may synchronously close. formalClose already captured the
++            // fully prepared drain; its main cleanup emits the typed completion.
++        }
++#endif
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++    } @catch (NSException *exception) {
++        if (!_drainRequestEpoch) @throw;
++        // Never treat an exception as DidStop. Once prepared, ordinary drain owns
++        // cleanup; otherwise no binding was published and admission stays closed.
++        [self formalClose];
++        (void)exception;
++#endif
+     } @finally {
+         @synchronized(self) { _formalPreparing = NO; }
+     }
+@@ -311,6 +399,9 @@
+                 if(owner->_formalObserving)[controller removeObserver:owner forKeyPath:@"isPictureInPicturePossible"];
+                 owner->_formalObserving=NO;controller.contentSource=nil;
+                 owner->_avPipController=nil;owner->_formalObserver=nil;owner->_formalLayer=nil;owner->_formalMedia=nil;owner->_formalDrain=nil;
++#if ORVEX_FORMAL_PIP_TYPED_DRAIN
++                [owner completeDrainBinding:owner->_drainBinding outcome:outcome];
++#endif
+             }];
+             return;
+         }

@@ -1,0 +1,11 @@
+{
+  "patchSHA256": "a9aa26b350fe0c005e4ee455e3d7ca74003703012adf4266b143c22cd0b16dfb",
+  "base": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "5ed7e39aa7659621050542cd6d625980d9a65276b3e406b6993a03328304488c",
+    "modules/codec/libass.c": "5e6c80080110a75ac87ead3832dd15df9b63f3e582582252bec3de43fc2309f4"
+  },
+  "patched": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "432c16c4bfc6ac8ddd6c917357f8862fb628a0f601869e8e57713d09c6d99679",
+    "modules/codec/libass.c": "f2dda6f4a298e18ef7128fa7adc35f224dc5507549b19f2faa54b4b94a030aab"
+  }
+}

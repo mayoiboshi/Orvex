@@ -1,0 +1,8 @@
+{
+  "sourceFile": "modules/video_output/apple/VLCSampleBufferDisplay.m",
+  "sourceSHA256": "a7ee7950220ad4da0fba9a898cc4eb971cc323f1e0b2a6d2c90c6cbe03ae3829",
+  "patchSHA256": "03102885098aade833a056c0a52d927f53925ffdea794b112c099aa9737702b3",
+  "appliedToP0": false,
+  "defaultEnabled": false,
+  "patchedSourceSHA256": "b1ba087ed41c400ba80bb07359e91cf01116e466935a8fce0bee588e715e4d90"
+}

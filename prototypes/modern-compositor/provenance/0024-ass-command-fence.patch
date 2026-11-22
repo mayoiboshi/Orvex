@@ -1,0 +1,31 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -947,0 +948,3 @@
++
++@end
++#endif
+@@ -948,0 +952,3 @@
++#if ORVEX_COMPOSED_PUBLISHER && ORVEX_LIVE_ASS_PUBLICATION
++@protocol OrvexLiveASSCommandDrawable <NSObject>
++- (BOOL (^)(void))orvexLiveASSCommandProof;
+@@ -962,0 +969,2 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++    BOOL (^_orvexASSCommandProof)(void);
+@@ -963,0 +972 @@
++#endif
+@@ -1054,0 +1064,5 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++            if ([composedDrawable respondsToSelector:@selector(orvexLiveASSCommandProof)])
++                _orvexASSCommandProof=[(id<OrvexLiveASSCommandDrawable>)composedDrawable orvexLiveASSCommandProof];
++            if (_orvexASSCommandProof && _orvexASSCommandProof())
++#endif
+@@ -1754 +1768,8 @@
+-                BOOL (^liveProof)(void)=OrvexCaptureLiveAssProof(fixtureSpu,expected);
++                BOOL (^commandProof)(void)=sys->_orvexASSCommandProof;
++                BOOL (^ownerProof)(void)=OrvexCaptureLiveAssProof(fixtureSpu,expected);
++                BOOL (^liveProof)(void)=nil;
++                if (commandProof && commandProof() && ownerProof) {
++                    // This exact drawable-owner proof follows the sample, not
++                    // a later/current session; stage, commit and enqueue rerun it.
++                    liveProof=^BOOL{return commandProof() && ownerProof();};
++                }

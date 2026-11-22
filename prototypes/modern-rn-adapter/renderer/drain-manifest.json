@@ -1,0 +1,14 @@
+{
+  "source": "modules/video_output/apple/VLCPictureInPictureController.m",
+  "baseSHA256": "2623b64055f3acffd55e4de27bcfeaa9a24c60ec5c0e7a8c0d9290e719d0d6ca",
+  "patchedSHA256": "5d23b5eec9b5e57368d5915272f1606952be36322fb57e3d8f187da9dcfb483e",
+  "patchSHA256": "1710d97d5327eae6b02edf963e2cd7a65334f01525b821c593a7e31b91d4d149",
+  "helpers": {
+    "prototypes/modern-rn-adapter/OrvexPiPDrainGate.h": "b6071e9201f11451a702f4dad1606cae9b8c598bc5a847570d640e82ae143bef",
+    "prototypes/modern-rn-adapter/renderer/OrvexPiPDrainLease.inc": "6de156c2d991c2a5d0d1e99e25adf5275f4b031cc4de850a3bdff419249995c3"
+  },
+  "defaultEnabled": false,
+  "linked": false,
+  "restoresDisplay": false,
+  "requires": "Exact 0005 controller only; independent of owned-mailbox slice; not a linear renderer-output activation"
+}

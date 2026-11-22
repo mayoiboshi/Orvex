@@ -1,0 +1,219 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -112,6 +112,16 @@
+ #import "OrvexOwnedComposition.h"
+ #endif
+ 
++#ifndef ORVEX_COMPOSED_PUBLISHER
++#define ORVEX_COMPOSED_PUBLISHER 0
++#endif
++#if ORVEX_COMPOSED_PUBLISHER
++#if !ORVEX_OWNED_COMPOSITION_PREPARATION || ORVEX_STOCK_FRAME_EVIDENCE || ORVEX_VISIBLE_FIXTURE_TEST
++#error Composed publisher requires owned preparation without stock/proof output
++#endif
++#import "OrvexComposedPublisher.h"
++#endif
++
+ #pragma mark - VLCRotatedPixelBufferProvider
+ 
+ @interface VLCRotatedPixelBufferProvider : NSObject
+@@ -916,9 +926,16 @@
+ #endif
+ 
+ @interface VLCSampleBufferDisplay: NSObject
++#if ORVEX_COMPOSED_PUBLISHER
++<OrvexComposedPublisherRenderer>
++#endif
+ {
+     @public
+     filter_t *converter;
++#if ORVEX_COMPOSED_PUBLISHER
++    NSDictionary *_orvexCompositionContext;
++    OrvexComposedPublisher *_orvexPublisher;
++#endif
+ #if ORVEX_FORMAL_VOUT_SHADOW
+     OrvexVoutShadowAdapter *_orvexShadowAdapter;
+ #if ORVEX_OWNED_COMPOSITION_PREPARATION
+@@ -1000,6 +1017,18 @@
+     }
+ 
+     _window = window;
++#if ORVEX_COMPOSED_PUBLISHER
++    // ORVEX_PUBLISHER_CONTEXT_BEGIN
++    // Immutable explicit intent queried on renderer creation, no app opt-in yet.
++    id composedDrawable=(__bridge id)var_InheritAddress(vd,"drawable-nsobject");
++    if([composedDrawable conformsToProtocol:@protocol(OrvexComposedPublisherDrawable)]) {
++        NSDictionary *context=[(id<OrvexComposedPublisherDrawable>)composedDrawable orvexComposedPublisherContext];
++        if([context isKindOfClass:NSDictionary.class] && [context[@"session"] isKindOfClass:NSString.class] && [context[@"session"] length] &&
++           [context[@"generation"] isKindOfClass:NSNumber.class] && [context[@"generation"] longLongValue]>0)
++            _orvexCompositionContext=@{@"session":[context[@"session"] copy],@"generation":@([context[@"generation"] unsignedIntegerValue])};
++    }
++    // ORVEX_PUBLISHER_CONTEXT_END
++#endif
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     // Query immutable marker ONCE from original drawable, not UIKit window views.
+     id drawable=(__bridge id)var_InheritAddress(vd,"drawable-nsobject");
+@@ -1044,6 +1073,14 @@
+     return self;
+ }
+ 
++#if ORVEX_COMPOSED_PUBLISHER
++- (BOOL)orvexOwnsComposedPublisher:(OrvexComposedPublisher *)publisher {
++    NSAssert(NSThread.isMainThread,@"composed renderer owner");
++    @synchronized(self) { return !_formalClosed && publisher==_orvexPublisher &&
++        publisher.renderer==self && publisher.layer==self.displayLayer && publisher.sibling==self.spuView &&
++        publisher.preparingController==self.formalController; }
++}
++#endif
+ - (void)preparePictureInPicture {
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     // No asynchronous main-queue dereference of the core C controller.
+@@ -1136,6 +1173,24 @@
+             sys.displayLayer = displayView.displayLayer;
+         }
+         [sys observeDisplayLayerFailures];
++#if ORVEX_COMPOSED_PUBLISHER
++        // ORVEX_PUBLISHER_PREPARE_BEGIN
++        if(sys->_orvexCompositionContext) {
++            // Fresh mode: never draw stock or a sibling cue into this binding.
++            spuView.hidden=YES;
++            OrvexComposedPublisher *publisher=[[OrvexComposedPublisher alloc]
++                initWithSession:sys->_orvexCompositionContext[@"session"]
++                generation:[sys->_orvexCompositionContext[@"generation"] unsignedIntegerValue]
++                renderer:sys layer:displayView.displayLayer sibling:spuView preparingController:sys.formalController];
++            @synchronized(sys) { sys->_orvexPublisher=publisher; }
++            if([sys.formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
++                [(id<OrvexPiPDrainPreparing>)sys.formalController formalPrepare:displayView.displayLayer
++                    drainSession:publisher.session generation:publisher.generation
++                    rendererEpoch:publisher.rendererEpoch sink:publisher];
++            else [publisher revoke];
++        } else
++        // ORVEX_PUBLISHER_PREPARE_END
++#endif
+         [sys preparePictureInPicture];
+     });
+ }
+@@ -1178,6 +1233,12 @@
+ }
+ 
+ - (void)flushToResumeDecoding {
++#if ORVEX_COMPOSED_PUBLISHER
++    if(_orvexCompositionContext) {
++        if(self.displayLayer.status==AVQueuedSampleBufferRenderingStatusFailed || self.displayLayer.requiresFlushToResumeDecoding) [_orvexPublisher revoke];
++        return; // Healthy foreground is unchanged; no failed-layer flush/reuse before drain.
++    }
++#endif
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     {
+         @synchronized(self) { if (_formalClosed) return; }
+@@ -1316,6 +1377,9 @@
+ }
+ 
+ - (void)close {
++#if ORVEX_COMPOSED_PUBLISHER
++    [_orvexPublisher revoke];
++#endif
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     @synchronized(self) { _formalClosed = YES; }
+ #if ORVEX_OWNED_COMPOSITION_PREPARATION
+@@ -1362,6 +1426,12 @@
+     VLCSampleBufferDisplay *sys;
+     sys = (__bridge VLCSampleBufferDisplay*)vd->sys;
+ 
++#if ORVEX_COMPOSED_PUBLISHER
++    OrvexComposedPublisher *framePublisher;
++    @synchronized(sys) { framePublisher=sys->_orvexPublisher; }
++    BOOL composedIntent=sys->_orvexCompositionContext!=nil, composedSubmitted=NO;
++    @try {
++#endif
+ #if ORVEX_OWNED_COMPOSITION_PREPARATION
+     OrvexOwnedCompositionEpoch *ownedEpoch=sys->_orvexOwnedEpoch;
+     BOOL ownedPrepared=NO;
+@@ -1615,6 +1685,9 @@
+     }
+ 
+ #if ORVEX_FORMAL_VOUT_SHADOW
++#if ORVEX_COMPOSED_PUBLISHER
++    if(composedIntent) {
++#endif
+     // Both the current picture and current selected rendered-SPU are live here.
+     // Candidate timing/owned pixels are checked by the adapter, then discarded.
+     // No layer enqueue/flush, subtitle sibling toggle, player or PiP command.
+@@ -1640,6 +1713,17 @@
+                 renderer:sys layer:sys.displayLayer controller:sys.formalController];
+             // ORVEX_OWNED_SPLICE_END
+ #endif
++#if ORVEX_COMPOSED_PUBLISHER
++            // ORVEX_PUBLISHER_SUBMIT_BEGIN
++            if(composedIntent) {
++                CMSampleTimingInfo composedTiming={};
++                if(candidate && status==OrvexComposeOK && !CMSampleBufferGetSampleTimingInfo(sampleBuffer,0,&composedTiming))
++                    composedSubmitted=[framePublisher submitSample:candidate originalTiming:composedTiming
++                        pictureTick:pic->date hasSubpicture:fixtureSpu!=NULL
++                        spuOrder:fixtureSpu?fixtureSpu->i_order:0 regionCount:fixtureSpu?fixtureSpu->regions.size:0];
++            }
++            // ORVEX_PUBLISHER_SUBMIT_END
++#endif
+         } @catch (NSException *exception) {
+             VLC_UNUSED(exception); // Shadow failure never changes normal inline.
+ #if ORVEX_OWNED_COMPOSITION_PREPARATION
+@@ -1649,6 +1733,9 @@
+             if (candidate) CFRelease(candidate);
+         }
+     }
++#if ORVEX_COMPOSED_PUBLISHER
++    }
++#endif
+ #endif
+ 
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+@@ -1675,6 +1762,9 @@
+         }
+     } else
+ #endif
++#if ORVEX_COMPOSED_PUBLISHER
++    if(composedIntent) { CFRelease(sampleBuffer); return; } // Never enqueue stock on composed binding.
++#endif
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+     BOOL admissible;
+     @autoreleasepool { admissible = OrvexStockFrameAdmissible(vd,pic,fixtureSpu,sampleBuffer,orvexDirectCVPX); }
+@@ -1703,6 +1793,9 @@
+ #if ORVEX_OWNED_COMPOSITION_PREPARATION
+     } @finally { if(!ownedPrepared) [ownedEpoch invalidate]; }
+ #endif
++#if ORVEX_COMPOSED_PUBLISHER
++    } @finally { if(composedIntent && !composedSubmitted) [framePublisher revoke]; }
++#endif
+ }
+ 
+ static CGRect RegionBackingFrame(unsigned display_height,
+@@ -1829,14 +1922,29 @@
+ 
+ static void RenderSubpicture(vout_display_t *vd, const vlc_render_subpicture *spu)
+ {
++#if ORVEX_COMPOSED_PUBLISHER
++    VLCSampleBufferDisplay *composedSys=(__bridge VLCSampleBufferDisplay*)vd->sys;
++    if(composedSys->_orvexCompositionContext)return; // Includes cue gaps; sample already owns pixels.
++#endif
+     if (!IsSubpictureDrawNeeded(vd, spu))
+         return;
+ 
+     VLCSampleBufferDisplay *sys;
+     sys = (__bridge VLCSampleBufferDisplay*)vd->sys;
+ 
++#if ORVEX_COMPOSED_PUBLISHER
++    // Capture only owned ObjC state. Never draw a queued cue into a newer binding.
++    VLCSampleBufferSubpictureView *queuedView=sys.spuView;
++#endif
+     dispatch_async(dispatch_get_main_queue(), ^{
++#if ORVEX_COMPOSED_PUBLISHER
++        // ORVEX_PUBLISHER_CUE_GUARD_BEGIN
++        @synchronized(sys) { if(sys.formalClosed || sys->_orvexCompositionContext || queuedView!=sys.spuView)return; }
+         [sys.spuView drawSubpicture:sys.subpicture];
++        // ORVEX_PUBLISHER_CUE_GUARD_END
++#else
++        [sys.spuView drawSubpicture:sys.subpicture];
++#endif
+     });
+ }
+ 

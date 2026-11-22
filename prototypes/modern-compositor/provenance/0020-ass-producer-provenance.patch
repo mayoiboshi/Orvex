@@ -1,0 +1,163 @@
+--- a/src/misc/subpicture.h
++++ b/src/misc/subpicture.h
+@@ -27,0 +28,14 @@
++
++#ifndef ORVEX_ASS_SPU_PROVENANCE
++#define ORVEX_ASS_SPU_PROVENANCE 0
++#endif
++#if ORVEX_ASS_SPU_PROVENANCE
++/* Core-only, numeric identity attached to actual ASS decoder output. */
++struct orvex_ass_owner {
++    uint64_t decoder, applied_epoch;
++};
++void orvex_AssStamp(subpicture_t *, struct orvex_ass_owner);
++struct orvex_ass_owner orvex_AssOwner(const subpicture_t *);
++void orvex_AssRecordRendered(vlc_render_subpicture *, const subpicture_t *, bool appended);
++struct orvex_ass_owner orvex_AssRenderedOwner(const vlc_render_subpicture *);
++#endif
+--- a/src/misc/subpicture.c
++++ b/src/misc/subpicture.c
+@@ -44,0 +45,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    struct orvex_ass_owner orvex_owner;
++#endif
+@@ -45,0 +49,25 @@
++
++#if ORVEX_ASS_SPU_PROVENANCE
++void orvex_AssStamp(subpicture_t *spu, struct orvex_ass_owner owner)
++{
++    if (!owner.decoder || !owner.applied_epoch)
++        return;
++    if (!spu->p_private)
++    {
++        /* Decoder outputs may have no updater; preserve that contract. */
++        subpicture_private_t *priv = calloc(1, sizeof(*priv));
++        if (!priv)
++            return;
++        video_format_Init(&priv->src, 0);
++        video_format_Init(&priv->dst, 0);
++        spu->p_private = priv;
++    }
++    if (!spu->p_private->orvex_owner.decoder)
++        spu->p_private->orvex_owner = owner;
++}
++
++struct orvex_ass_owner orvex_AssOwner(const subpicture_t *spu)
++{
++    return spu->p_private ? spu->p_private->orvex_owner : (struct orvex_ass_owner){0};
++}
++#endif
+@@ -70,0 +99,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        p_private->orvex_owner = (struct orvex_ass_owner){0};
++#endif
+@@ -103,0 +135,33 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++struct orvex_rendered_spu {
++    vlc_render_subpicture base; /* First member, and the only public layout. */
++    struct orvex_ass_owner owner;
++    bool rejected;
++};
++
++void orvex_AssRecordRendered(vlc_render_subpicture *render, const subpicture_t *spu, bool appended)
++{
++    struct orvex_rendered_spu *state = (struct orvex_rendered_spu *)render;
++    if (state->rejected)
++        return;
++    const struct orvex_ass_owner candidate = orvex_AssOwner(spu);
++    if (!appended || !spu->b_subtitle || !candidate.decoder || !candidate.applied_epoch ||
++        (state->owner.decoder &&
++          (state->owner.decoder != candidate.decoder ||
++           state->owner.applied_epoch != candidate.applied_epoch)))
++    {
++        state->rejected = true;
++        state->owner = (struct orvex_ass_owner){0};
++        return;
++    }
++    state->owner = candidate;
++}
++
++struct orvex_ass_owner orvex_AssRenderedOwner(const vlc_render_subpicture *render)
++{
++    if (!render || !render->regions.size)
++        return (struct orvex_ass_owner){0};
++    return ((const struct orvex_rendered_spu *)render)->owner;
++}
++#endif
++
+@@ -105,0 +170,5 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    /* Preserve the public view; ownership lives in the actual batch allocation. */
++    struct orvex_rendered_spu *state = calloc(1, sizeof(*state));
++    vlc_render_subpicture *p_subpic = state ? &state->base : NULL;
++#else
+@@ -106,0 +176 @@
++#endif
+--- a/src/input/decoder.c
++++ b/src/input/decoder.c
+@@ -59,0 +60,17 @@
++#include "../misc/subpicture.h"
++#if ORVEX_ASS_SPU_PROVENANCE
++/* Zero is permanently disabled rather than wrapping into an old identity. */
++static atomic_uint_fast64_t orvex_next_ass_decoder = 1;
++static uint64_t OrvexNewAssDecoder(void)
++{
++    uint_fast64_t next = atomic_load_explicit(&orvex_next_ass_decoder, memory_order_relaxed);
++    while (next && !atomic_compare_exchange_weak_explicit(&orvex_next_ass_decoder,
++            &next, next == UINT64_MAX ? 0 : next + 1, memory_order_relaxed, memory_order_relaxed))
++        ;
++    return next;
++}
++static uint64_t OrvexAdvanceAssEpoch(uint64_t epoch)
++{
++    return epoch && epoch != UINT64_MAX ? epoch + 1 : 0;
++}
++#endif
+@@ -160,0 +178,4 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    uint64_t orvex_ass_decoder;
++    atomic_uint_fast64_t orvex_ass_applied_epoch;
++#endif
+@@ -1095,0 +1117,7 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        /* Immutable owning decoder and epoch, not the vout channel/ACK. */
++        orvex_AssStamp(p_subpic, (struct orvex_ass_owner) {
++            p_owner->orvex_ass_decoder,
++            atomic_load_explicit(&p_owner->orvex_ass_applied_epoch, memory_order_relaxed),
++        });
++#endif
+@@ -2005,0 +2034,6 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++            const uint64_t epoch =
++                atomic_load_explicit(&p_owner->orvex_ass_applied_epoch, memory_order_relaxed);
++            atomic_store_explicit(&p_owner->orvex_ass_applied_epoch,
++                OrvexAdvanceAssEpoch(epoch), memory_order_relaxed);
++#endif
+@@ -2179,0 +2214,5 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    p_owner->orvex_ass_decoder = cfg->fmt->i_cat == SPU_ES &&
++        cfg->fmt->i_codec == VLC_CODEC_SSA ? OrvexNewAssDecoder() : 0;
++    atomic_init(&p_owner->orvex_ass_applied_epoch, p_owner->orvex_ass_decoder ? 1 : 0);
++#endif
+@@ -2852,0 +2892,6 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        const uint64_t epoch =
++            atomic_load_explicit(&p_owner->orvex_ass_applied_epoch, memory_order_relaxed);
++        atomic_store_explicit(&p_owner->orvex_ass_applied_epoch,
++            OrvexAdvanceAssEpoch(epoch), memory_order_relaxed);
++#endif
+--- a/src/video_output/vout_subpictures.c
++++ b/src/video_output/vout_subpictures.c
+@@ -1547,0 +1548,10 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++            const bool appended = vlc_vector_push(&output->regions, output_last_ptr);
++            orvex_AssRecordRendered(output, subpic, appended);
++            if (unlikely(!appended))
++            {
++                picture_Release(output_last_ptr->p_picture);
++                free(output_last_ptr);
++                continue;
++            }
++#else
+@@ -1548,0 +1559 @@
++#endif

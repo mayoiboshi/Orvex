@@ -1,0 +1,224 @@
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -2,0 +3,3 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS && !ORVEX_LIVE_ASS_PUBLICATION
++#error Hidden continuous publication requires live ASS provenance
++#endif
+@@ -33,0 +37,6 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++// Hidden warm feed only: adoption is the exact non-AVKit mailbox identity.
++- (instancetype)initForHiddenWarmSession:(NSString *)session generation:(NSUInteger)generation
++ renderer:(id<OrvexComposedPublisherRenderer>)renderer layer:(AVSampleBufferDisplayLayer *)layer
++ adoption:(id)adoption mainProof:(BOOL (^)(void))proof;
++#endif
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -13,0 +14,4 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++ id _warmAdoption;
++ BOOL (^_warmMainProof)(void);
++#endif
+@@ -30 +34,21 @@
+-- (BOOL)revoked {@synchronized(self){return _revoked||!_renderer||!_layer||!_sibling||!_preparingController;}}
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++- (instancetype)initForHiddenWarmSession:(NSString *)session generation:(NSUInteger)generation
++ renderer:(id<OrvexComposedPublisherRenderer>)renderer layer:(AVSampleBufferDisplayLayer *)layer
++ adoption:(id)adoption mainProof:(BOOL (^)(void))proof {
++ if(!NSThread.isMainThread||!session.length||!generation||!renderer||!layer||!adoption||!proof||!proof())return nil;
++ if((self=[super init])) {
++   _session=[session copy];_generation=generation;_rendererEpoch=[NSUUID UUID];
++   _renderer=renderer;_layer=layer;_warmAdoption=adoption;_warmMainProof=[proof copy];
++   _mailbox=[[OrvexOwnedCompositionEpoch alloc]initWithSession:_session generation:_generation
++      renderer:renderer layer:layer controller:adoption];
++   if(!_mailbox)return nil;
++ }
++ return self;
++}
++#endif
++- (BOOL)revoked {@synchronized(self){
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++ if(_warmAdoption)return _revoked||!_renderer||!_layer;
++#endif
++ return _revoked||!_renderer||!_layer||!_sibling||!_preparingController;
++}}
+@@ -221,0 +246,3 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++ if(_warmAdoption)return NO; // no synthetic AVKit binding or readiness
++#endif
+@@ -249,2 +276,12 @@
+- OrvexOwnedCompositionEpoch *mailbox;OrvexPiPDrainBinding *binding;
+- @synchronized(self){if(self.revoked||!_binding)return NO;
++ OrvexOwnedCompositionEpoch *mailbox;
++ id mailboxIdentity;
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++ if(_warmAdoption && (!OrvexLiveAssFrameShape(kind,has,order,count) || !proof || !proof()))return NO;
++#endif
++ @synchronized(self){if(self.revoked)return NO;
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++ mailboxIdentity=_warmAdoption?:_binding.controller;
++#else
++ mailboxIdentity=_binding.controller;
++#endif
++ if(!mailboxIdentity)return NO;
+@@ -254,2 +291,2 @@
+- mailbox=_mailbox;binding=_binding;}
+- BOOL accepted=[mailbox stageSample:sample originalTiming:timing pictureTick:tick hasSubpicture:has spuOrder:order regionCount:count renderer:_renderer layer:_layer controller:binding.controller
++ mailbox=_mailbox;}
++ BOOL accepted=[mailbox stageSample:sample originalTiming:timing pictureTick:tick hasSubpicture:has spuOrder:order regionCount:count renderer:_renderer layer:_layer controller:mailboxIdentity
+@@ -274,0 +312,28 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++- (void)commitLatestHiddenWarm {
++ OrvexOwnedCompositionEpoch *mailbox;
++ @synchronized(self){_commitQueued=NO;if(self.revoked||_committing)return;mailbox=_mailbox;_committing=YES;}
++ id<OrvexComposedPublisherRenderer> renderer=_renderer;
++ AVSampleBufferDisplayLayer *layer=_layer;
++ OrvexOwnedCompositionTuple *tuple=nil;
++ @try {
++   tuple=[mailbox claimLatestForSession:_session generation:_generation
++      renderer:renderer layer:layer controller:_warmAdoption];
++   if(!layer || ![renderer orvexOwnsComposedPublisher:self] || !_warmMainProof() ||
++      !OrvexCurrentLiveAssTuple(tuple))return;
++   if(layer.status==AVQueuedSampleBufferRenderingStatusFailed){[self revoke];return;}
++   // Busy live renderer drops this claimed sample; the next latest can retry.
++   if(!layer.readyForMoreMediaData || self.revoked || !_warmMainProof() ||
++      ![renderer orvexOwnsComposedPublisher:self] || !OrvexCurrentLiveAssTuple(tuple))return;
++   [layer enqueueSampleBuffer:tuple.sample];
++   if(layer.status==AVQueuedSampleBufferRenderingStatusFailed)[self revoke];
++   else if(!self.revoked && _warmMainProof() && OrvexCurrentLiveAssTuple(tuple)) {
++     @synchronized(self){if(!self.revoked)_committedFrames++;}
++   }
++ } @catch(NSException *exception) {(void)exception;[self revoke];}
++ @finally {
++   if(tuple)[mailbox completeTuple:tuple epochID:mailbox.epochID];
++   @synchronized(self){_committing=NO;}
++ }
++}
++#endif
+@@ -276,0 +342,3 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++ if(_warmAdoption){[self commitLatestHiddenWarm];return;}
++#endif
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -122,0 +123,6 @@
++#endif
++#ifndef ORVEX_ASS_HIDDEN_CONTINUOUS
++#define ORVEX_ASS_HIDDEN_CONTINUOUS 0
++#endif
++#if ORVEX_ASS_HIDDEN_CONTINUOUS && !ORVEX_ASS_WARM_HIDDEN_ADOPTION
++#error Continuous hidden publication requires exact hidden adoption
+@@ -1177,0 +1184,4 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++<OrvexComposedPublisherRenderer>
++- (OrvexComposedPublisher *)continuousPublisher;
++#endif
+@@ -1191,0 +1202,4 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++    OrvexComposedPublisher *_continuous;
++    BOOL _transferSpent;
++#endif
+@@ -1204,0 +1219,15 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++- (OrvexComposedPublisher *)continuousPublisher {
++    @synchronized(self) { return _retired ? nil : _continuous; }
++}
++- (BOOL)orvexOwnsComposedPublisher:(OrvexComposedPublisher *)publisher {
++    if (!NSThread.isMainThread || !publisher) return NO;
++    OrvexHiddenWarmAdoption *adoption;
++    @synchronized(self) {
++        if (_retired || _continuous != publisher || publisher.renderer != self || publisher.layer != _layer)
++            return NO;
++        adoption=_adoption;
++    }
++    return [adoption ownsHiddenLayer:publisher.layer];
++}
++#endif
+@@ -1211 +1240,5 @@
+-        if (_retired || _reserved || now < _nextWarmAttempt || !_owner.isCurrent)
++        if (_retired || _reserved || now < _nextWarmAttempt || !_owner.isCurrent
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++            || _transferSpent
++#endif
++            )
+@@ -1221 +1254,5 @@
+-        if (_retired || _reserved || !_owner.isCurrent || !proof()) return;
++        if (_retired || _reserved || !_owner.isCurrent || !proof()
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++            || _transferSpent
++#endif
++            ) return;
+@@ -1293,0 +1331,20 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++                                    else {
++                                        // Main transaction: no scratch write after this transfer.
++                                        self->_transferSpent=YES;
++                                        [observation invalidate];
++                                        [layer flushAndRemoveImage];
++                                        __weak AVSampleBufferDisplayLayer *weakLayer=layer;
++                                        __weak OrvexHiddenWarmAdoption *weakLease=adoption;
++                                        BOOL (^bound)(void)=^BOOL {
++                                            return [weakLease ownsHiddenLayer:weakLayer];
++                                        };
++                                        if (!self->_retired && proof() && bound())
++                                            self->_continuous=[[OrvexComposedPublisher alloc]
++                                                initForHiddenWarmSession:self->_owner.session
++                                                generation:self->_owner.generation renderer:self layer:layer
++                                                adoption:adoption mainProof:bound];
++                                        // No warm fall-back on an incomplete handoff.
++                                        if (!self->_continuous) [adoption retire];
++                                    }
++#endif
+@@ -1325,0 +1383,3 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++    OrvexComposedPublisher *continuous;
++#endif
+@@ -1327,0 +1388,4 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++        continuous=_continuous;
++        _continuous=nil;
++#endif
+@@ -1338,0 +1403,3 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++    [continuous revoke];
++#endif
+@@ -1406,0 +1474,3 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++    OrvexVoutShadowAdapter *_orvexHiddenContinuousAdapter;
++#endif
+@@ -2216,0 +2287,36 @@
++#if ORVEX_ASS_HIDDEN_CONTINUOUS
++    OrvexComposedPublisher *continuous=[sys->_orvexPrivateWarmPublisher continuousPublisher];
++    if (continuous && !continuous.revoked && !composedIntent && orvexDirectCVPX &&
++        sys->_orvexDormantASSOwner.isCurrent) {
++        @autoreleasepool {
++            OrvexLiveAssFrameKind kind=OrvexLiveAssFrameUnknown;
++            BOOL (^placement)(void)=OrvexCaptureLiveAssProof(vd,pic,fixtureSpu,
++                orvex_AssExpectedForDisplay(vd),&kind
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                , NULL
++#endif
++            );
++            BOOL has=fixtureSpu!=NULL;
++            int64_t order=has?fixtureSpu->i_order:0;
++            NSUInteger count=has?fixtureSpu->regions.size:0;
++            OrvexComposeStatus status=OrvexComposeUnsupported;
++            CMSampleTimingInfo timing={};
++            CMSampleBufferRef candidate=NULL;
++            @try {
++                if(placement && placement() && OrvexLiveAssFrameShape(kind,has,order,count) &&
++                    !CMSampleBufferGetSampleTimingInfo(sampleBuffer,0,&timing)) {
++                    if(!sys->_orvexHiddenContinuousAdapter)
++                        sys->_orvexHiddenContinuousAdapter=[[OrvexVoutShadowAdapter alloc] initWithSoftware:NO];
++                    candidate=[sys->_orvexHiddenContinuousAdapter copyCandidateForDisplay:vd picture:pic
++                        subpicture:fixtureSpu original:sampleBuffer directCVPX:orvexDirectCVPX status:&status];
++                    id<OrvexPreparedASSOwnerContext> owner=sys->_orvexDormantASSOwner;
++                    if(candidate && status==OrvexComposeOK)
++                        [continuous submitSample:candidate originalTiming:timing pictureTick:pic->date
++                            hasSubpicture:has spuOrder:order regionCount:count liveAssFrameKind:kind
++                            liveAssProof:^BOOL{return owner.isCurrent && placement();}];
++                }
++            } @catch(NSException *exception) {(void)exception;}
++            @finally {if(candidate)CFRelease(candidate);}
++        }
++    }
++#endif

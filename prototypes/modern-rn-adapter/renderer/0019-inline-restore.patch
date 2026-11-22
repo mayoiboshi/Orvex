@@ -1,0 +1,21 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -516,0 +517,18 @@
++#if ORVEX_FORMAL_PIP_OBSERVER && ORVEX_FORMAL_PIP_INLINE_RESTORE
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller
++ restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))completionHandler {
++    // Bound work to the UI owner queue. A non-main request cannot be tied
++    // safely to a current route; never retry a stale request against a new one.
++    if (!NSThread.isMainThread) {
++        dispatch_async(dispatch_get_main_queue(), ^{ completionHandler(NO); });
++        return;
++    }
++    id<OrvexPiPAVKitEvents> observer = self.formalObserver;
++    BOOL restored = [self formalAccepts:controller] &&
++        [observer respondsToSelector:@selector(restoreInlineForController:)] &&
++        [observer restoreInlineForController:controller] && [self formalAccepts:controller] &&
++        self.formalObserver == observer;
++    completionHandler(restored);
++}
++#endif
++

@@ -1,0 +1,10 @@
+{
+  "sourceFile": "modules/video_output/apple/VLCSampleBufferDisplay.m",
+  "basePatchedSourceSHA256": "dd0f75e226d742f88d439947918180f20bd0057207b8ca905ddf43eeb9a34cf8",
+  "patchSHA256": "a499f4894d4414b63928043a0f86119cad5859a92fcd174f2753a1eb6ca22cb1",
+  "patchedSourceSHA256": "8bf3b5c5f22525ff6765974b57097d6101af02a000baae0ea68d3660ff738bea",
+  "defaultEnabled": false,
+  "publishesOutput": false,
+  "colorEvidence": "VLC-effective Rec.709, not source-declared",
+  "directProof": "live converter==NULL snapshot before dst creation/release"
+}

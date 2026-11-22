@@ -1,0 +1,289 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -37,8 +37,20 @@
+ #import "VLCDrawable.h"
+ 
+ #include "vlc_pip_controller.h"
++#ifndef ORVEX_FORMAL_PIP_OBSERVER
++#define ORVEX_FORMAL_PIP_OBSERVER 0
++#endif
++#if ORVEX_FORMAL_PIP_OBSERVER
++#import "OrvexPiPAVKitEvents.h"
++#include <math.h>
++#include <limits.h>
++#endif
++
+ #ifndef ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+ #define ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE 0
++#endif
++#if ORVEX_FORMAL_PIP_OBSERVER && ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
++#error Formal observer must not run the proof-only terminal renderer policy.
+ #endif
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+ #import "endpoint/OrvexFixtureEndpoint.h"
+@@ -49,6 +61,9 @@
+     <AVPictureInPictureSampleBufferPlaybackDelegate, 
+      AVPictureInPictureControllerDelegate,
+      VLCPictureInPictureWindowControlling
++#if ORVEX_FORMAL_PIP_OBSERVER
++     , OrvexPiPControllerPreparing
++#endif
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+      , OrvexFixturePiPControllerGuard, OrvexFixtureControllerOwner
+ #endif
+@@ -58,6 +73,13 @@
+ @property (nonatomic, readonly) pip_controller_t *pipcontroller;
+ @property (nonatomic, readonly, weak) id<VLCPictureInPictureDrawable> drawable;
+ @property (nonatomic) void(^stateChangeEventHandler)(BOOL isStarted);
++#if ORVEX_FORMAL_PIP_OBSERVER
++@property(nonatomic,strong) id<OrvexPiPAVKitEvents> formalObserver;
++@property(nonatomic,strong) id<VLCPictureInPictureMediaControlling> formalMedia;
++@property(nonatomic,strong) AVSampleBufferDisplayLayer *formalLayer;
++@property(nonatomic) BOOL formalClosed, formalPrepared, formalObserving;
++#endif
++
+ 
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+ @property(nonatomic,strong) id<OrvexFixtureEndpointV1> fixtureEndpoint;
+@@ -123,7 +145,70 @@
+         _fixtureLayer == layer && _avPipController != nil;
+ }
+ #endif
++#if ORVEX_FORMAL_PIP_OBSERVER
++- (BOOL)formalAccepts:(AVPictureInPictureController *)controller {
++    if (!NSThread.isMainThread) return NO;
++    @synchronized(self) { if (_formalClosed) return NO; }
++    return controller != nil && controller == _avPipController &&
++        controller.contentSource.sampleBufferDisplayLayer == _formalLayer;
++}
++- (void)formalPrepare:(AVSampleBufferDisplayLayer *)layer {
++    if (!NSThread.isMainThread || !layer) return;
++    @synchronized(self) {
++        if (_formalClosed || _formalPrepared) return;
++        _formalPrepared = YES;
++    }
++    id drawable = _drawable;
++    if (![drawable conformsToProtocol:@protocol(OrvexPiPObservedDrawable)] ||
++        ![AVPictureInPictureController isPictureInPictureSupported]) return;
++    id<VLCPictureInPictureMediaControlling> media = _drawable.mediaController;
++    if (!media) return;
++    AVPictureInPictureControllerContentSource *source =
++        [[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:layer playbackDelegate:self];
++    AVPictureInPictureController *controller = [[AVPictureInPictureController alloc] initWithContentSource:source];
++    if (!controller) return;
++    id<OrvexPiPAVKitEvents> observer = [(id<OrvexPiPObservedDrawable>)drawable orvexObserverForController:controller layer:layer];
++    if (!observer) { controller.contentSource = nil; return; } // Inline untouched.
++    @synchronized(self) {
++        if (_formalClosed) { [observer retire]; controller.contentSource = nil; return; }
++    }
++    _formalMedia = media; _formalLayer = layer; _formalObserver = observer;
++    _avPipController = controller;
++    controller.delegate = self;
++    controller.requiresLinearPlayback = !media.isMediaSeekable;
++#if TARGET_OS_IOS
++    controller.canStartPictureInPictureAutomaticallyFromInline = NO;
++#endif
++    _formalObserving = YES;
++    [controller addObserver:self forKeyPath:@"isPictureInPicturePossible"
++                    options:NSKeyValueObservingOptionInitial|NSKeyValueObservingOptionNew context:NULL];
++    // No legacy ready->success path. Observer queries actual AVKit possibility.
++}
++- (void)formalClose {
++    @synchronized(self) { if (_formalClosed) return; _formalClosed = YES; }
++    dispatch_async(dispatch_get_main_queue(), ^{
++        [self->_formalObserver retire];
++        AVPictureInPictureController *controller = (AVPictureInPictureController *)self->_avPipController;
++        controller.delegate = nil;
++        [controller stopPictureInPicture];
++        if (self->_formalObserving) [controller removeObserver:self forKeyPath:@"isPictureInPicturePossible"];
++        self->_formalObserving = NO;
++        controller.contentSource = nil;
++        self->_avPipController = nil;
++        self->_formalObserver = nil; self->_formalLayer = nil; self->_formalMedia = nil;
++    });
++}
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller
++ failedToStartPictureInPictureWithError:(NSError *)error {
++    if (![self formalAccepts:controller]) return;
++    [_formalObserver didFail:controller]; // Never stop/pause inline on PiP failure.
++}
++#endif
++
+ - (void)prepare:(AVSampleBufferDisplayLayer *)layer {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    [self formalPrepare:layer]; return;
++#endif
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         if (!NSThread.isMainThread || _fixtureEndpoint.terminal || _fixtureLayer || !_fixtureEndpoint.layerIdentity) {
+@@ -187,6 +272,9 @@
+ }
+ 
+ - (void)close {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    [self formalClose]; return;
++#endif
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         @synchronized(self) { if (_fixtureClosed) return; _fixtureClosed = YES; }
+@@ -216,6 +304,16 @@
+ - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
+                         change:(NSDictionary<NSKeyValueChangeKey,id> *)change
+                        context:(void *)context {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    if (![keyPath isEqualToString:@"isPictureInPicturePossible"]) return;
++    __weak VLCPictureInPictureController *weakSelf = self;
++    dispatch_async(dispatch_get_main_queue(), ^{
++        VLCPictureInPictureController *owner = weakSelf;
++        if (owner && [owner formalAccepts:object]) [owner.formalObserver possibleDidChange];
++    });
++    return; // Includes late notifications: no raw C owner/log access.
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         // close may run off-main and release raw pip_controller_t before observer
+@@ -249,6 +347,14 @@
+ 
+ - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController
+                         setPlaying:(BOOL)playing {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if (![self formalAccepts:pictureInPictureController]) return;
++    if (playing) [_formalMedia play]; else [_formalMedia pause];
++    return;
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         if (![self fixtureAcceptsAVController:pictureInPictureController]) return;
+@@ -269,6 +375,16 @@
+ - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController
+                     skipByInterval:(CMTime)skipInterval
+                  completionHandler:(void (^)(void))completionHandler {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    double seconds = CMTimeGetSeconds(skipInterval);
++    if (![self formalAccepts:pictureInPictureController] || !isfinite(seconds) ||
++        seconds >= (double)INT64_MAX/1000. || seconds <= (double)INT64_MIN/1000.) { completionHandler(); return; }
++    [_formalMedia seekBy:(int64_t)(seconds*1000.) completion:completionHandler];
++    return;
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         // Fixture seek is terminal; no raw controller state or asynchronous lease.
+@@ -286,6 +402,12 @@
+ }
+ 
+ - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    return ![self formalAccepts:pictureInPictureController] || !_formalMedia.isMediaPlaying;
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         if (![self fixtureAcceptsAVController:pictureInPictureController]) return YES;
+@@ -299,6 +421,16 @@
+ }
+ 
+ - (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if (![self formalAccepts:pictureInPictureController]) return kCMTimeRangeInvalid;
++    int64_t length = _formalMedia.mediaLength, time = _formalMedia.mediaTime;
++    if (length <= 0 || time < 0) return kCMTimeRangeInvalid;
++    return CMTimeRangeMake(CMTimeMakeWithSeconds(CACurrentMediaTime()-(double)time/1000.,1000000),
++                           CMTimeMakeWithSeconds((double)length/1000.,1000000));
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         if (![self fixtureAcceptsAVController:pictureInPictureController]) return kCMTimeRangeInvalid;
+@@ -334,6 +466,13 @@
+ #pragma mark - AVPictureInPictureControllerDelegate
+ 
+ - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if (![self formalAccepts:pictureInPictureController]) return;
++    [pictureInPictureController invalidatePlaybackState]; return;
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint && ![self fixtureAcceptsAVController:pictureInPictureController]) return;
+ #endif
+@@ -346,6 +485,13 @@
+ }
+ 
+ - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if ([self formalAccepts:pictureInPictureController]) [_formalObserver didStart:pictureInPictureController];
++    return;
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint && ![self fixtureAcceptsAVController:pictureInPictureController]) return;
+ #endif
+@@ -354,6 +500,13 @@
+ }
+ 
+ - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if ([self formalAccepts:pictureInPictureController]) [_formalObserver didStop:pictureInPictureController];
++    return;
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint && ![self fixtureAcceptsAVController:pictureInPictureController]) return;
+ #endif
+@@ -364,6 +517,12 @@
+ #pragma mark - VLCDisplayPictureInPictureControlling
+ 
+ - (void)startPictureInPicture {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    return; // Formal requests go through the identity/possible-checked observer only.
++    }
++#endif
++
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+     if (_fixtureEndpoint) {
+         if (![self orvexFixtureRefreshPossibleForStart]) return;
+@@ -378,12 +537,26 @@
+ }
+ 
+ - (void)stopPictureInPicture {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if (NSThread.isMainThread) [_formalObserver requestStop];
++    return;
++    }
++#endif
++
+     AVPictureInPictureController *avPipController =
+         (AVPictureInPictureController *)_avPipController;
+     [avPipController stopPictureInPicture];
+ }
+ 
+ - (void)invalidatePlaybackState {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++    if ([self formalAccepts:(AVPictureInPictureController *)_avPipController]) [(AVPictureInPictureController *)_avPipController invalidatePlaybackState];
++    return;
++    }
++#endif
++
+     AVPictureInPictureController *avPipController =
+         (AVPictureInPictureController *)_avPipController;
+     [avPipController invalidatePlaybackState];

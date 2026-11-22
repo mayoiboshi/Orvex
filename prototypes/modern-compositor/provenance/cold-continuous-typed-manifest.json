@@ -1,0 +1,10 @@
+{
+  "scope": "Revocable exact-receipt cold continuous hidden feed and genuinely typed native preparation",
+  "patchSHA256": "c7e52371b80d175c12d50000f5fd22a529568ade47308716c90bba740016d207",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "9e32dca2edc3163448aababa2357d760b9c699d62645b666b7cf75638d767f90",
+      "patchedSHA256": "8518bafc21e608ec989a7b7ad1a86c799eb07a05e2529f325d76212586d88def"
+    }
+  }
+}

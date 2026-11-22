@@ -1,0 +1,10 @@
+{
+  "scope": "Candidate-only scalar stage observations, no admission authority",
+  "patchSHA256": "8881b84848abcf2fca6a62b48959a8e18f6d1390a460d75b6555d041b86de48a",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "8518bafc21e608ec989a7b7ad1a86c799eb07a05e2529f325d76212586d88def",
+      "patchedSHA256": "651123947b9c8407c9153a7110d7d302603f8bf11c55008ea7a52bdad9cd1b61"
+    }
+  }
+}

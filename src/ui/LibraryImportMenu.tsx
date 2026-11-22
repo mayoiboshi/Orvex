@@ -1,0 +1,25 @@
+import React from 'react';
+import {Alert, Pressable, StyleSheet} from 'react-native';
+import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
+import {OrvexSymbol} from '../native/OrvexSymbol';
+import type {LibraryImportMenuProps} from './LibraryImportMenu.types';
+
+export function LibraryImportMenu({tintColor, onImportVideo, onImportFolder}: LibraryImportMenuProps) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="导入媒体" style={styles.trigger}
+      onPress={() => Alert.alert('导入媒体', undefined, [
+        {text: '导入视频', onPress: onImportVideo},
+        {text: '导入文件夹', onPress: onImportFolder},
+        {text: '取消', style: 'cancel'},
+      ])}>
+      <OrvexGlassSurface testID="library-import-glass" style={styles.glass} />
+      <OrvexSymbol symbolName="plus" pointSize={19} weight={2} tintHex={tintColor}
+        style={styles.symbol} accessibilityElementsHidden importantForAccessibility="no" />
+    </Pressable>
+  );
+}
+const styles = StyleSheet.create({
+  trigger: {width: 44, height: 44, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  glass: {position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden'},
+  symbol: {width: 22, height: 22},
+});

@@ -1,0 +1,94 @@
+--- a/Headers/Public/Playback/VLCMediaPlayer.h
++++ b/Headers/Public/Playback/VLCMediaPlayer.h
+@@ -112,6 +112,13 @@
+ OBJC_VISIBLE OBJC_EXTERN
+ NSString * VLCMediaPlayerStateToString(VLCMediaPlayerState state);
+ 
++// Orvex experimental wrapper extension: terminal cause, not transport state.
++typedef NS_ENUM(NSInteger, VLCMediaPlayerStoppingReason) {
++    VLCMediaPlayerStoppingReasonError,
++    VLCMediaPlayerStoppingReasonEndOfStream,
++    VLCMediaPlayerStoppingReasonUser,
++};
++
+ /**
+  * Formal protocol declaration for playback delegates.  Allows playback messages
+  * to be trapped by delegated objects.
+@@ -124,6 +131,11 @@
+  * \param newState the current new state
+  */
+ - (void)mediaPlayerStateChanged:(VLCMediaPlayerState)newState;
++
++// Optional. Captured stopping media, not a later player.media snapshot.
++- (void)mediaPlayer:(VLCMediaPlayer *)player stoppingMedia:(VLCMedia *)media
++            reason:(VLCMediaPlayerStoppingReason)reason;
++
+ 
+ /**
+  * Called when the media player signal that its buffering progress changed.
+@@ -764,6 +776,8 @@
+  * it was paused in.
+  */
+ - (void)play;
++// Completion is on main after the queued libvlc play call returns.
++- (void)playWithCompletion:(void (^)(BOOL accepted))completion;
+ 
+ /**
+  * Set the pause state of the feed. Do nothing if already paused.
+--- a/Sources/Playback/VLCMediaPlayer.m
++++ b/Sources/Playback/VLCMediaPlayer.m
+@@ -201,6 +201,31 @@
+                 mediaPlayer.onSeekCompletion = nil;
+             }
+             mediaPlayer.seeking = isSeeking;
++        }];
++    }
++}
++
++static void HandleMediaPlayerStopping(void *opaque, libvlc_media_t *media,
++                                      libvlc_stopping_reason_t reason)
++{
++    VLCMediaPlayerStoppingReason capturedReason;
++    switch (reason) {
++        case libvlc_stopping_reason_error: capturedReason = VLCMediaPlayerStoppingReasonError; break;
++        case libvlc_stopping_reason_eos: capturedReason = VLCMediaPlayerStoppingReasonEndOfStream; break;
++        case libvlc_stopping_reason_user: capturedReason = VLCMediaPlayerStoppingReasonUser; break;
++        default: return; // Unknown is never natural EOF.
++    }
++    if (media == NULL) return;
++    @autoreleasepool {
++        // Existing wrapper owns this association. Retain it before async dispatch;
++        // never construct a replacement wrapper or mutate libvlc user_data here.
++        VLCMedia *capturedMedia = (__bridge VLCMedia *)libvlc_media_get_user_data(media);
++        if (capturedMedia == nil) return;
++        VLCEventsHandler *eventsHandler = (__bridge VLCEventsHandler *)opaque;
++        [eventsHandler handleEvent:^(id _Nonnull object) {
++            VLCMediaPlayer *player = (VLCMediaPlayer *)object;
++            if ([player.delegate respondsToSelector:@selector(mediaPlayer:stoppingMedia:reason:)])
++                [player.delegate mediaPlayer:player stoppingMedia:capturedMedia reason:capturedReason];
+         }];
+     }
+ }
+@@ -641,6 +666,7 @@
+ 
+ static const struct libvlc_media_player_cbs VLCMediaPlayerCallbacks = {
+     .version = 0,
++    .on_media_stopping = HandleMediaPlayerStopping,
+     .on_state_changed = HandleMediaInstanceStateChanged,
+     .on_buffering_changed = HandleMediaPlayerBuffering,
+     .on_capabilities_changed = HandleMediaPlayerCapabilitiesChanged,
+@@ -1525,6 +1551,14 @@
+ }
+ 
+ 
++- (void)playWithCompletion:(void (^)(BOOL accepted))completion
++{
++    dispatch_async(_libVLCBackgroundQueue, ^{
++        const BOOL accepted = libvlc_media_player_play(_playerInstance) == 0;
++        dispatch_async(dispatch_get_main_queue(), ^{ if (completion) completion(accepted); });
++    });
++}
++
+ - (void)play
+ {
+     dispatch_async(_libVLCBackgroundQueue, ^{

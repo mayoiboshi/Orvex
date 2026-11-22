@@ -1,0 +1,270 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -152,6 +152,9 @@
+ #error ASS fixture witness requires composed publisher and one-way fallback
+ #endif
+ #import "OrvexASSWitness.h"
++#if defined(ORVEX_ASS_FIXTURE_TRACE) && ORVEX_ASS_FIXTURE_TRACE
++#import "OrvexASSFixtureTrace.inc"
++#endif
+ #if defined(ORVEX_ASS_CHROMA_LEFT_PAIR) && ORVEX_ASS_CHROMA_LEFT_PAIR
+ // ORVEX_LEFT_SCOPE_BEGIN
+ static BOOL OrvexASSAllowsLeftPair(OrvexASSWitness *witness,id<OrvexASSFixtureContext> context,BOOL bound) {
+@@ -982,6 +985,9 @@
+     OrvexASSStartupGate _orvexASSStartup;
+ #endif
+     id<OrvexASSFixtureContext> _orvexASSContext;
++#if defined(ORVEX_ASS_FIXTURE_TRACE) && ORVEX_ASS_FIXTURE_TRACE
++    uint32_t _orvexASSTraceToken;
++#endif
+     __weak id<OrvexASSFixtureDrawable> _orvexASSDrawable;
+     NSUInteger _orvexASSPrerollCount;
+     vlc_tick_t _orvexASSPrerollStart;
+@@ -1089,6 +1095,13 @@
+         if(fixtureContext.session.length && fixtureContext.generation) {
+             _orvexASSContext=fixtureContext;
+             _orvexASSDrawable=composedDrawable;
++#if defined(ORVEX_ASS_FIXTURE_TRACE) && ORVEX_ASS_FIXTURE_TRACE
++            if ([fixtureContext conformsToProtocol:@protocol(OrvexASSFixtureTraceContextToken)] &&
++                [fixtureContext.assetSHA256 isEqualToString:@"e24b8b98ba79fe573fda6402b779ff4597d773feda08a8056f9f26d0433f76f2"] &&
++                [fixtureContext.selectedTrackID isEqualToString:@"spu/3"] &&
++                [fixtureContext.selectedCodec isEqualToString:@"ssa "])
++                _orvexASSTraceToken=[(id<OrvexASSFixtureTraceContextToken>)fixtureContext orvexFixtureTraceToken];
++#endif
+             _orvexCompositionContext=@{@"session":[fixtureContext.session copy],@"generation":@(fixtureContext.generation)};
+         }
+     }
+@@ -2218,6 +2231,20 @@
+ static void Prepare (vout_display_t *vd, picture_t *pic,
+                      const vlc_render_subpicture *subpicture, vlc_tick_t date)
+ {
++#if defined(ORVEX_ASS_FIXTURE_TRACE) && ORVEX_ASS_FIXTURE_TRACE
++#if !ORVEX_ASS_FIXTURE_WITNESS
++#error Trace requires the exact fixed-fixture drawable context
++#endif
++    if (pic && !pic->b_force) {
++        VLCSampleBufferDisplay *traceSys=(__bridge VLCSampleBufferDisplay*)vd->sys;
++        const uint32_t token=traceSys->_orvexASSTraceToken;
++        if (token) {
++            OrvexASSFixtureTraceEvent event=!subpicture ? OrvexASSTracePrepareNull :
++                (subpicture->regions.size ? OrvexASSTracePrepareNonempty : OrvexASSTracePrepareEmpty);
++            OrvexASSNoteTrace(token,event,pic->date,0);
++        }
++    }
++#endif
+     PrepareDisplay(vd);
+     if (pic) {
+         RenderPicture(vd, pic, subpicture, date);
+--- a/modules/codec/libass.c
++++ b/modules/codec/libass.c
+@@ -43,6 +43,12 @@
+ #include <vlc_messages.h>
+ 
+ #include <ass/ass.h>
++#ifndef ORVEX_ASS_FIXTURE_TRACE
++#define ORVEX_ASS_FIXTURE_TRACE 0
++#endif
++#if ORVEX_ASS_FIXTURE_TRACE
++#include "OrvexASSFixtureTrace.h"
++#endif
+ 
+ #if LIBASS_VERSION < 0x01300000
+ # define ASS_FONTPROVIDER_AUTODETECT 1
+@@ -66,6 +72,9 @@
+     set_capability( "spu decoder", 100 )
+     set_subcategory( SUBCAT_INPUT_SCODEC )
+     set_callbacks( Create, Destroy )
++#if ORVEX_ASS_FIXTURE_TRACE
++    add_integer(ORVEX_ASS_TRACE_OPTION, 0, "Isolated ASS trace token", NULL)
++#endif
+     add_string("ssa-fontsdir", NULL, TEXT_SSA_FONTSDIR, NULL)
+     add_string("ssa-fallback-family", NULL, N_("Fallback font family"), NULL)
+     add_string("ssa-fallback-file", NULL, N_("Fallback font file"), NULL)
+@@ -82,6 +91,9 @@
+ {
+     vlc_tick_t     i_last_pts;
+     vlc_tick_t     i_max_stop;
++#if ORVEX_ASS_FIXTURE_TRACE
++    uint32_t       orvex_trace_token; // Immutable once Create initializes it.
++#endif
+ 
+     /* The following fields of decoder_sys_t are shared between decoder and spu units */
+     vlc_mutex_t    lock;
+@@ -137,12 +149,24 @@
+     if( p_dec->fmt_in->i_codec != VLC_CODEC_SSA )
+         return VLC_EGENERIC;
+ 
++#if ORVEX_ASS_FIXTURE_TRACE
++    const int64_t trace_option = var_InheritInteger( p_dec, ORVEX_ASS_TRACE_OPTION );
++    const uint32_t trace_token = trace_option > 0 && trace_option <= INT32_MAX ? (uint32_t)trace_option : 0;
++    OrvexASSNoteTrace(trace_token, OrvexASSTraceAttempt, 0, 0);
++#endif
+     p_dec->pf_decode = DecodeBlock;
+     p_dec->pf_flush  = Flush;
+ 
+     p_dec->p_sys = p_sys = malloc( sizeof( decoder_sys_t ) );
+-    if( !p_sys )
++    if( !p_sys ) {
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceOpenFailure, 0, 0);
++#endif
+         return VLC_ENOMEM;
++    }
++#if ORVEX_ASS_FIXTURE_TRACE
++    p_sys->orvex_trace_token=trace_token;
++#endif
+ 
+     /* */
+     vlc_mutex_init( &p_sys->lock );
+@@ -158,6 +182,9 @@
+     if( !p_library )
+     {
+         msg_Warn( p_dec, "Libass library creation failed" );
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceOpenFailure, 0, 0);
++#endif
+         DecSysRelease( p_sys );
+         return VLC_EGENERIC;
+     }
+@@ -215,6 +242,9 @@
+     if( !p_renderer )
+     {
+         msg_Warn( p_dec, "Libass renderer creation failed" );
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceOpenFailure, 0, 0);
++#endif
+         DecSysRelease( p_sys );
+         return VLC_EGENERIC;
+     }
+@@ -288,6 +318,9 @@
+     ASS_Track *p_track = p_sys->p_track = ass_new_track( p_sys->p_library );
+     if( !p_track )
+     {
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceOpenFailure, 0, 0);
++#endif
+         DecSysRelease( p_sys );
+         return VLC_EGENERIC;
+     }
+@@ -295,6 +328,9 @@
+     OldEngineClunkyRollInfoPatch( p_dec, p_track );
+ 
+     p_dec->fmt_out.i_codec = VLC_CODEC_RGBA;
++#if ORVEX_ASS_FIXTURE_TRACE
++    OrvexASSNoteTrace(trace_token, OrvexASSTraceOpened, 0, 0);
++#endif
+ 
+     return VLC_SUCCESS;
+ }
+@@ -360,6 +396,11 @@
+     if( p_block == NULL ) /* No Drain */
+         return VLCDEC_SUCCESS;
+ 
++#if ORVEX_ASS_FIXTURE_TRACE
++    const uint32_t trace_token=p_sys->orvex_trace_token;
++    const int64_t trace_tick=p_block->i_pts;
++    OrvexASSNoteTrace(trace_token, OrvexASSTracePacket, trace_tick, 0);
++#endif
+     if( p_block->i_flags & BLOCK_FLAG_CORRUPTED )
+     {
+         Flush( p_dec );
+@@ -378,6 +419,9 @@
+         libass_spu_updater_sys_t *p_spu_sys = malloc( sizeof(*p_spu_sys) );
+         if( !p_spu_sys )
+         {
++#if ORVEX_ASS_FIXTURE_TRACE
++            OrvexASSNoteTrace(trace_token, OrvexASSTraceAllocFail, trace_tick, 0);
++#endif
+             block_Release( p_block );
+             return VLCDEC_SUCCESS;
+         }
+@@ -396,6 +440,9 @@
+         p_spu = decoder_NewSubpicture( p_dec, &updater );
+         if( !p_spu )
+         {
++#if ORVEX_ASS_FIXTURE_TRACE
++            OrvexASSNoteTrace(trace_token, OrvexASSTraceAllocFail, trace_tick, 0);
++#endif
+             msg_Warn( p_dec, "can't get spu buffer" );
+             free( p_spu_sys );
+             block_Release( p_block );
+@@ -414,19 +461,36 @@
+     }
+ 
+     p_sys->i_last_pts = p_block->i_pts;
++#if ORVEX_ASS_FIXTURE_TRACE
++    uint32_t trace_events=0;
++#endif
+ 
+     vlc_mutex_lock( &p_sys->lock );
+     if( p_sys->p_track )
+     {
++#if ORVEX_ASS_FIXTURE_TRACE
++        const int trace_before = p_sys->p_track->n_events;
++#endif
+         ass_process_chunk( p_sys->p_track,(void *) p_block->p_buffer, p_block->i_buffer,
+                            MS_FROM_VLC_TICK( p_block->i_pts ), MS_FROM_VLC_TICK( p_block->i_length ) );
++#if ORVEX_ASS_FIXTURE_TRACE
++        if (trace_token && p_sys->p_track->n_events > trace_before)
++            trace_events=(uint32_t)(p_sys->p_track->n_events-trace_before);
++#endif
+     }
+     vlc_mutex_unlock( &p_sys->lock );
+ 
++#if ORVEX_ASS_FIXTURE_TRACE
++    if (trace_events) OrvexASSNoteTrace(trace_token, OrvexASSTraceParsed, trace_tick, trace_events);
++#endif
+     block_Release( p_block );
+ 
+-    if( p_spu )
++    if( p_spu ) {
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceQueue, trace_tick, 0);
++#endif
+         decoder_QueueSub( p_dec, p_spu );
++    }
+ 
+     return VLCDEC_SUCCESS;
+ }
+@@ -468,11 +532,21 @@
+     int i_changed;
+     ASS_Image *p_img = ass_render_frame( p_sys->p_renderer, p_sys->p_track,
+                                          MS_FROM_VLC_TICK( i_stream_date ), &i_changed );
++#if ORVEX_ASS_FIXTURE_TRACE
++    const uint32_t trace_token=p_sys->orvex_trace_token;
++    uint32_t trace_images=0;
++    if (trace_token) {
++        for (const ASS_Image *q=p_img; q && trace_images<64; q=q->next) trace_images++;
++    }
++#endif
+ 
+     if( !i_changed && !b_fmt_src && !b_fmt_dst &&
+         (p_img != NULL) == (!vlc_spu_regions_is_empty(&p_subpic->regions)) )
+     {
+         vlc_mutex_unlock( &p_sys->lock );
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceASSImages, i_stream_date, trace_images);
++#endif
+         return;
+     }
+ 
+@@ -494,6 +568,9 @@
+     if( i_region <= 0 )
+     {
+         vlc_mutex_unlock( &p_sys->lock );
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceASSImages, i_stream_date, trace_images);
++#endif
+         return;
+     }
+ 
+@@ -532,6 +609,9 @@
+         vlc_spu_regions_push(&p_subpic->regions, r);
+     }
+     vlc_mutex_unlock( &p_sys->lock );
++#if ORVEX_ASS_FIXTURE_TRACE
++        OrvexASSNoteTrace(trace_token, OrvexASSTraceASSImages, i_stream_date, trace_images);
++#endif
+ 
+ }
+ static void SubpictureDestroy( subpicture_t *p_subpic )

@@ -1,0 +1,103 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -22,6 +22,13 @@
+  * Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
+  *****************************************************************************/
+ 
++#ifndef ORVEX_FORMAL_PIP_OBSERVER
++#define ORVEX_FORMAL_PIP_OBSERVER 0
++#endif
++#if ORVEX_FORMAL_PIP_OBSERVER
++#import "OrvexPiPAVKitEvents.h"
++#endif
++
+ #ifdef HAVE_CONFIG_H
+ # include "config.h"
+ #endif
+@@ -907,6 +914,11 @@
+     @property (nonatomic) VLCDisplayCriteriaMatcher *displayModeMatcher;
+ 
+     @property (nonatomic, readonly) pip_controller_t *pipcontroller;
++#if ORVEX_FORMAL_PIP_OBSERVER
++    @property(nonatomic,strong) id<OrvexPiPControllerPreparing> formalController;
++    @property(nonatomic) BOOL formalClosed;
++#endif
++
+ 
+     - (instancetype)init NS_UNAVAILABLE;
+     + (instancetype)new NS_UNAVAILABLE;
+@@ -965,6 +977,13 @@
+ #endif
+ 
+     _pipcontroller = CreatePipController(vd, (__bridge void *)self);
++#if ORVEX_FORMAL_PIP_OBSERVER
++    if (_pipcontroller) {
++        id candidate = (__bridge id)_pipcontroller->p_sys;
++        if ([candidate conformsToProtocol:@protocol(OrvexPiPControllerPreparing)]) _formalController = candidate;
++    }
++#endif
++
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     if(_orvexFixtureMarked) {
+         // Controller registers weakly during synchronous Create. Acquire independent
+@@ -987,6 +1006,11 @@
+ }
+ 
+ - (void)preparePictureInPicture {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    // No asynchronous main-queue dereference of the core C controller.
++    [_formalController formalPrepare:_displayView.displayLayer]; return;
++#endif
++
+     if ( !_pipcontroller)
+         return;
+ 
+@@ -1048,6 +1072,9 @@
+     VLCSampleBufferDisplay *sys = self;
+     vout_display_place_t place = *_vd->place;
+     dispatch_async(dispatch_get_main_queue(), ^{
++#if ORVEX_FORMAL_PIP_OBSERVER
++        @synchronized(sys) { if (sys->_formalClosed) return; }
++#endif
+         if (sys.displayView)
+             return;
+ 
+@@ -1112,6 +1139,17 @@
+ }
+ 
+ - (void)flushToResumeDecoding {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    {
++        @synchronized(self) { if (_formalClosed) return; }
++        AVSampleBufferDisplayLayer *layer = self.displayLayer;
++        @synchronized(layer) {
++            if (layer.status == AVQueuedSampleBufferRenderingStatusFailed && layer.requiresFlushToResumeDecoding) [layer flush];
++        }
++        return; // Never log through retired _vd from late foreground/flush notifications.
++    }
++#endif
++
+     AVSampleBufferDisplayLayer * const displayLayer = self.displayLayer;
+     @synchronized(displayLayer) {
+         if (displayLayer.status != AVQueuedSampleBufferRenderingStatusFailed)
+@@ -1239,6 +1277,10 @@
+ }
+ 
+ - (void)close {
++#if ORVEX_FORMAL_PIP_OBSERVER
++    @synchronized(self) { _formalClosed = YES; }
++    [_formalController formalClose];
++#endif
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     [_orvexEndpoint invalidateExpectedEpoch:_orvexEndpoint.initialEpoch cause:OrvexFixtureClose];
+     // Core joins its display thread before Close: no concurrent Prepare access.
+@@ -1249,6 +1291,9 @@
+ 
+     VLCSampleBufferDisplay *sys = self;
+     dispatch_async(dispatch_get_main_queue(), ^{
++#if ORVEX_FORMAL_PIP_OBSERVER
++        [[NSNotificationCenter defaultCenter] removeObserver:sys];
++#endif
+         [sys.displayView removeFromSuperview];
+         [sys.spuView removeFromSuperview];
+     });

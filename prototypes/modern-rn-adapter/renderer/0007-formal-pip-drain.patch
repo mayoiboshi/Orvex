@@ -1,0 +1,151 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -67,6 +67,17 @@
+ #endif
+ 
+ API_AVAILABLE(ios(15.0), tvos(15.0), macosx(12.0))
++#ifndef ORVEX_FORMAL_PIP_DRAIN
++#define ORVEX_FORMAL_PIP_DRAIN 0
++#endif
++#if ORVEX_FORMAL_PIP_DRAIN
++#if !ORVEX_FORMAL_PIP_OBSERVER || ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
++#error Drain requires formal observer and no fixture
++#endif
++#import "OrvexPiPDrainGate.h"
++#import "OrvexPiPDrainLease.inc"
++#endif
++
+ @interface VLCPictureInPictureController: NSObject
+     <AVPictureInPictureSampleBufferPlaybackDelegate, 
+      AVPictureInPictureControllerDelegate,
+@@ -91,6 +102,9 @@
+ @property(nonatomic,strong) id<VLCPictureInPictureMediaControlling> formalMedia;
+ @property(nonatomic,strong) AVSampleBufferDisplayLayer *formalLayer;
+ @property(nonatomic) BOOL formalClosed, formalPrepared, formalPreparing, formalObserving;
++#if ORVEX_FORMAL_PIP_DRAIN
++@property(nonatomic,strong) OrvexPiPDrainLease *formalDrain;
++#endif
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+ @property(nonatomic,strong) OrvexStockEvidenceToken *stockEvidence;
+ #endif
+@@ -225,13 +239,33 @@
+ #endif
+             controller.contentSource = nil; return; // A later validated prepare may retry.
+         }
++#if ORVEX_FORMAL_PIP_DRAIN
++        if (![observer conformsToProtocol:@protocol(OrvexPiPDrainBindable)]) {
++            [observer retire]; controller.contentSource=nil; return;
++        }
++        OrvexPiPDrainLease *drain=[OrvexPiPDrainLease reserveController:controller layer:layer owner:self];
++        if (!drain) { [observer retire]; controller.contentSource=nil; return; }
++        if (![(id<OrvexPiPDrainBindable>)observer installDrainGate:drain]) {
++            [observer retire];
++            [drain beginDrain:^(NSString *outcome){ (void)outcome; controller.contentSource=nil; }];return;
++        }
++#endif
+         @synchronized(self) {
+             if (_formalClosed) {
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+                 [token recordEligible:NO];
+ #endif
+-                [observer retire]; controller.contentSource = nil; return;
++                [observer retire];
++#if ORVEX_FORMAL_PIP_DRAIN
++                [drain beginDrain:^(NSString *outcome){ (void)outcome; controller.contentSource=nil; }];
++#else
++                controller.contentSource = nil;
++#endif
++                return;
+             }
++#if ORVEX_FORMAL_PIP_DRAIN
++            _formalDrain=drain;
++#endif
+             _formalMedia = media; _formalLayer = layer; _formalObserver = observer;
+             _avPipController = controller; _formalPrepared = YES;
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+@@ -251,20 +285,40 @@
+     }
+ }
+ - (void)formalClose {
++#if ORVEX_FORMAL_PIP_DRAIN
++    OrvexPiPDrainLease *drain;
++    @synchronized(self) { if (_formalClosed) return; _formalClosed=YES; drain=_formalDrain; }
++    [drain revoke]; // synchronous start admission fence; no AVKit call here
++#else
+     @synchronized(self) { if (_formalClosed) return; _formalClosed = YES; }
+-#if ORVEX_STOCK_FRAME_EVIDENCE
+-    [_stockEvidence recordEligible:NO]; // Before delayed main teardown can run.
++#endif
++#if ORVEX_STOCK_FRAME_EVIDENCE
++    [_stockEvidence recordEligible:NO];
+ #endif
+     dispatch_async(dispatch_get_main_queue(), ^{
+         [self->_formalObserver retire];
+-        AVPictureInPictureController *controller = (AVPictureInPictureController *)self->_avPipController;
+-        controller.delegate = nil;
+-        [controller stopPictureInPicture];
+-        if (self->_formalObserving) [controller removeObserver:self forKeyPath:@"isPictureInPicturePossible"];
+-        self->_formalObserving = NO;
+-        controller.contentSource = nil;
+-        self->_avPipController = nil;
+-        self->_formalObserver = nil; self->_formalLayer = nil; self->_formalMedia = nil;
++        AVPictureInPictureController *controller=(AVPictureInPictureController *)self->_avPipController;
++#if ORVEX_FORMAL_PIP_DRAIN
++        if (drain) {
++            __weak VLCPictureInPictureController *weakOwner=self;
++            [drain beginDrain:^(NSString *outcome){
++                VLCPictureInPictureController *owner=weakOwner;
++                if(!owner || owner->_avPipController!=controller) return;
++                // did-stop is genuine; never-started is distinct. Neither is a
++                // renderer display-restoration ack; no current sample is changed.
++                (void)outcome;
++                controller.delegate=nil;
++                if(owner->_formalObserving)[controller removeObserver:owner forKeyPath:@"isPictureInPicturePossible"];
++                owner->_formalObserving=NO;controller.contentSource=nil;
++                owner->_avPipController=nil;owner->_formalObserver=nil;owner->_formalLayer=nil;owner->_formalMedia=nil;owner->_formalDrain=nil;
++            }];
++            return;
++        }
++#endif
++        controller.delegate=nil;[controller stopPictureInPicture];
++        if(self->_formalObserving)[controller removeObserver:self forKeyPath:@"isPictureInPicturePossible"];
++        self->_formalObserving=NO;controller.contentSource=nil;
++        self->_avPipController=nil;self->_formalObserver=nil;self->_formalLayer=nil;self->_formalMedia=nil;
+     });
+ }
+ - (void)pictureInPictureController:(AVPictureInPictureController *)controller
+@@ -535,6 +589,9 @@
+ #pragma mark - AVPictureInPictureControllerDelegate
+ 
+ - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_DRAIN
++    [_formalDrain willStart:pictureInPictureController];
++#endif
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     {
+     if (![self formalAccepts:pictureInPictureController]) return;
+@@ -554,6 +611,10 @@
+ }
+ 
+ - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_DRAIN
++    OrvexPiPDrainLease *lease=_formalDrain;
++    if(lease && ![lease didStart:pictureInPictureController]) return; // Do not forward an event superseded by reentrant didStop.
++#endif
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     {
+     if ([self formalAccepts:pictureInPictureController]) [_formalObserver didStart:pictureInPictureController];
+@@ -569,6 +630,13 @@
+ }
+ 
+ - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++#if ORVEX_FORMAL_PIP_DRAIN
++    if ([_formalDrain matchesController:pictureInPictureController layer:_formalLayer]) {
++        [_formalObserver didStop:pictureInPictureController];
++        [_formalDrain didStop:pictureInPictureController];
++        return;
++    }
++#endif
+ #if ORVEX_FORMAL_PIP_OBSERVER
+     {
+     if ([self formalAccepts:pictureInPictureController]) [_formalObserver didStop:pictureInPictureController];

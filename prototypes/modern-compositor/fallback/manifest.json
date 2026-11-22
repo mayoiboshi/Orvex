@@ -1,0 +1,36 @@
+{
+  "baseSHA256": "831fae0c0db77220ee817c9f86f5e0a87247a28dac554454b3d7df3f9c581b80",
+  "patchedSHA256": "be4c3826693d7eaac613f469ffc896732e63b89be33f5ed6e9f0f6dd5a4cc109",
+  "patchSHA256": "c2fdd0f599d9c4db1618ffb509e15ec57966cfd2455a5ddf3b4182b0db3f3fea",
+  "defaultEnabled": false,
+  "RNOptIn": false,
+  "inputSHA256": {
+    "prototypes/modern-compositor/fallback/OrvexVisualFallback.mm": "19c8c876107dc042172e06056bedd69fd8bc6376bcfb5c3de707e8a1925c22fd",
+    "prototypes/modern-compositor/fallback/FallbackHost.template.mm": "42d0c32c7b20fdfdce3f65cc3cbe92da584f67a80e5565e86d11abbcf17e1709",
+    "prototypes/modern-compositor/fallback/FallbackCueCopy.inc": "3d7f5b54592dea101e1db7ab8ca7b14ab76bdd23c3d7599088f3c60904252a32",
+    "prototypes/modern-compositor/fallback/OrvexVisualFallback.h": "6857081afaf126481e0336766a348d052b64f700e4b10820ffb3e0083e2c4f5c",
+    "prototypes/modern-compositor/fallback/FallbackFakeAV.h": "47afe9e8fc564fb252cdae3cae93066ed2f73739d89df5a24cf265fb9b215638",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.h": "0f2170b7729c0ef15693c8427606a723cc38708fa7ebc0e83356e356e499efa1",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm": "1f9acefd0467c016ddc2ebaeba413d97d9086a376867889ea74652dba716d237",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h": "de24b3f942fa0416c0ae7fb588c0934d4839eab0e354fe7c97c362f1acdd6d9a",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm": "2fa2bbafcd9763cacf5234e766cf00269ca9c3ac366a9a6d6c9f5f9fa13da1f1",
+    "prototypes/modern-rn-adapter/OrvexPiPDrainCompletion.h": "35509d2fc4fe0f989c3b7bab24ff3658e83ad16780f24a42c9e5b7222c431bb1",
+    "prototypes/modern-rn-adapter/renderer/OrvexPiPDrainBinding.inc": "2dd7dea4e89acfa6214319f89d484b8579732c18c0bd049ff15e2e98e94675e0",
+    "prototypes/modern-compositor/Vout420Host.mm": "6d4d0f2e0141d2019e68956d99aeda1eb5c9dcf038603ce9b3a25371dcb78865"
+  },
+  "frozenVlcSHA256": {
+    "modules/video_output/apple/VLCVideoUIView.m": "d73f5236728a3b25d2914111435bf46bde9c469e8f904e7f6958a89a99701570",
+    "src/video_output/video_output.c": "c995848c2c772252c1f0375c14d86884d901f1c883557f397041a23a51e052f2",
+    "src/video_output/vout_wrapper.c": "f40a0c7f8ae9413e4ce9ff5af0f4f8d3d9a8e37681fe6abfed633496b0745eea",
+    "src/video_output/display.c": "177f95682e9f26a07ecc6b7db7aec4e43eafdff062d5c3dee6f059d632bc07fd"
+  },
+  "vlcHeadersSHA256": {
+    "vlc_common.h": "b120c798b3b12644815601ecf33a60e8c56bf0a0e9c99f114adfda3b65c38809",
+    "vlc_es.h": "b55f9e1ad54412ee2b0f91e2c57a7c29aa5b2ebfa42d8dbc352942282c59b6c7",
+    "vlc_picture.h": "78c4ff929b83543e6f58e50325fec60542f3f140a261451835be4ccaec0f47b2",
+    "vlc_subpicture.h": "4e2040b973fdb736a36d145873bee040285f2aa21319810910467cae77e40559",
+    "vlc_vout_display.h": "c0e35ba444bf7733c5a14a42357daf6b40e8ccb4708ccce6dd873dd25083b06f",
+    "vlc_vector.h": "e249e1d0fac8277b16525104aebce358ab86914de7e803477ad15ef4f1eb41b0",
+    "vlc_window.h": "c695d6c985f1b398acb62c162168bb719d131b13193cd45662c767218f8d311e"
+  }
+}

@@ -1,0 +1,74 @@
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -51,0 +52,5 @@
++
++#if ORVEX_LIVE_ASS_PUBLICATION
++// Main-only terminal command boundary. Clears only the exact active binding.
++- (BOOL)clearForSeekInBinding:(OrvexPiPDrainBinding *)binding;
++#endif
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -33,0 +34,34 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++- (BOOL)clearForSeekInBinding:(OrvexPiPDrainBinding *)binding {
++ NSAssert(NSThread.isMainThread,@"seek clear ownership");
++ id<OrvexComposedPublisherRenderer> renderer=_renderer;
++ AVSampleBufferDisplayLayer *layer=_layer;
++ if (!binding || !layer || binding!=self.acceptedBinding || binding.layer!=layer ||
++     binding.controller.contentSource.sampleBufferDisplayLayer!=layer ||
++     !binding.controller.isPictureInPictureActive || ![renderer orvexOwnsComposedPublisher:self])
++   return NO;
++ OrvexOwnedCompositionEpoch *mailbox;
++ id<OrvexComposedVisualObserver> observer;
++ @synchronized(self) {
++   if (self.revoked || _committing || _binding!=binding) return NO;
++   _revoked=YES;
++   mailbox=_mailbox;
++   observer=_visualObserver;
++ }
++ [mailbox invalidate];
++ @try {
++   if (binding!=self.acceptedBinding || binding.controller.contentSource.sampleBufferDisplayLayer!=layer ||
++       !binding.controller.isPictureInPictureActive || ![renderer orvexOwnsComposedPublisher:self])
++     return NO;
++   // The composed lane uses the legacy layer enqueue API. Keep clear on the
++   // same API, main lane and captured layer; do not mix sampleBufferRenderer.
++   [layer flushAndRemoveImage];
++ } @catch (NSException *exception) {
++   (void)exception;
++   return NO; // terminal: do not re-arm on a failed clear
++ } @finally {
++   if(observer)dispatch_async(dispatch_get_main_queue(),^{[observer composedPublisherWasRevoked:self];});
++ }
++ return YES; // call completed, not a presentation acknowledgement
++}
++#endif
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -954,0 +955 @@
++- (void)orvexInstallLiveASSSeekDiscontinuity:(dispatch_block_t)clear;
+@@ -970,0 +972 @@
++    __weak id<OrvexLiveASSCommandDrawable> _orvexASSCommandDrawable;
+@@ -1067 +1069,2 @@
+-            if (_orvexASSCommandProof && _orvexASSCommandProof())
++            if (_orvexASSCommandProof && _orvexASSCommandProof()) {
++                _orvexASSCommandDrawable=composedDrawable;
+@@ -1069 +1072,4 @@
+-            _orvexCompositionContext=@{@"session":[context[@"session"] copy],@"generation":@([context[@"generation"] unsignedIntegerValue])};
++                _orvexCompositionContext=@{@"session":[context[@"session"] copy],@"generation":@([context[@"generation"] unsignedIntegerValue])};
++#if ORVEX_LIVE_ASS_PUBLICATION
++            }
++#endif
+@@ -1232,0 +1239,12 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++            id<OrvexLiveASSCommandDrawable> ownerDrawable=sys->_orvexASSCommandDrawable;
++            OrvexPiPDrainBinding *accepted=publisher.acceptedBinding;
++            if (accepted && sys->_orvexASSCommandProof && sys->_orvexASSCommandProof() &&
++                [ownerDrawable respondsToSelector:@selector(orvexInstallLiveASSSeekDiscontinuity:)]) {
++                __weak OrvexComposedPublisher *exactPublisher=publisher;
++                __weak OrvexPiPDrainBinding *exactBinding=accepted;
++                [ownerDrawable orvexInstallLiveASSSeekDiscontinuity:^{
++                    [exactPublisher clearForSeekInBinding:exactBinding];
++                }];
++            }
++#endif

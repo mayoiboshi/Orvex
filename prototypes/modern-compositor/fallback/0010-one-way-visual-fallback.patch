@@ -1,0 +1,188 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -122,6 +122,16 @@
+ #import "OrvexComposedPublisher.h"
+ #endif
+ 
++#ifndef ORVEX_VISUAL_FALLBACK
++#define ORVEX_VISUAL_FALLBACK 0
++#endif
++#if ORVEX_VISUAL_FALLBACK
++#if !ORVEX_COMPOSED_PUBLISHER
++#error Visual fallback requires the isolated composed publisher
++#endif
++#import "OrvexVisualFallback.h"
++#endif
++
+ #pragma mark - VLCRotatedPixelBufferProvider
+ 
+ @interface VLCRotatedPixelBufferProvider : NSObject
+@@ -927,7 +937,11 @@
+ 
+ @interface VLCSampleBufferDisplay: NSObject
+ #if ORVEX_COMPOSED_PUBLISHER
+-<OrvexComposedPublisherRenderer>
++<OrvexComposedPublisherRenderer
++#if ORVEX_VISUAL_FALLBACK
++,OrvexFallbackRenderer
++#endif
++>
+ #endif
+ {
+     @public
+@@ -935,6 +949,9 @@
+ #if ORVEX_COMPOSED_PUBLISHER
+     NSDictionary *_orvexCompositionContext;
+     OrvexComposedPublisher *_orvexPublisher;
++#if ORVEX_VISUAL_FALLBACK
++    OrvexVisualFallback *_orvexFallback;
++#endif
+ #endif
+ #if ORVEX_FORMAL_VOUT_SHADOW
+     OrvexVoutShadowAdapter *_orvexShadowAdapter;
+@@ -1052,6 +1069,11 @@
+     }
+ #endif
+ 
++#if ORVEX_VISUAL_FALLBACK
++    // No native controller means no binding/output ever existed: stay stock.
++    if(_orvexCompositionContext && !_formalController)_orvexCompositionContext=nil;
++#endif
++
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     if(_orvexFixtureMarked) {
+         // Controller registers weakly during synchronous Create. Acquire independent
+@@ -1079,6 +1101,36 @@
+     @synchronized(self) { return !_formalClosed && publisher==_orvexPublisher &&
+         publisher.renderer==self && publisher.layer==self.displayLayer && publisher.sibling==self.spuView &&
+         publisher.preparingController==self.formalController; }
++}
++#endif
++#if ORVEX_VISUAL_FALLBACK
++- (OrvexStockVisualHost *)orvexCreateStockHostForFallback:(OrvexVisualFallback *)fallback {
++    NSAssert(NSThread.isMainThread,@"new stock host");
++    @synchronized(self){if(_formalClosed || fallback!=_orvexFallback || fallback.publisher!=_orvexPublisher)return nil;}
++    VLCView *window=self.window;if(!window)return nil;
++    VLCSampleBufferDisplayView *video=[VLCSampleBufferDisplayView new];
++    VLCSampleBufferSubpictureView *subtitle=[VLCSampleBufferSubpictureView new];
++    if(!video||!subtitle||!video.displayLayer)return nil;
++    video.frame=self.displayView.frame;subtitle.frame=self.spuView.frame;
++    video.backgroundColor=UIColor.blackColor;video.opaque=YES;
++    OrvexStockVisualHost *host=[[OrvexStockVisualHost alloc]initWithVideo:video subtitle:subtitle layer:video.displayLayer];
++    if(!host)return nil;
++    @try {[window addSubview:video];[window addSubview:subtitle];}
++    @catch(NSException *exception){VLC_UNUSED(exception);[video removeFromSuperview];[subtitle removeFromSuperview];return nil;}
++    AVSampleBufferDisplayLayer *oldLayer=self.displayLayer;BOOL abandoned;
++    @synchronized(self){
++        abandoned=_formalClosed || fallback!=_orvexFallback;
++        if(!abandoned){self.displayView=video;self.spuView=subtitle;self.displayLayer=video.displayLayer;}
++    }
++    if(abandoned){[video removeFromSuperview];[subtitle removeFromSuperview];return nil;}
++    // No preparePictureInPicture/set_display_layer: old AVKit source is exclusive.
++    [[NSNotificationCenter defaultCenter]removeObserver:self name:AVSampleBufferDisplayLayerRequiresFlushToResumeDecodingDidChangeNotification object:oldLayer];
++    [[NSNotificationCenter defaultCenter]addObserver:self selector:@selector(displayLayerRequiresFlushDidChange:) name:AVSampleBufferDisplayLayerRequiresFlushToResumeDecodingDidChangeNotification object:video.displayLayer];
++    return host;
++}
++- (BOOL)orvexOwnsStockHost:(OrvexStockVisualHost *)host fallback:(OrvexVisualFallback *)fallback {
++    NSAssert(NSThread.isMainThread,@"stock host ownership");
++    @synchronized(self){return !_formalClosed && fallback==_orvexFallback && host.layer==self.displayLayer && host.videoView==self.displayView && host.subtitleView==self.spuView;}
+ }
+ #endif
+ - (void)preparePictureInPicture {
+@@ -1183,6 +1235,11 @@
+                 generation:[sys->_orvexCompositionContext[@"generation"] unsignedIntegerValue]
+                 renderer:sys layer:displayView.displayLayer sibling:spuView preparingController:sys.formalController];
+             @synchronized(sys) { sys->_orvexPublisher=publisher; }
++#if ORVEX_VISUAL_FALLBACK
++            OrvexVisualFallback *fallback=[[OrvexVisualFallback alloc]initWithRenderer:sys publisher:publisher oldVideo:displayView oldSubtitle:spuView];
++            @synchronized(sys){sys->_orvexFallback=fallback;}
++            [publisher installVisualObserver:fallback];
++#endif
+             if([sys.formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
+                 [(id<OrvexPiPDrainPreparing>)sys.formalController formalPrepare:displayView.displayLayer
+                     drainSession:publisher.session generation:publisher.generation
+@@ -1377,6 +1434,9 @@
+ }
+ 
+ - (void)close {
++#if ORVEX_VISUAL_FALLBACK
++    [_orvexFallback close]; // Preserve old visual lease before renderer can go away.
++#endif
+ #if ORVEX_COMPOSED_PUBLISHER
+     [_orvexPublisher revoke];
+ #endif
+@@ -1400,8 +1460,13 @@
+ #if ORVEX_FORMAL_PIP_OBSERVER
+         [[NSNotificationCenter defaultCenter] removeObserver:sys];
+ #endif
+-        [sys.displayView removeFromSuperview];
+-        [sys.spuView removeFromSuperview];
++#if ORVEX_VISUAL_FALLBACK
++        if(!sys->_orvexFallback) // Visual lease owns old/new cleanup once installed.
++#endif
++        {
++            [sys.displayView removeFromSuperview];
++            [sys.spuView removeFromSuperview];
++        }
+     });
+     DeletePipController(_pipcontroller);
+     _pipcontroller = NULL;
+@@ -1411,6 +1476,9 @@
+ 
+ #pragma mark -
+ #pragma mark Module functions
++#if ORVEX_VISUAL_FALLBACK
++#import "FallbackCueCopy.inc"
++#endif
+ 
+ static void Close(vout_display_t *vd)
+ {
+@@ -1430,6 +1498,10 @@
+     OrvexComposedPublisher *framePublisher;
+     @synchronized(sys) { framePublisher=sys->_orvexPublisher; }
+     BOOL composedIntent=sys->_orvexCompositionContext!=nil, composedSubmitted=NO;
++#if ORVEX_VISUAL_FALLBACK
++    OrvexVisualFallback *frameFallback;
++    @synchronized(sys){frameFallback=sys->_orvexFallback;}
++#endif
+     @try {
+ #endif
+ #if ORVEX_OWNED_COMPOSITION_PREPARATION
+@@ -1686,7 +1758,11 @@
+ 
+ #if ORVEX_FORMAL_VOUT_SHADOW
+ #if ORVEX_COMPOSED_PUBLISHER
+-    if(composedIntent) {
++    if(composedIntent
++#if ORVEX_VISUAL_FALLBACK
++       && !frameFallback.requested && !framePublisher.revoked
++#endif
++    ) {
+ #endif
+     // Both the current picture and current selected rendered-SPU are live here.
+     // Candidate timing/owned pixels are checked by the adapter, then discarded.
+@@ -1763,7 +1839,23 @@
+     } else
+ #endif
+ #if ORVEX_COMPOSED_PUBLISHER
+-    if(composedIntent) { CFRelease(sampleBuffer); return; } // Never enqueue stock on composed binding.
++    if(composedIntent) {
++#if ORVEX_VISUAL_FALLBACK
++        // ORVEX_FALLBACK_OFFER_BEGIN
++        if(!composedSubmitted)[framePublisher revoke];
++        if(frameFallback && (frameFallback.requested || framePublisher.revoked)) {
++            BOOL cueSupported=NO;
++            VLCSampleBufferSubpicture *cue=nil;
++            @try { cue=OrvexCopyFallbackCue(vd,fixtureSpu,&cueSupported); }
++            @catch(NSException *exception){VLC_UNUSED(exception);cue=nil;}
++            // Unsupported cue bytes clear the previous cue, never pair stale SPU.
++            VLC_UNUSED(cueSupported);
++            [frameFallback offerSample:sampleBuffer cue:cue];
++        }
++        // ORVEX_FALLBACK_OFFER_END
++#endif
++        CFRelease(sampleBuffer); return;
++    } // Never enqueue stock on composed binding.
+ #endif
+ #if ORVEX_STOCK_FRAME_EVIDENCE
+     BOOL admissible;

@@ -1,0 +1,158 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -145,6 +145,12 @@
+ #if ORVEX_ASS_WARM_OWNER_EXPORT && !ORVEX_PRIVATE_ASS_WARM_LAYER
+ #error ASS warm owner export requires the dedicated private warm layer
+ #endif
++#ifndef ORVEX_ASS_COLD_SEEK_WITNESS
++#define ORVEX_ASS_COLD_SEEK_WITNESS 0
++#endif
++#if ORVEX_ASS_COLD_SEEK_WITNESS && (!ORVEX_ASS_WARM_ACTIVE_SEEK || !ORVEX_ASS_HIDDEN_CONTINUOUS || !ORVEX_ASS_WARM_RENEW || !ORVEX_DORMANT_ASS_WARM_PROBE)
++#error Cold ASS seek witness requires the exact active-seek and dormant-warm private lanes
++#endif
+ #ifndef ORVEX_DORMANT_ASS_WARM_PROBE
+ #define ORVEX_DORMANT_ASS_WARM_PROBE 0
+ #endif
+@@ -1063,6 +1069,24 @@
+ 
+ #if ORVEX_COMPOSED_PUBLISHER && ORVEX_DORMANT_ASS_WARM_PROBE
+ #if ORVEX_PRIVATE_ASS_WARM_LAYER
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++// This private evidence notification is NOT warm admission or continued
++// permission. A future candidate may consume it only in the synchronous main
++// transaction, without reopening the owner's general isCurrent lane.
++@protocol OrvexColdSeekWitnessReceiver <OrvexPreparedASSOwnerContext>
++- (void)orvexObserveColdSeekWitnessForHost:(CALayer *)host;
++@end
++
++// ORVEX_COLD_SEEK_DEADLINE_BEGIN
++static BOOL OrvexColdSeekMayDeliver(NSTimeInterval now, NSTimeInterval born,
++    BOOL (^stillStructural)(void), BOOL (^witness)(void))
++{
++    return NSThread.isMainThread && now >= born && now - born < 0.75 &&
++        stillStructural && witness && stillStructural() && witness() && stillStructural();
++}
++// ORVEX_COLD_SEEK_DEADLINE_END
++#endif
++
+ // ORVEX_PRIVATE_WARM_PUBLISHER_BEGIN
+ #if ORVEX_ASS_WARM_OWNER_EXPORT
+ #if ORVEX_ASS_WARM_HIDDEN_ADOPTION
+@@ -1204,6 +1228,12 @@
+ #endif
+ - (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner;
+ - (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof;
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++- (BOOL)beginColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner;
++- (void)finishColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                               proof:(BOOL (^)(void))proof;
++- (BOOL)ownsColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner;
++#endif
+ #if ORVEX_ASS_WARM_RENEW
+ - (BOOL)beginWarmAttempt;
+ #endif
+@@ -1226,7 +1256,11 @@
+     BOOL _retired;
+ #if ORVEX_ASS_WARM_RENEW
+     NSTimeInterval _nextWarmAttempt;
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++    NSTimeInterval _nextColdSeekWitness;
++    BOOL _coldSeekReserved;
+ #endif
++#endif
+ }
+ - (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner {
+     if (!owner.isCurrent) return nil;
+@@ -1265,6 +1299,53 @@
+     }
+ }
+ #endif
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++- (BOOL)ownsColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++{
++    @synchronized(self) {
++        return owner && _owner == owner && !_retired && !_transferSpent &&
++            !_continuous && _coldSeekReserved;
++    }
++}
++- (BOOL)beginColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++{
++    if (![owner conformsToProtocol:@protocol(OrvexColdSeekWitnessReceiver)] || owner.isCurrent)
++        return NO;
++    @synchronized(self) {
++        const NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
++        if (_owner!=owner || _retired || _transferSpent || _continuous ||
++            _coldSeekReserved || now<_nextColdSeekWitness) return NO;
++        _nextColdSeekWitness=now+0.25;
++        _coldSeekReserved=YES;
++        return YES;
++    }
++}
++- (void)finishColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                               proof:(BOOL (^)(void))proof
++{
++    if (!proof) {
++        @synchronized(self) { _coldSeekReserved=NO; }
++        return;
++    }
++    const NSTimeInterval born=NSProcessInfo.processInfo.systemUptime;
++    __weak id<OrvexColdSeekWitnessReceiver> weakOwner=(id<OrvexColdSeekWitnessReceiver>)owner;
++    dispatch_async(dispatch_get_main_queue(), ^{
++        @try {
++            id<OrvexColdSeekWitnessReceiver> current=weakOwner;
++            if (!current || current.isCurrent ||
++                ![current respondsToSelector:@selector(orvexWarmSeekStructuralHost)]) return;
++            CALayer *host=[current orvexWarmSeekStructuralHost];
++            if (!host) return;
++            if (OrvexColdSeekMayDeliver(NSProcessInfo.processInfo.systemUptime,born,^BOOL {
++                    return [self ownsColdSeekWitnessForOwner:current] && !current.isCurrent &&
++                        [current orvexWarmSeekStructuralHost]==host;
++                },proof))
++                [current orvexObserveColdSeekWitnessForHost:host];
++        } @catch(NSException *exception) {(void)exception;}
++        @finally { @synchronized(self) { self->_coldSeekReserved=NO; } }
++    });
++}
++#endif
+ - (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof {
+     if (!sample || !proof) return;
+     @synchronized(self) {
+@@ -2429,6 +2510,38 @@
+             } @catch(NSException *exception) {(void)exception;}
+             @finally {if(candidate)CFRelease(candidate);}
+         }
++    }
++#endif
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++    // No pixel/sample layer is copied or enqueued by this evidence-only lane.
++    // Keep actual pic/vout borrows inside the synchronous direct check.
++    id<OrvexPreparedASSOwnerContext> coldOwner=sys->_orvexDormantASSOwner;
++    OrvexPrivateWarmPublisher *coldRenderer=sys->_orvexPrivateWarmPublisher;
++    if (!composedIntent && orvexDirectCVPX && sys.orvexPendingSeekSupplier &&
++        [coldRenderer beginColdSeekWitnessForOwner:coldOwner]) {
++        BOOL (^witness)(void)=nil;
++        @try {
++            OrvexLiveAssFrameKind kind=OrvexLiveAssFrameUnknown;
++            OrvexAssProofBox *leaseBox=nil;
++            BOOL (^placement)(void)=OrvexCaptureLiveAssProof(vd,pic,fixtureSpu,
++                orvex_AssExpectedForDisplay(vd),&kind,&leaseBox);
++            if(leaseBox && placement && placement() && OrvexLiveAssFrameShape(kind,
++                    fixtureSpu!=NULL,fixtureSpu?fixtureSpu->i_order:0,
++                    fixtureSpu?fixtureSpu->regions.size:0)) {
++                __weak OrvexPrivateWarmPublisher *weakRenderer=coldRenderer;
++                __weak id<OrvexPreparedASSOwnerContext> weakOwner=coldOwner;
++                witness=OrvexRendererSeekMatch(sys.orvexPendingSeekSupplier,^BOOL {
++                    id<OrvexPreparedASSOwnerContext> exactOwner=weakOwner;
++                    return exactOwner && !exactOwner.isCurrent &&
++                        [weakRenderer ownsColdSeekWitnessForOwner:exactOwner];
++                },^BOOL(const struct orvex_seek_receipt *receipt) {
++                    return orvex_AssAppliedSeekForDisplay(vd,pic,leaseBox->lease,leaseBox->expected,receipt);
++                },^BOOL(const struct orvex_seek_receipt *receipt) {
++                    return orvex_AssLeaseAppliedSeekMatches(leaseBox->lease,leaseBox->expected,receipt);
++                });
++            }
++        } @catch(NSException *exception) {(void)exception;}
++        @finally { [coldRenderer finishColdSeekWitnessForOwner:coldOwner proof:witness]; }
+     }
+ #endif
+     // ORVEX_DORMANT_WARM_RENDER_BEGIN

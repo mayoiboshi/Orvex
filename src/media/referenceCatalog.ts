@@ -1,0 +1,63 @@
+import {parseLibraryState, validCanonicalIdentity, type CatalogSource, type ImportedMedia, type LibraryStateV1} from './libraryState';
+
+type CommonInput = {name: string; importedAtMs: number; canonicalIdentity?: string; verifiedMatchMediaId?: string};
+export type ReferenceInput = CommonInput & {sourceId: string; proposedMediaId: string};
+export type FolderMediaInput = CommonInput & {rootId: string; entryId: string; path: string; available: boolean};
+export type CatalogResult = {state: LibraryStateV1; mediaId: string};
+
+export function resolveFolderMediaId(state: LibraryStateV1, rootId: string, entryId: string): string | undefined {
+  const source = state.catalogSources?.find(row => row.kind === 'folder' && row.rootId === rootId && row.entryId === entryId);
+  if (source) return source.mediaId;
+  return state.media.find(row => row.sourceKind === 'folder' && (row.folderRootId ?? row.relativePath.split('/')[1]) === rootId &&
+    (row.folderEntryId ?? row.relativePath.split('/')[2]) === entryId)?.id;
+}
+
+/** Candidates are hints only: caller must re-open an authorized source before passing verifiedMatchMediaId. */
+export function canonicalCandidates(state: LibraryStateV1, identity: string | undefined): string[] {
+  if (!validCanonicalIdentity(identity)) return [];
+  return [...new Set((state.catalogSources ?? []).filter(source => source.canonicalIdentity === identity &&
+    state.media.some(media => media.id === source.mediaId && Boolean(media.sourceKind))).map(source => source.mediaId))];
+}
+
+function ingest(state: LibraryStateV1, input: CommonInput, source: CatalogSource, media: ImportedMedia, existingId?: string): CatalogResult {
+  const identity = validCanonicalIdentity(input.canonicalIdentity) ? input.canonicalIdentity : undefined;
+  const previous = state.catalogSources?.find(row => source.kind === 'reference'
+    ? row.kind === 'reference' && row.sourceId === source.sourceId
+    : row.kind === 'folder' && row.rootId === source.rootId && row.entryId === source.entryId);
+  if (previous?.canonicalIdentity && identity && previous.canonicalIdentity !== identity) throw new Error('Source identity changed');
+  const candidates = canonicalCandidates(state, identity);
+  const verified = input.verifiedMatchMediaId && candidates.length === 1 && candidates[0] === input.verifiedMatchMediaId
+    ? input.verifiedMatchMediaId : undefined;
+  const mediaId = previous?.mediaId ?? existingId ?? verified ?? media.id;
+  const oldMedia = state.media.find(row => row.id === mediaId);
+  if (oldMedia && !oldMedia.sourceKind) throw new Error('Legacy copy cannot be rebound');
+  if (oldMedia && !previous && !existingId && !verified) throw new Error('Canonical ID collision');
+  const expectedIdentity = identity ?? previous?.canonicalIdentity;
+  const nextSource: CatalogSource = {...source, mediaId, ...(expectedIdentity ? {canonicalIdentity: expectedIdentity} : {})};
+  const sources = (state.catalogSources ?? []).filter(row => row !== previous);
+  const updatedMedia = oldMedia ? (oldMedia.sourceKind === 'folder' && source.kind === 'folder' &&
+    (oldMedia.folderRootId ?? oldMedia.relativePath.split('/')[1]) === source.rootId &&
+    (oldMedia.folderEntryId ?? oldMedia.relativePath.split('/')[2]) === source.entryId
+    ? {...oldMedia, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
+  const nextMedia = oldMedia ? state.media.map(row => row.id === mediaId ? {...updatedMedia, id: mediaId} : row)
+    : [...state.media, {...updatedMedia, id: mediaId}];
+  const next = parseLibraryState({...state, media: nextMedia,
+    catalogSources: [...sources, nextSource]});
+  if (!next.media.some(row => row.id === mediaId)) throw new Error('Invalid reference catalog input');
+  return {state: next, mediaId};
+}
+
+export function ingestReference(state: LibraryStateV1, input: ReferenceInput): CatalogResult {
+  return ingest(state, input, {kind: 'reference', sourceId: input.sourceId, mediaId: input.proposedMediaId}, {
+    id: input.proposedMediaId, relativePath: `References/${input.proposedMediaId}`, name: input.name,
+    importedAtMs: input.importedAtMs, sourceKind: 'reference', referenceSourceId: input.sourceId,
+  });
+}
+
+export function reconcileFolderMedia(state: LibraryStateV1, input: FolderMediaInput): CatalogResult {
+  return ingest(state, input, {kind: 'folder', rootId: input.rootId, entryId: input.entryId, mediaId: input.entryId}, {
+    id: input.entryId, relativePath: `Folders/${input.rootId}/${input.entryId}`, name: input.name,
+    importedAtMs: input.importedAtMs, sourceKind: 'folder', folderRootId: input.rootId,
+    folderEntryId: input.entryId, folderPath: input.path, available: input.available,
+  }, resolveFolderMediaId(state, input.rootId, input.entryId));
+}

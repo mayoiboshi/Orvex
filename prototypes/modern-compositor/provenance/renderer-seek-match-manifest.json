@@ -1,0 +1,16 @@
+{
+  "renderer": {
+    "file": "modules/video_output/apple/VLCSampleBufferDisplay.m",
+    "patch": "0037-renderer-seek-match-renderer.patch",
+    "baseSHA256": "7c1690be37a3682aef392bd0a39bb7108b5204a64517c1b19dfb223981a3519d",
+    "patchSHA256": "43c3bc7a21a5faa5de6991b99c70dfeda129f568df3c7e674f28d4e581b23b3a",
+    "patchedSHA256": "e2c352d9924356f4155c00a13bf28d03fcf5554b91cdb17ea706b5e213146a01"
+  },
+  "wrapper": {
+    "file": "Sources/Playback/VLCMediaPlayer.m",
+    "patch": "0037-renderer-seek-match-wrapper.patch",
+    "baseSHA256": "869a1651bf47e23d17ff3a1c3e216f449e92c1d111a7c7de54b1fa1f9b83e408",
+    "patchSHA256": "0b3ebece926161d30e9c60844dc325143719d87cc394a631efeac0d88224136e",
+    "patchedSHA256": "107176475443a1f7655202e5f5802e08f27703c40a564e2bf5afa13568bbe3e8"
+  }
+}

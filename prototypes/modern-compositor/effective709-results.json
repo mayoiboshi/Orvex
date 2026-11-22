@@ -1,0 +1,330 @@
+{
+  "referenceLimit": "Independent YCbCr matrix; shared Apple709 RGB profile, not independent transfer validation",
+  "results": [
+    {
+      "mode": "software-requested",
+      "maxRGBError": 0,
+      "vectors": [
+        {
+          "yuv": [
+            16,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actualRGB": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            235,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "actualRGB": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            126,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            121,
+            121,
+            121,
+            255
+          ],
+          "actualRGB": [
+            121,
+            121,
+            121,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            20,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actualRGB": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            63,
+            102,
+            240
+          ],
+          "referenceRGB": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "actualRGB": [
+            255,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            173,
+            42,
+            26
+          ],
+          "referenceRGB": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "actualRGB": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            32,
+            240,
+            118
+          ],
+          "referenceRGB": [
+            0,
+            0,
+            255,
+            255
+          ],
+          "actualRGB": [
+            0,
+            0,
+            255,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            134,
+            172,
+            80
+          ],
+          "referenceRGB": [
+            40,
+            148,
+            229,
+            255
+          ],
+          "actualRGB": [
+            40,
+            148,
+            229,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "Metal",
+      "maxRGBError": 0,
+      "vectors": [
+        {
+          "yuv": [
+            16,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actualRGB": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            235,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "actualRGB": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            126,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            121,
+            121,
+            121,
+            255
+          ],
+          "actualRGB": [
+            121,
+            121,
+            121,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            20,
+            128,
+            128
+          ],
+          "referenceRGB": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actualRGB": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            63,
+            102,
+            240
+          ],
+          "referenceRGB": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "actualRGB": [
+            255,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            173,
+            42,
+            26
+          ],
+          "referenceRGB": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "actualRGB": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            32,
+            240,
+            118
+          ],
+          "referenceRGB": [
+            0,
+            0,
+            255,
+            255
+          ],
+          "actualRGB": [
+            0,
+            0,
+            255,
+            255
+          ]
+        },
+        {
+          "yuv": [
+            134,
+            172,
+            80
+          ],
+          "referenceRGB": [
+            40,
+            148,
+            229,
+            255
+          ],
+          "actualRGB": [
+            40,
+            148,
+            229,
+            255
+          ]
+        }
+      ]
+    }
+  ],
+  "deviceTest": false,
+  "assertions": 148,
+  "sourceEvidence": "VLC-effective Rec.709; not explicit stream declaration",
+  "malformedPARFixtureInstalled": false,
+  "sourceSHA256": {
+    "prototypes/modern-compositor/OrvexEffective709Bridge.mm": "655243a6494681aca072a789d32f31b8311c7bb6fa6981d4f9e85d6a16f25aff",
+    "prototypes/modern-compositor/OrvexFixedCompositor.mm": "16c593a17a3e788bf6ccbf88fad007cdae2f4d4ded342fa2f954c0361ec1d737",
+    "prototypes/modern-compositor/Effective709Host.mm": "151317f8ac200dad12e51e1c7be3a93149d6dbd917ddc3ff6d84efbf089b35ba"
+  }
+}

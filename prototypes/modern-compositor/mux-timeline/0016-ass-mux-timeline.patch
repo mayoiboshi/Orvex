@@ -1,0 +1,108 @@
+--- a/witness/OrvexASSWitness.mm
++++ b/witness/OrvexASSWitness.mm
+@@ -6,6 +6,18 @@
+ #endif
+ #import "OrvexASSWitness.h"
+ #import <CoreVideo/CoreVideo.h>
++#ifndef ORVEX_ASS_MUX_TIMELINE
++#define ORVEX_ASS_MUX_TIMELINE 0
++#endif
++#if ORVEX_ASS_MUX_TIMELINE
++// Fixed authored MKV only. Its AAC CodecDelay is 21,333,333ns; the VLC
++// Matroska demuxer applies `max(CodecDelay)-track CodecDelay` to video/ASS PTS.
++// No source sample clock or original tuple tick is changed.
++static const int64_t AssetTickOrigin=1+21333;
++static const NSInteger NeutralAOnset=5;
++#else
++static const int64_t AssetTickOrigin=1;
++#endif
+ static NSString *const Asset=@"e24b8b98ba79fe573fda6402b779ff4597d773feda08a8056f9f26d0433f76f2";
+ // Interior 3x3 probes avoid anti-aliased vector edges. RGB thresholds are a
+ // fixture witness, not an independent validation of the CI color transform.
+@@ -29,7 +41,7 @@
+ #else
+  #define ORVEX_DIAG_REJECT(reason) return -1
+ #endif
+- if(!sample||tick<1||tick>=12000001||count>16){ORVEX_DIAG_REJECT(OrvexASSFailureWitnessInput);}
++ if(!sample||tick<AssetTickOrigin||tick>=AssetTickOrigin+12000000||count>16){ORVEX_DIAG_REJECT(OrvexASSFailureWitnessInput);}
+  CVPixelBufferRef p=CMSampleBufferGetImageBuffer(sample);
+  if(!p||CVPixelBufferGetPixelFormatType(p)!=kCVPixelFormatType_32BGRA||CVPixelBufferGetWidth(p)!=512||CVPixelBufferGetHeight(p)!=288||CVPixelBufferIsPlanar(p)){ORVEX_DIAG_REJECT(OrvexASSFailureWitnessFormat);}
+  CVReturn lockResult=CVPixelBufferLockBaseAddress(p,kCVPixelBufferLock_ReadOnly);
+@@ -45,8 +57,14 @@
+   BOOL a=ColorAt(b,stride,38,238,1)&&ColorAt(b,stride,80,238,1)&&ColorAt(b,stride,38,260,1)&&ColorAt(b,stride,80,260,0);
+   BOOL z=ColorAt(b,stride,398,82,2)&&ColorAt(b,stride,438,82,2)&&ColorAt(b,stride,438,110,2)&&ColorAt(b,stride,398,110,0);
+   BOOL empty=ColorAt(b,stride,38,238,0)&&ColorAt(b,stride,80,238,0)&&ColorAt(b,stride,38,260,0)&&ColorAt(b,stride,80,260,0)&&ColorAt(b,stride,398,82,0)&&ColorAt(b,stride,438,82,0)&&ColorAt(b,stride,438,110,0)&&ColorAt(b,stride,398,110,0);
+-  int64_t us=tick-1;
++  int64_t us=tick-AssetTickOrigin;
+   if(us<1000000)result=(!count&&empty)?0:-1;
++  // The exact first 20fps A frame is allowed to precede the same-PTS
++  // subtitle packets. This result may enqueue only the actual empty frame;
++  // it is distinct from A and cannot advance the binding witness.
++#if ORVEX_ASS_MUX_TIMELINE
++  else if(us==1000000 && !count && empty)result=NeutralAOnset;
++#endif
+   else if(us<4000000)result=(count&&a&&!z)?1:-1;
+   else if(us<7000000)result=(!count&&empty)?2:-1;
+   else if(us<11000000)result=(count&&z&&!a)?3:-1;
+@@ -64,6 +82,9 @@
+  __weak id<OrvexASSFixtureDrawable> _drawable;
+  BOOL _revoked;
+  NSUInteger _stage;
++#if ORVEX_ASS_MUX_TIMELINE
++ BOOL _sawStrictA;
++#endif
+  int64_t _lastTick;
+ }
+ @synthesize context=_context,rendererEpoch=_rendererEpoch;
+@@ -76,16 +97,33 @@
+ - (BOOL)isValid {NSUInteger s=self.stage;return !self.isRevoked&&_context.isValid&&s>0;}
+ - (void)revoke {@synchronized(self){_revoked=YES;}}
+ - (BOOL)inspectSample:(CMSampleBufferRef)sample tick:(int64_t)tick regionCount:(NSUInteger)count {
+- if(self.isRevoked||Inspect(sample,tick,count
++ if(self.isRevoked){[self revoke];return NO;}
++ NSInteger observed=Inspect(sample,tick,count
+ #if ORVEX_ASS_FIRST_FAILURE
+  ,_context
+ #endif
+- )<0){[self revoke];return NO;}
++ );
++ if(observed<0){[self revoke];return NO;}
+  BOOL rejected=NO;
++#if ORVEX_ASS_MUX_TIMELINE
++ BOOL regressed=NO;
++ @synchronized(self){
++  // Draw order is monotone. Once strict A has been received, even a
++  // same-tick blank duplicate must not overwrite a pending or accepted A.
++  regressed=observed==NeutralAOnset && (_sawStrictA || _stage!=0);
++  if(_revoked || (_lastTick&&tick<_lastTick) || regressed){_revoked=YES;rejected=YES;}
++  else {_lastTick=tick;if(observed==1)_sawStrictA=YES;}
++ }
++#else
+  @synchronized(self){if(_revoked||(_lastTick&&tick<_lastTick)){_revoked=YES;rejected=YES;}else _lastTick=tick;}
++#endif
+  if(rejected){
+ #if ORVEX_ASS_FIRST_FAILURE
+- OrvexASSRecord(_context,OrvexASSSampleFailure(OrvexASSFailureWitnessOrder,sample,tick,(uint32_t)count));
++ uint32_t reason=OrvexASSFailureWitnessOrder;
++#if ORVEX_ASS_MUX_TIMELINE
++ if(regressed)reason=OrvexASSFailureWitnessPixels;
++#endif
++ OrvexASSRecord(_context,OrvexASSSampleFailure(reason,sample,tick,(uint32_t)count));
+ #endif
+  return NO;}
+  return YES;
+@@ -100,6 +138,14 @@
+ #endif
+  );
+  if(observed<0){[self revoke];[publisher revoke];return;}
++#if ORVEX_ASS_MUX_TIMELINE
++ if(observed==NeutralAOnset && self.stage!=0){
++#if ORVEX_ASS_FIRST_FAILURE
++  OrvexASSRecord(_context,OrvexASSSampleFailure(OrvexASSFailureWitnessPixels,tuple.sample,tuple.pictureTick,(uint32_t)tuple.regionCount));
++#endif
++  [self revoke];[publisher revoke];return;
++ }
++#endif
+  BOOL changed=NO;BOOL contextValid=_context.isValid;
+  @synchronized(self){
+   if(_revoked)return;

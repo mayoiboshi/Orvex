@@ -1,0 +1,21 @@
+{
+  "baseSHA256": {
+    "src/misc/subpicture.h": "3da83918200f5f368d3d93b696a99963a60cd8d41fbec31dcb2f26f17771772e",
+    "src/misc/subpicture.c": "6ea8daaca979154d8753c2825678b29ed300142fac1362d9d38b126c471e0e3e",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h": "de24b3f942fa0416c0ae7fb588c0934d4839eab0e354fe7c97c362f1acdd6d9a",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm": "2fa2bbafcd9763cacf5234e766cf00269ca9c3ac366a9a6d6c9f5f9fa13da1f1",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.h": "0f2170b7729c0ef15693c8427606a723cc38708fa7ebc0e83356e356e499efa1",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm": "1f9acefd0467c016ddc2ebaeba413d97d9086a376867889ea74652dba716d237",
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "831fae0c0db77220ee817c9f86f5e0a87247a28dac554454b3d7df3f9c581b80"
+  },
+  "patchedSHA256": {
+    "src/misc/subpicture.h": "a339be19e867982bdaa28d9473f91b4b873b7a5676f0fe0ac1a0824b12b67b78",
+    "src/misc/subpicture.c": "a0730407f0a6e0afe80dcea3fe1a28ad80284705fd7928ff680e3a8f8e5c2f16",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h": "9f226516d31d940c0cb7a417ff2df1419f22018614b4843b9bd4c4127dfbef96",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm": "7ef58141ae4dc925b3af78479c58f52305f60b9430a28bc4775545441788db80",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.h": "20f72d034e56bd2ee57284ad5753ac9990fb53f654e4e0879c4298af5ec8e6c9",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm": "bd1e4ce0615aa658d3581b665bdf8597c669044ad137c416481f55191b4c3aaa",
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "929cf278dd07e3779347152b9ec8d900c6f661a0a64e4420978780c877e32e4d"
+  },
+  "patchSHA256": "d81dfda1dd2c9fa74f0505c763c13e1248096ba063a5bd78d8e75522bc332b45"
+}

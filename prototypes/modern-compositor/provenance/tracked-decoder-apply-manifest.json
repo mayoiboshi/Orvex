@@ -1,0 +1,20 @@
+{
+  "patch": "7c82bae8cdd0dcb18e27bbfe51adedf70da9e85e37dbb18db37a1174680eedea",
+  "files": {
+    "src/input/decoder.c": {
+      "stage": "supplier",
+      "base": "809584e201e887a28cb607603b0515d85f546a8fdd94db1f0ccf8f1bfb70615e",
+      "patched": "a114e9ea5730dbc84ef4c9796f0cbef48c4cd19d3d17782d7e59dec5fb7a1eb6"
+    },
+    "src/input/decoder.h": {
+      "stage": "supplier",
+      "base": "27e860f71cffeb8f1cf2790d96074178f1388d2394adbd99a83642bc3937a791",
+      "patched": "69111fde63343aacc020f6cffe4848116c1d64808932ce28253ee690c21763c6"
+    },
+    "src/input/es_out.c": {
+      "stage": "reset",
+      "base": "33fcee2b114469a74c9b27f2feaac09f7b74a741f4a6b64bfcaa31deaea63e96",
+      "patched": "b89719cfb021d4723f09f36b9d8ce4773ec7cc8b7dbadbe3f9b30e88833d4893"
+    }
+  }
+}

@@ -1,0 +1,184 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1178,12 +1178,20 @@
+ }
+ @end
+ #endif
+-// One detached, unadvertised probe layer; this queue never backs inline video
+-// or an AVKit controller. The immutable owner is not itself frame evidence.
++// One initially detached, unadvertised layer. Controller preparation uses
++// only the same proven continuously fed surface; stock inline output remains.
++#if ORVEX_ASS_WARM_TYPED_BIND
++#if !ORVEX_FORMAL_PIP_OBSERVER
++#error Warm ASS typed preparation requires the real observer route
++#endif
++#endif
+ @interface OrvexPrivateWarmPublisher : NSObject
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+ <OrvexComposedPublisherRenderer>
+ - (OrvexComposedPublisher *)continuousPublisher;
++#if ORVEX_ASS_WARM_TYPED_BIND
++@property(nonatomic,weak) id<OrvexPiPDrainPreparing> warmPreparingController;
++#endif
+ #endif
+ - (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner;
+ - (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof;
+@@ -1344,6 +1352,22 @@
+                                                 initForHiddenWarmSession:self->_owner.session
+                                                 generation:self->_owner.generation renderer:self layer:layer
+                                                 adoption:adoption mainProof:bound];
++#if ORVEX_ASS_WARM_TYPED_BIND
++                                        __weak id<OrvexPiPDrainPreparing> weakController=self.warmPreparingController;
++                                        __weak id<OrvexPreparedASSOwnerContext> weakOwner=self->_owner;
++                                        [self->_continuous installHiddenWarmControllerPreparation:^(OrvexComposedPublisher *publisher) {
++                                            id<OrvexPiPDrainPreparing> controller=weakController;
++                                            id<OrvexPreparedASSOwnerContext> owner=weakOwner;
++                                            AVSampleBufferDisplayLayer *output=weakLayer;
++                                            if (!controller || !owner || !output || !bound() ||
++                                                ![owner respondsToSelector:@selector(orvexPrepareWarmControllerForLayer:using:)])
++                                                return;
++                                            [owner orvexPrepareWarmControllerForLayer:output using:^{
++                                                [controller formalPrepare:output drainSession:publisher.session
++                                                    generation:publisher.generation rendererEpoch:publisher.rendererEpoch sink:publisher];
++                                            }];
++                                        }];
++#endif
+                                         // No warm fall-back on an incomplete handoff.
+                                         if (!self->_continuous) [adoption retire];
+                                     }
+@@ -1639,6 +1663,10 @@
+     }
+ #endif
+ 
++#if ORVEX_ASS_WARM_TYPED_BIND
++    if ([_formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
++        _orvexPrivateWarmPublisher.warmPreparingController=(id<OrvexPiPDrainPreparing>)_formalController;
++#endif
+     _vd = vd;
+ 
+ #if TARGET_OS_TV || (defined(TARGET_OS_VISION) && TARGET_OS_VISION)
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -1,5 +1,11 @@
+ #import <Foundation/Foundation.h>
+ #import "OrvexOwnedComposition.h"
++#ifndef ORVEX_ASS_WARM_TYPED_BIND
++#define ORVEX_ASS_WARM_TYPED_BIND 0
++#endif
++#if ORVEX_ASS_WARM_TYPED_BIND && (!ORVEX_ASS_HIDDEN_CONTINUOUS || !ORVEX_FORMAL_PIP_TYPED_DRAIN)
++#error Warm ASS typed preparation requires the actual hidden publisher and native drain
++#endif
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS && !ORVEX_LIVE_ASS_PUBLICATION
+ #error Hidden continuous publication requires live ASS provenance
+ #endif
+@@ -39,6 +45,10 @@
+ - (instancetype)initForHiddenWarmSession:(NSString *)session generation:(NSUInteger)generation
+  renderer:(id<OrvexComposedPublisherRenderer>)renderer layer:(AVSampleBufferDisplayLayer *)layer
+  adoption:(id)adoption mainProof:(BOOL (^)(void))proof;
++#if ORVEX_ASS_WARM_TYPED_BIND
++// Main-only; invoked once after verified continuous enqueue. Does not grant start.
++- (BOOL)installHiddenWarmControllerPreparation:(void (^)(OrvexComposedPublisher *))prepare;
++#endif
+ #endif
+ @property(nonatomic,readonly,weak) id renderer,preparingController;
+ @property(nonatomic,readonly,weak) AVSampleBufferDisplayLayer *layer;
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -14,6 +14,11 @@
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+  id _warmAdoption;
+  BOOL (^_warmMainProof)(void);
++#if ORVEX_ASS_WARM_TYPED_BIND
++ void (^_warmPrepare)(OrvexComposedPublisher *);
++ BOOL _warmPreparing,_warmPreparationSpent;
++ BOOL (^_warmBindingProof)(void);
++#endif
+ #endif
+ #if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
+  NSUUID *_seekHold;
+@@ -44,6 +49,28 @@
+    if(!_mailbox)return nil;
+  }
+  return self;
++}
++#endif
++#if ORVEX_ASS_WARM_TYPED_BIND
++- (BOOL)installHiddenWarmControllerPreparation:(void (^)(OrvexComposedPublisher *))prepare {
++ if(!NSThread.isMainThread || !prepare)return NO;
++ @synchronized(self) {
++   if(!_warmAdoption || self.revoked || _warmPrepare || _warmPreparationSpent || _hasEverBound)return NO;
++   _warmPrepare=[prepare copy];
++ }
++ return YES;
++}
++- (void)prepareControllerAfterHiddenCommit:(OrvexOwnedCompositionTuple *)tuple {
++ void (^prepare)(OrvexComposedPublisher *);
++ @synchronized(self) {
++   if(self.revoked || _warmPreparing || _hasEverBound)return;
++   prepare=_warmPrepare;
++   if(!prepare)return;
++   _warmPrepare=nil;_warmPreparing=YES;_warmPreparationSpent=YES;
++   _warmBindingProof=^BOOL{return OrvexCurrentLiveAssTuple(tuple);};
++ }
++ @try { prepare(self); }
++ @finally { @synchronized(self){_warmPreparing=NO;_warmBindingProof=nil;} }
+ }
+ #endif
+ - (BOOL)revoked {@synchronized(self){
+@@ -244,7 +271,28 @@
+ - (BOOL)pipDrainWillBindBinding:(OrvexPiPDrainBinding *)binding {
+  NSAssert(NSThread.isMainThread,@"publisher binding");
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+- if(_warmAdoption)return NO; // no synthetic AVKit binding or readiness
++ if(_warmAdoption) {
++#if ORVEX_ASS_WARM_TYPED_BIND
++   if(!NSThread.isMainThread)return NO;
++   id<OrvexComposedPublisherRenderer> owner=_renderer;
++   BOOL (^frameProof)(void);
++   @synchronized(self){frameProof=_warmBindingProof;}
++   if(!binding || !frameProof || !frameProof() || !_warmMainProof() ||
++      ![owner orvexOwnsComposedPublisher:self] || binding.layer!=_layer ||
++      binding.controller.contentSource.sampleBufferDisplayLayer!=_layer ||
++      !frameProof())return NO;
++   @synchronized(self) {
++     if(!_warmPreparing||self.revoked||_binding||_hasEverBound||
++        ![binding.session isEqual:_session]||binding.generation!=_generation||
++        ![binding.rendererEpoch isEqual:_rendererEpoch])return NO;
++     // Preserve the same hidden writer and its PTS history. Native drain gets
++     // the genuine controller identity, but this does not promote visible output.
++     _binding=binding;_hasEverBound=YES;return YES;
++   }
++#else
++   return NO;
++#endif
++ }
+ #endif
+  id<OrvexComposedPublisherRenderer> renderer=_renderer;
+  BOOL current=[renderer orvexOwnsComposedPublisher:self];
+@@ -321,14 +369,26 @@
+       renderer:renderer layer:layer controller:_warmAdoption];
+    if(!layer || ![renderer orvexOwnsComposedPublisher:self] || !_warmMainProof() ||
+       !OrvexCurrentLiveAssTuple(tuple))return;
++#if ORVEX_ASS_WARM_TYPED_BIND
++   OrvexPiPDrainBinding *typed=self.acceptedBinding;
++   if(typed && typed.controller.contentSource.sampleBufferDisplayLayer!=layer){[self revoke];return;}
++#endif
+    if(layer.status==AVQueuedSampleBufferRenderingStatusFailed){[self revoke];return;}
+    // Busy live renderer drops this claimed sample; the next latest can retry.
+    if(!layer.readyForMoreMediaData || self.revoked || !_warmMainProof() ||
+       ![renderer orvexOwnsComposedPublisher:self] || !OrvexCurrentLiveAssTuple(tuple))return;
++#if ORVEX_ASS_WARM_TYPED_BIND
++   if(typed && (self.acceptedBinding!=typed ||
++     typed.controller.contentSource.sampleBufferDisplayLayer!=layer)){[self revoke];return;}
++#endif
+    [layer enqueueSampleBuffer:tuple.sample];
+    if(layer.status==AVQueuedSampleBufferRenderingStatusFailed)[self revoke];
+    else if(!self.revoked && _warmMainProof() && OrvexCurrentLiveAssTuple(tuple)) {
+      @synchronized(self){if(!self.revoked)_committedFrames++;}
++#if ORVEX_ASS_WARM_TYPED_BIND
++     if(!self.revoked && _warmMainProof() && OrvexCurrentLiveAssTuple(tuple))
++       [self prepareControllerAfterHiddenCommit:tuple];
++#endif
+    }
+  } @catch(NSException *exception) {(void)exception;[self revoke];}
+  @finally {

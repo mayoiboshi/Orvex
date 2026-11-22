@@ -1,0 +1,59 @@
+--- a/modules/audio_filter/channel_mixer/simple.c
++++ b/modules/audio_filter/channel_mixer/simple.c
+@@ -97,6 +97,27 @@
+     }
+ }
+ 
++/* VLC WG4 order for exact quad is FL, FR, RL, RR. Keep rear energy
++ * instead of falling through to the trivial (channel-dropping) converter.
++ * Rear is -3 dB relative to front; normalize each output's sum to unity
++ * so finite input samples in [-1,1] stay in that range without clipping.
++ * No assumptions are made about a file's dialogue channel or FLAC layout. */
++static void DoWork_quad_to_stereo( filter_t *p_filter, block_t *p_in_buf,
++                                  block_t *p_out_buf )
++{
++    VLC_UNUSED(p_filter);
++    const float front = 0.5857864376269049f;
++    const float rear = 1.0f - front;
++    const float *src = (const float *)p_in_buf->p_buffer;
++    float *dst = (float *)p_out_buf->p_buffer;
++    for( int i = p_in_buf->i_nb_samples; i--; )
++    {
++        *dst++ = front * src[0] + rear * src[2];
++        *dst++ = front * src[1] + rear * src[3];
++        src += 4;
++    }
++}
++
+ static void DoWork_4_0_to_2_0( filter_t * p_filter,  block_t * p_in_buf, block_t * p_out_buf ) {
+     VLC_UNUSED(p_filter);
+     float *p_dest = (float *)p_out_buf->p_buffer;
+@@ -288,6 +309,7 @@
+ 
+     const bool b_input_6_1 = input == AOUT_CHANS_6_1_MIDDLE;
+     const bool b_input_4_center_rear = input == AOUT_CHANS_4_CENTER_REAR;
++    const bool b_input_quad = input == AOUT_CHANS_4_0;
+ 
+     input &= ~AOUT_CHAN_LFE;
+ 
+@@ -299,7 +321,7 @@
+     /*
+      * TODO: We don't support any 8.1 input
+      * TODO: We don't support any 6.x input
+-     * TODO: We don't support 4.0 rear and 4.0 middle
++     * TODO: We don't support 4.0 middle or quad-to-mono
+      */
+     if( output == AOUT_CHAN_CENTER )
+     {
+@@ -316,7 +338,10 @@
+     }
+     else if( output == AOUT_CHANS_2_0 )
+     {
+-        if( b_input_7_x )
++        /* Exact quad only, before LFE stripping; keep all old SIMD paths. */
++        if( b_input_quad )
++            do_work = DoWork_quad_to_stereo;
++        else if( b_input_7_x )
+             do_work = GET_WORK(7_x,2_0);
+         else if( b_input_6_1 )
+             do_work = GET_WORK(6_1,2_0);

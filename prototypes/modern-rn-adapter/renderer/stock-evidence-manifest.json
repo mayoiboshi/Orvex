@@ -1,0 +1,22 @@
+{
+  "sources": {
+    "modules/video_output/apple/VLCPictureInPictureController.m": {
+      "baseSHA256": "e74dd062aad1a7a23ffa89e741d4ec515d6d2e5bc568ef2c3e3c5c259c217dc5",
+      "patchedSHA256": "2623b64055f3acffd55e4de27bcfeaa9a24c60ec5c0e7a8c0d9290e719d0d6ca"
+    },
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "8bf3b5c5f22525ff6765974b57097d6101af02a000baae0ea68d3660ff738bea",
+      "patchedSHA256": "44297fd9db02b51617c2781caa0c8fc2f29dae0a337e750b3965f1d08de61ccb"
+    }
+  },
+  "patchSHA256": "2c44b55954b96255f3b8e8842aac02a3727c73ba45f14131c454fed565d66a8c",
+  "defaultEnabled": false,
+  "replacesStockEnqueue": false,
+  "doesShadowComposition": false,
+  "colorEvidence": "VLC-effective709 only",
+  "helpersSHA256": {
+    "OrvexStockEvidenceToken.inc": "4c2a8b71db18a714c2668652e95c9e6a83b5399a7d943b418f2c4659cd76a735",
+    "OrvexStockFramePredicate.h": "47b642ecbb80a9546b575113d4e977023e94461e8369caa345b31f04c414f26a"
+  },
+  "sharedHeaderSHA256": "67121c22d9adcf6001f037197b31cd4cd9154186eedbc075cb033e9161e135f8"
+}

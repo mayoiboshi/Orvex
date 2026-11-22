@@ -1,0 +1,87 @@
+--- a/modules/video_output/apple/OrvexVoutShadowAdapter.mm
++++ b/modules/video_output/apple/OrvexVoutShadowAdapter.mm
+@@ -1,6 +1,9 @@
+ #import "OrvexVoutShadowAdapter.h"
+ #import "OrvexEffective709Bridge.h"
+ #include <cmath>
++#ifndef ORVEX_ASS_PINNED_FLOOR_PLACEMENT
++#define ORVEX_ASS_PINNED_FLOOR_PLACEMENT 0
++#endif
+ #ifndef ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
+ #define ORVEX_ASS_PIP_RENDER_DIAGNOSTICS 0
+ #endif
+@@ -24,13 +27,49 @@
+   f->i_sar_num && f->i_sar_num==f->i_sar_den && f->orientation==ORIENT_NORMAL &&
+   f->projection_mode==PROJECTION_MODE_RECTANGULAR && f->multiview_mode==MULTIVIEW_2D;
+ }
+-static BOOL MapRegion(size_t w,size_t h,const vout_display_place_t *vp,const vout_display_place_t *r,CGRect *out) {
++// ORVEX_PINNED_PLACEMENT_BEGIN
++#if ORVEX_ASS_PINNED_FLOOR_PLACEMENT
++static BOOL PinnedRoundedPlacement(const vout_display_t *vd,size_t w,size_t h) {
++ if(!vd || !vd->cfg || !vd->source || !vd->place || !w || !h || w>1920 || h>1080) return NO;
++ const auto *dp=&vd->cfg->display;
++ const auto *place=vd->place;
++ const auto *src=vd->source;
++ if(!dp->width || !dp->height || dp->width>8192 || dp->height>8192 ||
++    !dp->sar.num || dp->sar.num!=dp->sar.den ||
++    !src->i_sar_num || src->i_sar_num!=src->i_sar_den || src->orientation!=ORIENT_NORMAL ||
++    src->projection_mode!=PROJECTION_MODE_RECTANGULAR ||
++    src->i_visible_width!=w || src->i_visible_height!=h ||
++    !place->width || !place->height || place->width>dp->width || place->height>dp->height ||
++    place->x<0 || place->y<0 ||
++    (uint64_t)place->x+place->width>dp->width || (uint64_t)place->y+place->height>dp->height)
++  return NO;
++ switch(dp->fitting) {
++  case VLC_VIDEO_FIT_SMALLER: case VLC_VIDEO_FIT_WIDTH: case VLC_VIDEO_FIT_HEIGHT: break;
++  default: return NO; // Never infer fit-none/LARGER overscan.
++ }
++ if(place->height!=(uint64_t)place->width*h/w && place->width!=(uint64_t)place->height*w/h)
++  return NO; // Narrowly exact integer floor, never general pixel tolerance.
++ vout_display_place_t exact={};
++ struct vout_display_placement bounded=*dp;
++ video_format_t square=*src;
++ // Mathematically identical ratio, but keeps the core's integer products
++ // bounded even if original ratios were represented by large equal integers.
++ bounded.sar.num=bounded.sar.den=1;
++ square.i_sar_num=square.i_sar_den=1;
++ vout_display_PlacePicture(&exact,&square,&bounded);
++ return exact.x==place->x && exact.y==place->y &&
++        exact.width==place->width && exact.height==place->height;
++}
++#endif
++// ORVEX_PINNED_PLACEMENT_END
++static BOOL MapRegion(size_t w,size_t h,const vout_display_place_t *vp,const vout_display_place_t *r,CGRect *out,
++                      BOOL exactRoundedPlacement) {
+  // Same bounded equal-aspect mapping as reviewed B12, now top-left output.
+  if(!vp||!r||!out||!w||!h||w>1920||h>1080||!vp->width||!vp->height||
+   vp->width>8192||vp->height>8192||vp->x<0||vp->y<0||vp->x>8192||vp->y>8192||
+   !r->width||!r->height||r->width>vp->width||r->height>vp->height||
+   r->x<vp->x||r->y<vp->y||r->x>vp->x+(int64_t)vp->width||r->y>vp->y+(int64_t)vp->height||
+-  (uint64_t)vp->width*h!=(uint64_t)vp->height*w)return NO;
++  (!exactRoundedPlacement && (uint64_t)vp->width*h!=(uint64_t)vp->height*w))return NO;
+  uint64_t x=r->x-vp->x,y=r->y-vp->y;
+  if(x>vp->width-r->width||y>vp->height-r->height)return NO;
+  *out=CGRectMake((double)x*w/vp->width,(double)y*h/vp->height,(double)r->width*w/vp->width,(double)r->height*h/vp->height);return YES;
+@@ -80,7 +119,12 @@
+  ORVEX_COMPOSE_STAGE(OrvexDiagColor);
+  if(!SupportedColor(&pic->format,effective709)||!SupportedColor(vd->fmt,effective709)||!SupportedColor(vd->source,effective709))return NULL;
+  ORVEX_COMPOSE_STAGE(OrvexDiagPlacement);
+- CGRect whole; if(!MapRegion(w,h,vd->place,vd->place,&whole))return NULL;
++ BOOL exactRoundedPlacement=NO;
++#if ORVEX_ASS_PINNED_FLOOR_PLACEMENT
++ if((uint64_t)vd->place->width*h!=(uint64_t)vd->place->height*w)
++  exactRoundedPlacement=PinnedRoundedPlacement(vd,w,h);
++#endif
++ CGRect whole; if(!MapRegion(w,h,vd->place,vd->place,&whole,exactRoundedPlacement))return NULL;
+  ORVEX_COMPOSE_STAGE(OrvexDiagSample);
+  CMSampleTimingInfo timing;
+  if(CMSampleBufferGetSampleTimingInfo(sample,0,&timing)||!CMTIME_IS_NUMERIC(timing.presentationTimeStamp)||timing.presentationTimeStamp.timescale<=0||
+@@ -97,7 +141,7 @@
+   const subpicture_region_rendered *r=spu->regions.data[i];if(!r||!r->p_picture)return NULL;
+   const picture_t *p=r->p_picture;CGRect rect;
+   if(p->format.i_chroma!=VLC_CODEC_ARGB||p->i_planes!=1||p->p[0].i_pitch<=0||p->p[0].i_lines<=0||p->p[0].i_pixel_pitch!=4||
+-   r->i_alpha<0||r->i_alpha>255||!MapRegion(w,h,vd->place,&r->place,&rect))return NULL;
++   r->i_alpha<0||r->i_alpha>255||!MapRegion(w,h,vd->place,&r->place,&rect,exactRoundedPlacement))return NULL;
+   size_t pitch=p->p[0].i_pitch,rows=p->p[0].i_lines;
+   if(rows>SIZE_MAX/pitch||rows*pitch>32*1024*1024-bytes)return NULL;bytes+=rows*pitch;
+   CIImage *region=OrvexOwnedARGBRegion(p->p[0].p_pixels,rows*pitch,pitch,rows,p->format.i_x_offset,p->format.i_y_offset,

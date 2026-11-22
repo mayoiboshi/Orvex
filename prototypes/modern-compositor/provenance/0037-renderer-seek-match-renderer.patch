@@ -1,0 +1,118 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -137,0 +138 @@
++#import "OrvexPendingASSSeekReceipt.h"
+@@ -151,0 +153,31 @@
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++// These private functions link inside the isolated aggregate, not an App API.
++extern bool orvex_AssAppliedSeekForDisplay(vout_display_t *, const picture_t *,
++    struct orvex_ass_lease *, struct orvex_ass_owner, const struct orvex_seek_receipt *);
++extern bool orvex_AssLeaseAppliedSeekMatches(struct orvex_ass_lease *,
++    struct orvex_ass_owner, const struct orvex_seek_receipt *);
++
++// ORVEX_RENDERER_SEEK_MATCH_HELPER_BEGIN
++static BOOL (^OrvexRendererSeekMatch(OrvexPendingASSSeekSupplier supplier,
++    BOOL (^sameBinding)(void), BOOL (^directApply)(const struct orvex_seek_receipt *),
++    BOOL (^stillApplied)(const struct orvex_seek_receipt *)))(void)
++{
++    if (!supplier || !sameBinding || !sameBinding() || !directApply || !stillApplied)
++        return nil;
++    id<OrvexPendingASSSeekReceipt> receipt=supplier();
++    if (![receipt conformsToProtocol:@protocol(OrvexPendingASSSeekReceipt)])
++        return nil;
++    const struct orvex_seek_receipt *value=[receipt orvexBorrowSeekReceipt];
++    if (!value || !directApply(value) || supplier()!=receipt ||
++        !sameBinding() || !stillApplied(value))
++        return nil;
++    return ^BOOL {
++        // A retained box and live lease only. No direct-callback borrow escapes.
++        return NSThread.isMainThread && sameBinding() && supplier()==receipt &&
++            stillApplied([receipt orvexBorrowSeekReceipt]) &&
++            supplier()==receipt && sameBinding();
++    };
++}
++// ORVEX_RENDERER_SEEK_MATCH_HELPER_END
++#endif
++
+@@ -155 +187,8 @@
+-                                     OrvexLiveAssFrameKind *kind))(void) {
++                                     OrvexLiveAssFrameKind *kind
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                                     , OrvexAssProofBox **owned
++#endif
++                                     ))(void) {
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++    if (owned) *owned=nil;
++#endif
+@@ -177,0 +217,3 @@
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++    if (owned) *owned=box;
++#endif
+@@ -989,0 +1032,4 @@
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++- (OrvexPendingASSSeekSupplier)orvexPendingASSSeekSupplierForSession:(NSString *)session
++                                                          generation:(NSUInteger)generation;
++#endif
+@@ -1141,0 +1188,5 @@
++#if ORVEX_COMPOSED_PUBLISHER && ORVEX_ASS_RENDERER_SEEK_MATCH
++    // Observational witness only. No gate, layer, mailbox or PTS change.
++    @property (atomic, copy) BOOL (^orvexAppliedSeekWitness)(void);
++    @property (nonatomic, copy) OrvexPendingASSSeekSupplier orvexPendingSeekSupplier;
++#endif
+@@ -1213,0 +1265,6 @@
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                if ([composedDrawable respondsToSelector:@selector(orvexPendingASSSeekSupplierForSession:generation:)])
++                    _orvexPendingSeekSupplier=[(id<OrvexLiveASSCommandDrawable>)composedDrawable
++                        orvexPendingASSSeekSupplierForSession:context[@"session"]
++                        generation:[context[@"generation"] unsignedIntegerValue]];
++#endif
+@@ -1589,0 +1647,3 @@
++#if ORVEX_COMPOSED_PUBLISHER && ORVEX_ASS_RENDERER_SEEK_MATCH
++    self.orvexAppliedSeekWitness=nil;
++#endif
+@@ -1907 +1967,5 @@
+-                orvex_AssExpectedForDisplay(vd), &kind);
++                orvex_AssExpectedForDisplay(vd), &kind
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                , NULL
++#endif
++                );
+@@ -1977 +2041,37 @@
+-                BOOL (^ownerProof)(void)=OrvexCaptureLiveAssProof(vd,pic,fixtureSpu,expected,&kind);
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                OrvexAssProofBox *owned=nil;
++#endif
++                BOOL (^ownerProof)(void)=OrvexCaptureLiveAssProof(vd,pic,fixtureSpu,expected,&kind
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                    , &owned
++#endif
++                    );
++#if ORVEX_ASS_RENDERER_SEEK_MATCH
++                // Record exact applied ownership separately. A positive witness
++                // cannot reopen publication, retime samples or attach a layer.
++                sys.orvexAppliedSeekWitness=nil;
++                OrvexPiPDrainBinding *binding=framePublisher.acceptedBinding;
++                if (binding && owned && candidate && status==OrvexComposeOK &&
++                    OrvexLiveAssFrameShape(kind, fixtureSpu!=NULL,
++                        fixtureSpu?fixtureSpu->i_order:0, fixtureSpu?fixtureSpu->regions.size:0)) {
++                    __weak VLCSampleBufferDisplay *weakRenderer=sys;
++                    __weak OrvexComposedPublisher *weakPublisher=framePublisher;
++                    __weak OrvexPiPDrainBinding *weakBinding=binding;
++                    sys.orvexAppliedSeekWitness=OrvexRendererSeekMatch(sys.orvexPendingSeekSupplier, ^BOOL{
++                        VLCSampleBufferDisplay *renderer=weakRenderer;
++                        OrvexComposedPublisher *publisher=weakPublisher;
++                        OrvexPiPDrainBinding *bound=weakBinding;
++                        if (!renderer || !publisher || !bound || publisher.acceptedBinding!=bound ||
++                            publisher.renderer!=renderer || publisher.layer!=bound.layer)
++                            return NO;
++                        // UIKit/controller identity can be read only on main.
++                        return !NSThread.isMainThread ||
++                            ([renderer orvexOwnsComposedPublisher:publisher] &&
++                             bound.controller.contentSource.sampleBufferDisplayLayer==bound.layer);
++                    }, ^BOOL(const struct orvex_seek_receipt *r) {
++                        return orvex_AssAppliedSeekForDisplay(vd,pic,owned->lease,owned->expected,r);
++                    }, ^BOOL(const struct orvex_seek_receipt *r) {
++                        return orvex_AssLeaseAppliedSeekMatches(owned->lease,owned->expected,r);
++                    });
++                }
++#endif

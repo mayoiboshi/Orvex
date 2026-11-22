@@ -1,0 +1,237 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -56,6 +56,16 @@
+ #import "endpoint/OrvexFixtureEndpoint.h"
+ #endif
+ 
++#ifndef ORVEX_STOCK_FRAME_EVIDENCE
++#define ORVEX_STOCK_FRAME_EVIDENCE 0
++#endif
++#if ORVEX_STOCK_FRAME_EVIDENCE
++#if !ORVEX_FORMAL_PIP_OBSERVER
++#error Stock evidence requires the formal observer path
++#endif
++#import "OrvexStockEvidenceToken.inc"
++#endif
++
+ API_AVAILABLE(ios(15.0), tvos(15.0), macosx(12.0))
+ @interface VLCPictureInPictureController: NSObject
+     <AVPictureInPictureSampleBufferPlaybackDelegate, 
+@@ -63,6 +73,9 @@
+      VLCPictureInPictureWindowControlling
+ #if ORVEX_FORMAL_PIP_OBSERVER
+      , OrvexPiPControllerPreparing
++#if ORVEX_STOCK_FRAME_EVIDENCE
++     , OrvexStockTokenOwner, OrvexStockEvidenceController
++#endif
+ #endif
+ #if ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE
+      , OrvexFixturePiPControllerGuard, OrvexFixtureControllerOwner
+@@ -77,7 +90,10 @@
+ @property(nonatomic,strong) id<OrvexPiPAVKitEvents> formalObserver;
+ @property(nonatomic,strong) id<VLCPictureInPictureMediaControlling> formalMedia;
+ @property(nonatomic,strong) AVSampleBufferDisplayLayer *formalLayer;
+-@property(nonatomic) BOOL formalClosed, formalPrepared, formalObserving;
++@property(nonatomic) BOOL formalClosed, formalPrepared, formalPreparing, formalObserving;
++#if ORVEX_STOCK_FRAME_EVIDENCE
++@property(nonatomic,strong) OrvexStockEvidenceToken *stockEvidence;
++#endif
+ #endif
+ 
+ 
+@@ -152,40 +168,93 @@
+     return controller != nil && controller == _avPipController &&
+         controller.contentSource.sampleBufferDisplayLayer == _formalLayer;
+ }
++#if ORVEX_STOCK_FRAME_EVIDENCE
++- (void)formalObserveStockFrame:(BOOL)eligible layer:(AVSampleBufferDisplayLayer *)layer {
++    OrvexStockEvidenceToken *token;
++    @synchronized(self) {
++        if (_formalClosed) return;
++        token = _stockEvidence;
++        if (eligible && (!_formalPrepared || !layer || layer != _formalLayer)) eligible = NO;
++    }
++    [token recordEligible:eligible]; // Synchronous revocation, not a queued BOOL.
++}
++- (void)deliverStockEvidence:(id<OrvexStockFrameEvidence>)evidence {
++    if (!NSThread.isMainThread) return;
++    @synchronized(self) { if (_formalClosed || evidence != _stockEvidence) return; }
++    AVPictureInPictureController *controller = (AVPictureInPictureController *)_avPipController;
++    if (![self formalAccepts:controller] || ![_formalObserver conformsToProtocol:@protocol(OrvexStockEvidenceObserver)]) {
++        [_stockEvidence recordEligible:NO]; return;
++    }
++    [(id<OrvexStockEvidenceObserver>)_formalObserver stockFrameEvidenceDidChange:evidence controller:controller layer:_formalLayer];
++}
++#endif
+ - (void)formalPrepare:(AVSampleBufferDisplayLayer *)layer {
+     if (!NSThread.isMainThread || !layer) return;
+     @synchronized(self) {
+-        if (_formalClosed || _formalPrepared) return;
+-        _formalPrepared = YES;
+-    }
+-    id drawable = _drawable;
+-    if (![drawable conformsToProtocol:@protocol(OrvexPiPObservedDrawable)] ||
+-        ![AVPictureInPictureController isPictureInPictureSupported]) return;
+-    id<VLCPictureInPictureMediaControlling> media = _drawable.mediaController;
+-    if (!media) return;
+-    AVPictureInPictureControllerContentSource *source =
+-        [[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:layer playbackDelegate:self];
+-    AVPictureInPictureController *controller = [[AVPictureInPictureController alloc] initWithContentSource:source];
+-    if (!controller) return;
+-    id<OrvexPiPAVKitEvents> observer = [(id<OrvexPiPObservedDrawable>)drawable orvexObserverForController:controller layer:layer];
+-    if (!observer) { controller.contentSource = nil; return; } // Inline untouched.
+-    @synchronized(self) {
+-        if (_formalClosed) { [observer retire]; controller.contentSource = nil; return; }
+-    }
+-    _formalMedia = media; _formalLayer = layer; _formalObserver = observer;
+-    _avPipController = controller;
+-    controller.delegate = self;
+-    controller.requiresLinearPlayback = !media.isMediaSeekable;
++        if (_formalClosed || _formalPrepared || _formalPreparing) return;
++        _formalPreparing = YES;
++    }
++    @try {
++        id drawable = _drawable;
++        BOOL stock = NO;
++#if ORVEX_STOCK_FRAME_EVIDENCE
++        stock = [drawable conformsToProtocol:@protocol(OrvexStockEvidenceDrawable)] &&
++            [(id<OrvexStockEvidenceDrawable>)drawable orvexWantsStockFrameEvidence];
++#endif
++        if ((!stock && ![drawable conformsToProtocol:@protocol(OrvexPiPObservedDrawable)]) ||
++            ![AVPictureInPictureController isPictureInPictureSupported]) return;
++        id<VLCPictureInPictureMediaControlling> media = _drawable.mediaController;
++        if (!media) return;
++        AVPictureInPictureControllerContentSource *source =
++            [[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:layer playbackDelegate:self];
++        AVPictureInPictureController *controller = [[AVPictureInPictureController alloc] initWithContentSource:source];
++        if (!controller) return;
++        id<OrvexPiPAVKitEvents> observer = nil;
++#if ORVEX_STOCK_FRAME_EVIDENCE
++        OrvexStockEvidenceToken *token = nil;
++        if (stock) {
++            token = [[OrvexStockEvidenceToken alloc] initWithOwner:self];
++            observer = [(id<OrvexStockEvidenceDrawable>)drawable orvexStockObserverForController:controller layer:layer evidence:token];
++            if (![observer conformsToProtocol:@protocol(OrvexStockEvidenceObserver)]) observer = nil;
++        } else
++#endif
++            observer = [(id<OrvexPiPObservedDrawable>)drawable orvexObserverForController:controller layer:layer];
++        if (!observer) {
++#if ORVEX_STOCK_FRAME_EVIDENCE
++            [token recordEligible:NO];
++#endif
++            controller.contentSource = nil; return; // A later validated prepare may retry.
++        }
++        @synchronized(self) {
++            if (_formalClosed) {
++#if ORVEX_STOCK_FRAME_EVIDENCE
++                [token recordEligible:NO];
++#endif
++                [observer retire]; controller.contentSource = nil; return;
++            }
++            _formalMedia = media; _formalLayer = layer; _formalObserver = observer;
++            _avPipController = controller; _formalPrepared = YES;
++#if ORVEX_STOCK_FRAME_EVIDENCE
++            _stockEvidence = token;
++#endif
++        }
++        controller.delegate = self;
++        controller.requiresLinearPlayback = !media.isMediaSeekable;
+ #if TARGET_OS_IOS
+-    controller.canStartPictureInPictureAutomaticallyFromInline = NO;
+-#endif
+-    _formalObserving = YES;
+-    [controller addObserver:self forKeyPath:@"isPictureInPicturePossible"
+-                    options:NSKeyValueObservingOptionInitial|NSKeyValueObservingOptionNew context:NULL];
+-    // No legacy ready->success path. Observer queries actual AVKit possibility.
++        controller.canStartPictureInPictureAutomaticallyFromInline = NO;
++#endif
++        _formalObserving = YES;
++        [controller addObserver:self forKeyPath:@"isPictureInPicturePossible"
++                        options:NSKeyValueObservingOptionInitial|NSKeyValueObservingOptionNew context:NULL];
++    } @finally {
++        @synchronized(self) { _formalPreparing = NO; }
++    }
+ }
+ - (void)formalClose {
+     @synchronized(self) { if (_formalClosed) return; _formalClosed = YES; }
++#if ORVEX_STOCK_FRAME_EVIDENCE
++    [_stockEvidence recordEligible:NO]; // Before delayed main teardown can run.
++#endif
+     dispatch_async(dispatch_get_main_queue(), ^{
+         [self->_formalObserver retire];
+         AVPictureInPictureController *controller = (AVPictureInPictureController *)self->_avPipController;
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -90,6 +90,16 @@
+ #error Formal shadow cannot be combined with the terminal fixture renderer
+ #endif
+ #import "OrvexVoutShadowAdapter.h"
++#endif
++
++#ifndef ORVEX_STOCK_FRAME_EVIDENCE
++#define ORVEX_STOCK_FRAME_EVIDENCE 0
++#endif
++#if ORVEX_STOCK_FRAME_EVIDENCE
++#if !ORVEX_FORMAL_PIP_OBSERVER || ORVEX_FORMAL_VOUT_SHADOW || ORVEX_VISIBLE_FIXTURE_TEST
++#error Stock evidence requires formal observer and excludes shadow/proof rendering
++#endif
++#import "OrvexStockFramePredicate.h"
+ #endif
+ 
+ #pragma mark - VLCRotatedPixelBufferProvider
+@@ -1334,6 +1344,14 @@
+     VLCSampleBufferDisplay *sys;
+     sys = (__bridge VLCSampleBufferDisplay*)vd->sys;
+ 
++#if ORVEX_STOCK_FRAME_EVIDENCE
++    id<OrvexStockEvidenceController> stockController = (id)sys.formalController;
++    BOOL stockEnqueued = NO;
++    AVSampleBufferDisplayLayer *stockLayer = nil;
++    @try {
++        if (fixtureSpu && fixtureSpu->regions.size)
++            [stockController formalObserveStockFrame:NO layer:nil];
++#endif
+     VLC_UNUSED(fixtureSpu);
+ #if ORVEX_VISIBLE_FIXTURE_TEST
+     if(sys->_orvexFixtureMarked && sys->_orvexLocalFile && pic->b_force) {
+@@ -1476,7 +1494,7 @@
+ #endif
+     picture_Hold(pic);
+ 
+-#if ORVEX_FORMAL_VOUT_SHADOW
++#if ORVEX_FORMAL_VOUT_SHADOW || ORVEX_STOCK_FRAME_EVIDENCE
+     // Snapshot on the live vout owner, before any converter/dst release.
+     const BOOL orvexDirectCVPX = sys->converter == NULL;
+ #endif
+@@ -1619,11 +1637,31 @@
+         }
+     } else
+ #endif
++#if ORVEX_STOCK_FRAME_EVIDENCE
++    BOOL admissible;
++    @autoreleasepool { admissible = OrvexStockFrameAdmissible(vd,pic,fixtureSpu,sampleBuffer,orvexDirectCVPX); }
++    if (!admissible) [stockController formalObserveStockFrame:NO layer:nil];
++    stockLayer = sys.displayLayer; // Bind evidence to the exact stock enqueue target.
++    // ORVEX_STOCK_ENQUEUE_BEGIN
++    BOOL failedBefore = stockLayer.status == AVQueuedSampleBufferRenderingStatusFailed;
++    if (failedBefore) [stockController formalObserveStockFrame:NO layer:stockLayer];
++    @synchronized(stockLayer) { [stockLayer enqueueSampleBuffer:sampleBuffer]; }
++    BOOL failedAfter = stockLayer.status == AVQueuedSampleBufferRenderingStatusFailed;
++    if (failedAfter) [stockController formalObserveStockFrame:NO layer:stockLayer];
++    stockEnqueued = admissible && stockLayer != nil && !failedBefore && !failedAfter;
++    // ORVEX_STOCK_ENQUEUE_END
++#else
+     @synchronized(sys.displayLayer) {
+         [sys.displayLayer enqueueSampleBuffer:sampleBuffer];
+     }
++#endif
+ 
+     CFRelease(sampleBuffer);
++#if ORVEX_STOCK_FRAME_EVIDENCE
++    } @finally {
++        [stockController formalObserveStockFrame:stockEnqueued layer:stockLayer];
++    }
++#endif
+ }
+ 
+ static CGRect RegionBackingFrame(unsigned display_height,

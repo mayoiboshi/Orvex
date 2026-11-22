@@ -1,0 +1,9 @@
+{
+  "sourceFile": "modules/video_output/apple/VLCPictureInPictureController.m",
+  "sourceSHA256": "552b78eb114d1621d97335b3ff4c6c52d7a3673b3562bc3013cc574567165ef6",
+  "patchSHA256": "332a27044855f535d86a3b38853aec7f89d8e5e9e0c7dd8a54d111a6e984f8af",
+  "defaultEnabled": false,
+  "appliedToP0": false,
+  "requires": "shared OrvexPiPAVKitEvents.h on include path; ORVEX_CONTINUOUS_SYNTHETIC_FIXTURE=0; compatible nonterminal inline compositor not yet integrated",
+  "patchedSourceSHA256": "e74dd062aad1a7a23ffa89e741d4ec515d6d2e5bc568ef2c3e3c5c259c217dc5"
+}

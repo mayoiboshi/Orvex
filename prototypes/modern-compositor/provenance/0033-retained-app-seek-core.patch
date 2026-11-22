@@ -1,0 +1,30 @@
+--- a/lib/media_player.c
++++ b/lib/media_player.c
+@@ -1545,0 +1546,24 @@
++}
++#if ORVEX_ASS_RETAINED_SEEK
++/* One owning reference, not an input pointer. The matched current input's
++ * own independent reference is revoked by its FIFO/lifecycle. */
++struct orvex_seek_receipt *
++orvex_libvlc_copy_tracked_seek_receipt(libvlc_media_player_t *mp,
++                                       libvlc_media_t *expected_media,
++                                       libvlc_time_t target)
++{
++    if (!mp || !expected_media || target < 0)
++        return NULL;
++    vlc_player_t *player = mp->player;
++    vlc_player_Lock(player);
++    struct vlc_player_input *input = vlc_player_get_input_locked(player);
++    struct orvex_seek_receipt *receipt = NULL;
++    if (input && input->started &&
++        (input->state == VLC_PLAYER_STATE_PLAYING ||
++         input->state == VLC_PLAYER_STATE_PAUSED) &&
++        (input->capabilities & VLC_PLAYER_CAP_SEEK) &&
++        input_GetItem(input->thread) == expected_media->p_input_item)
++        receipt = input_OrvexQueueTrackedSeekReceipt(input->thread,
++                    vlc_tick_from_libvlc_time(target), false);
++    vlc_player_Unlock(player);
++    return receipt;
+@@ -1548,0 +1573,2 @@
++#endif
++

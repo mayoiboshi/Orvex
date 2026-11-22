@@ -1,0 +1,265 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -151,6 +151,12 @@
+ #if ORVEX_ASS_COLD_SEEK_WITNESS && (!ORVEX_ASS_WARM_ACTIVE_SEEK || !ORVEX_ASS_HIDDEN_CONTINUOUS || !ORVEX_ASS_WARM_RENEW || !ORVEX_DORMANT_ASS_WARM_PROBE)
+ #error Cold ASS seek witness requires the exact active-seek and dormant-warm private lanes
+ #endif
++#ifndef ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++#define ORVEX_ASS_PIP_RENDER_DIAGNOSTICS 0
++#endif
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS && (!ORVEX_ASS_COLD_SEEK_WITNESS || !ORVEX_ASS_WARM_TYPED_BIND)
++#error Diagnostic stage vocabulary requires the concrete warm and cold ASS lanes
++#endif
+ #ifndef ORVEX_DORMANT_ASS_WARM_PROBE
+ #define ORVEX_DORMANT_ASS_WARM_PROBE 0
+ #endif
+@@ -1156,6 +1162,52 @@
+ // ORVEX_COLD_SEEK_SCOPE_END
+ #endif
+ 
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++// ORVEX_RENDER_DIAG_BEGIN
++typedef NS_ENUM(NSUInteger, OrvexRenderPiPStage) {
++    OrvexRenderLoaded=1, OrvexRenderNoOwner, OrvexRenderNoTyped, OrvexRenderIndirect,
++    OrvexRenderNoSelectedASS, OrvexRenderNoFrameProof, OrvexRenderCue, OrvexRenderPositiveGap,
++    OrvexRenderNoReceipt, OrvexRenderReceiptMismatch, OrvexRenderComposeRejected,
++    OrvexRenderHiddenSubmitted, OrvexRenderTypedAccepted, OrvexRenderControllerPossible
++};
++@protocol OrvexRendererPiPDiagnosticDrawable <NSObject>
++- (void)orvexRecordRendererPiPStage:(NSUInteger)stage owner:(id)owner;
++@end
++@interface OrvexRendererPiPDiagnostic : NSObject
++- (instancetype)initWithDrawable:(id)drawable owner:(id)owner;
++- (void)stage:(OrvexRenderPiPStage)stage;
++- (void)retire;
++@end
++@implementation OrvexRendererPiPDiagnostic {
++    __weak id<OrvexRendererPiPDiagnosticDrawable> _drawable;
++    __weak id _owner;
++    OrvexRenderPiPStage _last;
++    BOOL _retired, _needsOwner;
++}
++- (instancetype)initWithDrawable:(id)drawable owner:(id)owner {
++    if (![drawable respondsToSelector:@selector(orvexRecordRendererPiPStage:owner:)]) return nil;
++    if ((self=[super init])) { _drawable=drawable; _owner=owner; _needsOwner=owner!=nil; }
++    return self;
++}
++- (void)stage:(OrvexRenderPiPStage)stage {
++    if (stage<OrvexRenderLoaded || stage>OrvexRenderControllerPossible) return;
++    @synchronized(self) {
++        id<OrvexRendererPiPDiagnosticDrawable> drawable=_drawable;
++        id owner=_owner;
++        if (_retired || !drawable || (_needsOwner && !owner) || stage==_last) return;
++        if (_last>=OrvexRenderHiddenSubmitted && stage>=OrvexRenderCue && stage<=OrvexRenderPositiveGap) return;
++        if (_last>=OrvexRenderTypedAccepted && stage==OrvexRenderHiddenSubmitted) return;
++        _last=stage;
++        // The receiver contract is bounded scalar storage only: no UI, dispatch
++        // waits, module calls, or action. Failure is observational and ignored.
++        @try { [drawable orvexRecordRendererPiPStage:stage owner:owner]; }
++        @catch (NSException *exception) {(void)exception;}
++    }
++}
++- (void)retire { @synchronized(self) { _retired=YES; } }
++@end
++// ORVEX_RENDER_DIAG_END
++#endif
+ // ORVEX_PRIVATE_WARM_PUBLISHER_BEGIN
+ #if ORVEX_ASS_WARM_OWNER_EXPORT
+ #if ORVEX_ASS_WARM_HIDDEN_ADOPTION
+@@ -1317,6 +1369,9 @@
+ - (OrvexComposedPublisher *)continuousPublisher;
+ #if ORVEX_ASS_WARM_TYPED_BIND
+ @property(nonatomic,weak) id<OrvexPiPDrainPreparing> warmPreparingController;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++@property(nonatomic,strong) OrvexRendererPiPDiagnostic *renderDiagnostic;
++#endif
+ #if ORVEX_ASS_WARM_ACTIVE_SEEK
+ @property(nonatomic,weak) id<OrvexLiveASSCommandDrawable> warmCommandDrawable;
+ #endif
+@@ -1523,6 +1578,9 @@
+     __weak id<OrvexColdSeekWitnessReceiver> weakOwner=owner;
+     __weak id<OrvexPiPDrainPreparing> weakController=controller;
+     __weak OrvexPrivateWarmPublisher *weakSelf=self;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++    OrvexRendererPiPDiagnostic *diag=self.renderDiagnostic;
++#endif
+     if (![publisher installHiddenWarmControllerPreparation:^(OrvexComposedPublisher *exact) {
+         id<OrvexColdSeekWitnessReceiver> receiver=weakOwner;
+         id<OrvexPiPDrainPreparing> exactController=weakController;
+@@ -1540,6 +1598,13 @@
+             [exactController formalPrepare:output drainSession:exact.session generation:exact.generation
+                                   rendererEpoch:exact.rendererEpoch sink:exact];
+         }];
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++        OrvexPiPDrainBinding *binding=exact.acceptedBinding;
++        if (binding && binding.layer==output &&
++            binding.controller.contentSource.sampleBufferDisplayLayer==output)
++            [diag stage:binding.controller.isPictureInPicturePossible ?
++                OrvexRenderControllerPossible : OrvexRenderTypedAccepted];
++#endif
+         if (bindingProof() && [exact canStartHiddenWarmControllerForLayer:output])
+             [receiver orvexSetColdManualAdmissionForLayer:output proof:^BOOL{
+                 return bindingProof() && [weakPublisher canStartHiddenWarmControllerForLayer:weakLayer];
+@@ -1777,6 +1842,9 @@
+ #if ORVEX_ASS_WARM_ACTIVE_SEEK
+                                         __weak id<OrvexLiveASSCommandDrawable> weakDrawable=self.warmCommandDrawable;
+ #endif
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++                                        OrvexRendererPiPDiagnostic *diag=self.renderDiagnostic;
++#endif
+                                         [self->_continuous installHiddenWarmControllerPreparation:^(OrvexComposedPublisher *publisher) {
+                                             id<OrvexPiPDrainPreparing> controller=weakController;
+                                             id<OrvexPreparedASSOwnerContext> owner=weakOwner;
+@@ -1789,6 +1857,13 @@
+                                                     generation:publisher.generation rendererEpoch:publisher.rendererEpoch sink:publisher];
+                                             }];
+ #if ORVEX_ASS_WARM_MANUAL_START
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++                                            OrvexPiPDrainBinding *binding=publisher.acceptedBinding;
++                                            if(binding && binding.layer==output &&
++                                               binding.controller.contentSource.sampleBufferDisplayLayer==output)
++                                                [diag stage:binding.controller.isPictureInPicturePossible ?
++                                                    OrvexRenderControllerPossible : OrvexRenderTypedAccepted];
++#endif
+                                             __weak OrvexComposedPublisher *weakPublisher=publisher;
+                                             if ([owner respondsToSelector:@selector(orvexSetWarmManualAdmissionForLayer:proof:)] &&
+                                                 [publisher canStartHiddenWarmControllerForLayer:output])
+@@ -1957,6 +2032,9 @@
+     OrvexComposedPublisher *_orvexPublisher;
+ #if ORVEX_DORMANT_ASS_WARM_PROBE
+     id<OrvexPreparedASSOwnerContext> _orvexDormantASSOwner;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++    OrvexRendererPiPDiagnostic *_orvexRenderDiagnostic;
++#endif
+ #if ORVEX_PRIVATE_ASS_WARM_LAYER
+     OrvexPrivateWarmPublisher *_orvexPrivateWarmPublisher;
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+@@ -2151,6 +2229,16 @@
+     }
+ #endif
+ 
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++    _orvexRenderDiagnostic=[[OrvexRendererPiPDiagnostic alloc]
++        initWithDrawable:composedDrawable owner:_orvexDormantASSOwner];
++    [_orvexRenderDiagnostic stage:OrvexRenderLoaded];
++    if (!_orvexDormantASSOwner || !_orvexPrivateWarmPublisher)
++        [_orvexRenderDiagnostic stage:OrvexRenderNoOwner];
++    else if (![_formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
++        [_orvexRenderDiagnostic stage:OrvexRenderNoTyped];
++    _orvexPrivateWarmPublisher.renderDiagnostic=_orvexRenderDiagnostic;
++#endif
+ #if ORVEX_ASS_WARM_TYPED_BIND
+     if ([_formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
+         _orvexPrivateWarmPublisher.warmPreparingController=(id<OrvexPiPDrainPreparing>)_formalController;
+@@ -2490,6 +2578,9 @@
+     self.orvexAppliedSeekWitness=nil;
+ #endif
+ #if ORVEX_PRIVATE_ASS_WARM_LAYER
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++    [_orvexRenderDiagnostic retire];
++#endif
+     [_orvexPrivateWarmPublisher retire];
+ #endif
+ #if ORVEX_COMPOSED_PUBLISHER
+@@ -2911,6 +3002,19 @@
+     }
+ #endif
+ #if ORVEX_ASS_COLD_SEEK_WITNESS
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++    if (!composedIntent && sys->_orvexDormantASSOwner && sys->_orvexPrivateWarmPublisher &&
++        sys->_orvexPrivateWarmPublisher.warmPreparingController) {
++        OrvexRendererPiPDiagnostic *diag=sys->_orvexRenderDiagnostic;
++        if (!orvexDirectCVPX) [diag stage:OrvexRenderIndirect];
++        else {
++            struct orvex_ass_owner expected=orvex_AssExpectedForDisplay(vd);
++            if (!expected.decoder || !expected.applied_epoch) [diag stage:OrvexRenderNoSelectedASS];
++            else if (!sys->_orvexDormantASSOwner.isCurrent && (!sys.orvexPendingSeekSupplier ||
++                     !sys.orvexPendingSeekSupplier())) [diag stage:OrvexRenderNoReceipt];
++        }
++    }
++#endif
+     // Private post-seek candidate only; no layer enqueue or public readiness.
+     // Actual pic/vout borrows stay inside the synchronous direct check.
+     id<OrvexPreparedASSOwnerContext> coldOwner=sys->_orvexDormantASSOwner;
+@@ -2921,14 +3025,24 @@
+         const NSTimeInterval born=NSProcessInfo.processInfo.systemUptime;
+         __block CMSampleBufferRef coldCandidate=NULL;
+         __block id<OrvexPendingASSSeekReceipt> candidateReceipt=nil;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++        __block BOOL attemptedColdComposition=NO, acceptedColdComposition=NO;
++#endif
+         @try {
+             OrvexLiveAssFrameKind kind=OrvexLiveAssFrameUnknown;
+             OrvexAssProofBox *leaseBox=nil;
+             BOOL (^placement)(void)=OrvexCaptureLiveAssProof(vd,pic,fixtureSpu,
+                 orvex_AssExpectedForDisplay(vd),&kind,&leaseBox);
+-            if(leaseBox && placement && placement() && OrvexLiveAssFrameShape(kind,
++            const BOOL directProof=leaseBox && placement && placement() && OrvexLiveAssFrameShape(kind,
+                     fixtureSpu!=NULL,fixtureSpu?fixtureSpu->i_order:0,
+-                    fixtureSpu?fixtureSpu->regions.size:0)) {
++                    fixtureSpu?fixtureSpu->regions.size:0);
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++            const struct orvex_ass_owner selectedCold=orvex_AssExpectedForDisplay(vd);
++            [sys->_orvexRenderDiagnostic stage:!selectedCold.decoder || !selectedCold.applied_epoch ?
++                OrvexRenderNoSelectedASS : !directProof ? OrvexRenderNoFrameProof :
++                kind==OrvexLiveAssFrameCue ? OrvexRenderCue : OrvexRenderPositiveGap];
++#endif
++            if(directProof) {
+                 __weak OrvexPrivateWarmPublisher *weakRenderer=coldRenderer;
+                 __weak id<OrvexPreparedASSOwnerContext> weakOwner=coldOwner;
+                 OrvexPendingASSSeekSupplier candidateSupplier=sys.orvexPendingSeekSupplier;
+@@ -2943,13 +3057,24 @@
+                         return NO;
+                     OrvexVoutShadowAdapter *adapter=[[OrvexVoutShadowAdapter alloc] initWithSoftware:NO];
+                     OrvexComposeStatus status=OrvexComposeUnsupported;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++                    attemptedColdComposition=YES;
++#endif
+                     coldCandidate=[adapter copyCandidateForDisplay:vd picture:pic subpicture:fixtureSpu
+                         original:sampleBuffer directCVPX:orvexDirectCVPX status:&status];
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++                    acceptedColdComposition=coldCandidate && status==OrvexComposeOK;
++#endif
+                     return coldCandidate && status==OrvexComposeOK && placement();
+                 },^BOOL(const struct orvex_seek_receipt *receipt) {
+                     return orvex_AssLeaseAppliedSeekMatches(leaseBox->lease,leaseBox->expected,receipt);
+                 });
+                 if (witness) candidateReceipt=exactReceipt;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++                [sys->_orvexRenderDiagnostic stage:!exactReceipt ? OrvexRenderNoReceipt :
++                    witness ? OrvexRenderHiddenSubmitted : attemptedColdComposition && !acceptedColdComposition ?
++                    OrvexRenderComposeRejected : OrvexRenderReceiptMismatch];
++#endif
+             }
+         } @catch(NSException *exception) {(void)exception;}
+         @finally {
+@@ -2978,9 +3103,16 @@
+                 , NULL
+ #endif
+                 );
+-            if (OrvexLiveAssFrameShape(kind, fixtureSpu != NULL,
++            const BOOL warmShape=OrvexLiveAssFrameShape(kind, fixtureSpu != NULL,
+                     fixtureSpu ? fixtureSpu->i_order : 0,
+-                    fixtureSpu ? fixtureSpu->regions.size : 0)) {
++                    fixtureSpu ? fixtureSpu->regions.size : 0);
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++            const struct orvex_ass_owner selectedWarm=orvex_AssExpectedForDisplay(vd);
++            [sys->_orvexRenderDiagnostic stage:!selectedWarm.decoder || !selectedWarm.applied_epoch ?
++                OrvexRenderNoSelectedASS : !proof || !warmShape ? OrvexRenderNoFrameProof :
++                kind==OrvexLiveAssFrameCue ? OrvexRenderCue : OrvexRenderPositiveGap];
++#endif
++            if (warmShape) {
+                 (void)OrvexTryDormantASSCandidate(sys->_orvexDormantASSOwner,
+                     proof, ^CMSampleBufferRef {
+ #if !ORVEX_ASS_WARM_RENEW
+@@ -2991,6 +3123,10 @@
+                     CMSampleBufferRef candidate = [adapter copyCandidateForDisplay:vd
+                         picture:pic subpicture:fixtureSpu original:sampleBuffer
+                         directCVPX:orvexDirectCVPX status:&status];
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++                    [sys->_orvexRenderDiagnostic stage:status==OrvexComposeOK && candidate ?
++                        OrvexRenderHiddenSubmitted : OrvexRenderComposeRejected];
++#endif
+                     if (status != OrvexComposeOK && candidate) {
+                         CFRelease(candidate);
+                         return NULL;

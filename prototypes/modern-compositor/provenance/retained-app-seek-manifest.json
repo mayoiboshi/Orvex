@@ -1,0 +1,16 @@
+{
+  "core": {
+    "file": "lib/media_player.c",
+    "base": "545fbbc36dfbaade457ef325550cf1beeaa539e7d82b8287879943d3c7364d22",
+    "patched": "2571f21b7afdbd68c95b32dc8888549ec1243d73ba5664c3f927f3fd7c7581fc",
+    "patch": "0033-retained-app-seek-core.patch",
+    "patchSHA256": "d9536be6ad0844d81f9f8c37b6833e2b61ea10f715db792fb9b8907c363b16c9"
+  },
+  "wrapper": {
+    "file": "Sources/Playback/VLCMediaPlayer.m",
+    "base": "0d63dbfb0f28c86f69fd23a3cc99fec9b9e5901b9ea3f8c5a37a80728d039175",
+    "patched": "869a1651bf47e23d17ff3a1c3e216f449e92c1d111a7c7de54b1fa1f9b83e408",
+    "patch": "0033-retained-app-seek-wrapper.patch",
+    "patchSHA256": "e242ea296a09518e6e5b6fa0e0553081a50ca4106655ad57fd0650e613cf894e"
+  }
+}

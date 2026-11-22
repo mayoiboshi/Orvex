@@ -1,0 +1,36 @@
+{
+  "baseFor": {
+    "src/misc/subpicture.h": "pub",
+    "src/misc/subpicture.c": "pub",
+    "src/video_output/video_output.c": "pinned",
+    "src/video_output/vout_wrapper.c": "pinned",
+    "src/video_output/vout_subpictures.c": "producer",
+    "src/input/decoder.h": "sel",
+    "src/input/decoder.c": "sel",
+    "src/input/es_out.c": "sel",
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "pub"
+  },
+  "baseSHA256": {
+    "src/misc/subpicture.h": "a339be19e867982bdaa28d9473f91b4b873b7a5676f0fe0ac1a0824b12b67b78",
+    "src/misc/subpicture.c": "a0730407f0a6e0afe80dcea3fe1a28ad80284705fd7928ff680e3a8f8e5c2f16",
+    "src/video_output/video_output.c": "c995848c2c772252c1f0375c14d86884d901f1c883557f397041a23a51e052f2",
+    "src/video_output/vout_wrapper.c": "f40a0c7f8ae9413e4ce9ff5af0f4f8d3d9a8e37681fe6abfed633496b0745eea",
+    "src/video_output/vout_subpictures.c": "b9ae7cbf01ec846a2453a4b93cd1293ca4a5fde6f5a92cd0e24e22c1d5edf51b",
+    "src/input/decoder.h": "6c851c552aafd880cc42999a2591bb3ef7438143437d1b529ef53ac1e6b3b095",
+    "src/input/decoder.c": "0997844fdce501db07ba57ddcd7c33eece8aaf96b884c60e40054ff5e71b680b",
+    "src/input/es_out.c": "1f5ac3e35068f560b8047b4f69d6981853ab4107b48cbe92d5d7c574aa030cf9",
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "929cf278dd07e3779347152b9ec8d900c6f661a0a64e4420978780c877e32e4d"
+  },
+  "patchedSHA256": {
+    "src/misc/subpicture.h": "ce750f00091d3376a19c7fb469c86eb741fe4c90af32eabb3e0e7f1b6ae98960",
+    "src/misc/subpicture.c": "98c13de1bedc284974e5ad6780692cacfab86c4088866c2c24ad6670218c92a8",
+    "src/video_output/video_output.c": "3559ed17a74bbd850339bb56d9c0fa3782a9afe3f0ff7830996f739892b9b68a",
+    "src/video_output/vout_wrapper.c": "d48da4a8af4499890d970a49f85689c7bc09845d812fd2cb8b28db025eb94a78",
+    "src/video_output/vout_subpictures.c": "da7bd4214eb1e99a0df793e85aecd94767407343824ccea8631e5367b0eff857",
+    "src/input/decoder.h": "27e860f71cffeb8f1cf2790d96074178f1388d2394adbd99a83642bc3937a791",
+    "src/input/decoder.c": "809584e201e887a28cb607603b0515d85f546a8fdd94db1f0ccf8f1bfb70615e",
+    "src/input/es_out.c": "20ba62ed754ae29c79b6dbd2a116a7ddcd83b8b8b10ff573c586b051e952a5b7",
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "b3f0cbb1bbb801a122b65cd5e08c9e8b671c425f41a154e811fc5050ba37f060"
+  },
+  "patchSHA256": "4d503821b614f4fb9a304c7862ed076b6bf356575ec0ad68fd1cc0630ecb16b1"
+}

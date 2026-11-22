@@ -1,0 +1,16 @@
+{
+  "sourceSHA256": {
+    "src/misc/subpicture.h": "1e66e99718b860b209888b5b0fe8ecb591c4fae53c396178ab4ce9691d738e6a",
+    "src/misc/subpicture.c": "84f879e27cb4dbd44d91b6f3273fac96e9cd12e8b163174c703ab4c314f791b0",
+    "src/input/decoder.c": "a8309244291db90c348b69418d1bbf6acf3398ff52b2e485629d77d0c15ab545",
+    "src/video_output/vout_subpictures.c": "f6aa38a52cb53b911b972b5ed890bae54292838479306f5ac8e0bc9ae95de64e"
+  },
+  "patchedSHA256": {
+    "src/misc/subpicture.h": "e43b35446af6ca9db2bc9a32e04a66bf5b0b21a04fed7144d0dd678a53a52dc9",
+    "src/misc/subpicture.c": "30f2742e342581a5f295f765535a11f15858cc9da2ccfc5fd404e442f631b404",
+    "src/input/decoder.c": "bb55eef9e0226e7e4272cc237b6ee1093bb65713494ef19409dc57b346593677",
+    "src/video_output/vout_subpictures.c": "b9ae7cbf01ec846a2453a4b93cd1293ca4a5fde6f5a92cd0e24e22c1d5edf51b"
+  },
+  "patchSHA256": "c6dca5efcd2717adaec5eba1bb5059b8dbb1b14bff9840a7a419298e0243e73e",
+  "scope": "Core-private ASS producer and homogeneous actual region batch only; no live selection binding, admission, export, or packaging"
+}

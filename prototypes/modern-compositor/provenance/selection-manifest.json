@@ -1,0 +1,17 @@
+{
+  "baseSHA256": {
+    "src/misc/subpicture.h": "e43b35446af6ca9db2bc9a32e04a66bf5b0b21a04fed7144d0dd678a53a52dc9",
+    "src/misc/subpicture.c": "30f2742e342581a5f295f765535a11f15858cc9da2ccfc5fd404e442f631b404",
+    "src/input/decoder.h": "bd3a32c45e3b178c1f930219f85ef2322d2f09a885ccbb424a02f9eb5fbc6431",
+    "src/input/decoder.c": "bb55eef9e0226e7e4272cc237b6ee1093bb65713494ef19409dc57b346593677",
+    "src/input/es_out.c": "19c47219e043fff9e4301822a84ad9d47b678016a2094958400e32bcf912fd70"
+  },
+  "patchedSHA256": {
+    "src/misc/subpicture.h": "3da83918200f5f368d3d93b696a99963a60cd8d41fbec31dcb2f26f17771772e",
+    "src/misc/subpicture.c": "6ea8daaca979154d8753c2825678b29ed300142fac1362d9d38b126c471e0e3e",
+    "src/input/decoder.h": "6c851c552aafd880cc42999a2591bb3ef7438143437d1b529ef53ac1e6b3b095",
+    "src/input/decoder.c": "0997844fdce501db07ba57ddcd7c33eece8aaf96b884c60e40054ff5e71b680b",
+    "src/input/es_out.c": "1f5ac3e35068f560b8047b4f69d6981853ab4107b48cbe92d5d7c574aa030cf9"
+  },
+  "patchSHA256": "459a146e612a2794aaae9f9fad1cee7722179070ccc4474088172fa07da890ca"
+}

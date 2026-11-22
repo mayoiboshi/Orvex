@@ -1,0 +1,7 @@
+NotoSansCJKsc-Regular.otf
+Copyright 2014-2021 Adobe (http://www.adobe.com/).
+Noto is a trademark of Google Inc.
+
+Redistributed unmodified under the SIL Open Font License 1.1.
+See NotoSansCJK-OFL.txt. Copyright and font naming above are also retained
+in the original font's metadata.

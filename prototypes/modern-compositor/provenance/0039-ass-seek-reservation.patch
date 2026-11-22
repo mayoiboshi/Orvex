@@ -1,0 +1,136 @@
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -55,2 +55,7 @@
+ - (BOOL)clearForSeekInBinding:(OrvexPiPDrainBinding *)binding;
++#if ORVEX_ASS_SEEK_RESERVATION
++// Holds only the existing binding while closed. Cannot admit a new frame.
++- (BOOL)reserveClearedSeekInBinding:(OrvexPiPDrainBinding *)binding;
++- (BOOL)isHoldingClearedSeek;
++#endif
+ #endif
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -13,2 +13,5 @@
+  NSUInteger _committedFrames;
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
++ NSUUID *_seekHold;
++#endif
+ }
+@@ -35,3 +38,7 @@
+  OrvexOwnedCompositionEpoch *mailbox;id<OrvexComposedVisualObserver> observer;BOOL first;
+- @synchronized(self){first=!_revoked;_revoked=YES;mailbox=_mailbox;observer=_visualObserver;}
++ @synchronized(self){first=!_revoked;_revoked=YES;mailbox=_mailbox;observer=_visualObserver;
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
++ _seekHold=nil;
++#endif
++ }
+  [mailbox invalidate];
+@@ -40,2 +47,42 @@
+ #if ORVEX_LIVE_ASS_PUBLICATION
++#if ORVEX_ASS_SEEK_RESERVATION
++- (BOOL)isHoldingClearedSeek {
++ @synchronized(self){return _seekHold != nil && !self.revoked && _binding != nil;}
++}
++- (BOOL)reserveClearedSeekInBinding:(OrvexPiPDrainBinding *)binding {
++ if (!NSThread.isMainThread) return NO;
++ id<OrvexComposedPublisherRenderer> renderer=_renderer;
++ AVSampleBufferDisplayLayer *layer=_layer;
++ BOOL (^exact)(void)=^BOOL{
++   return binding && binding==self.acceptedBinding && layer && binding.layer==layer &&
++     binding.controller.contentSource.sampleBufferDisplayLayer==layer &&
++     binding.controller.isPictureInPictureActive && [renderer orvexOwnsComposedPublisher:self];
++ };
++ if ([self isHoldingClearedSeek] || !exact()) {[self revoke];return NO;}
++ NSUUID *hold=[NSUUID UUID];
++ OrvexOwnedCompositionEpoch *mailbox;
++ @synchronized(self) {
++   if (self.revoked || _committing || _binding!=binding) return NO;
++   _seekHold=hold; mailbox=_mailbox;
++ }
++ // Neither main drain nor the render producer may take this old mailbox.
++ [mailbox invalidate];
++ @try {
++   if (!exact() || ![self isHoldingClearedSeek]) {[self revoke];return NO;}
++   [layer flushAndRemoveImage];
++   if (!exact() || ![self isHoldingClearedSeek] ||
++       layer.status==AVQueuedSampleBufferRenderingStatusFailed) {[self revoke];return NO;}
++ } @catch (NSException *exception) {
++   (void)exception;[self revoke];return NO;
++ }
++ __weak OrvexComposedPublisher *weakSelf=self;
++ dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
++   OrvexComposedPublisher *publisher=weakSelf;
++   if(!publisher)return;
++   @synchronized(publisher){if(publisher->_seekHold!=hold)return;}
++   [publisher revoke];
++ });
++ return YES;
++}
++#endif
+ - (BOOL)clearForSeekInBinding:(OrvexPiPDrainBinding *)binding {
+@@ -103,3 +150,7 @@
+  OrvexOwnedCompositionEpoch *mailbox;OrvexPiPDrainBinding *binding;
+- @synchronized(self){if(self.revoked||!_binding)return NO;mailbox=_mailbox;binding=_binding;}
++ @synchronized(self){if(self.revoked||!_binding)return NO;
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
++ if(_seekHold)return NO;
++#endif
++ mailbox=_mailbox;binding=_binding;}
+  BOOL accepted=[mailbox stageSample:sample originalTiming:timing pictureTick:tick hasSubpicture:has spuOrder:order regionCount:count renderer:_renderer layer:_layer controller:binding.controller
+@@ -109,4 +160,14 @@
+  ];
+- if(!accepted){[self revoke];return NO;}
+- @synchronized(self){if(self.revoked)return NO;if(_commitQueued)return YES;_commitQueued=YES;}
++ if(!accepted){
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
++  if(![self isHoldingClearedSeek])
++#endif
++   [self revoke];
++  return NO;
++ }
++ @synchronized(self){if(self.revoked)return NO;
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
++ if(_seekHold || _mailbox!=mailbox)return NO;
++#endif
++ if(_commitQueued)return YES;_commitQueued=YES;}
+  dispatch_async(dispatch_get_main_queue(),^{@autoreleasepool{[self commitLatest];}});
+@@ -117,3 +178,7 @@
+  OrvexOwnedCompositionEpoch *mailbox;OrvexPiPDrainBinding *binding;
+- @synchronized(self){_commitQueued=NO;if(self.revoked)return;mailbox=_mailbox;binding=_binding;}
++ @synchronized(self){_commitQueued=NO;if(self.revoked)return;
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_SEEK_RESERVATION
++ if(_seekHold)return;
++#endif
++ mailbox=_mailbox;binding=_binding;}
+  id<OrvexComposedPublisherRenderer> renderer=_renderer;
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1527,3 +1527,7 @@
+                 [ownerDrawable orvexInstallLiveASSSeekDiscontinuity:^{
++#if ORVEX_ASS_RENDERER_SEEK_MATCH && ORVEX_ASS_SEEK_RESERVATION
++                    [exactPublisher reserveClearedSeekInBinding:exactBinding];
++#else
+                     [exactPublisher clearForSeekInBinding:exactBinding];
++#endif
+                 }];
+@@ -2157,3 +2161,9 @@
+                 }
++#if ORVEX_ASS_RENDERER_SEEK_MATCH && ORVEX_ASS_SEEK_RESERVATION
++                if(!liveProof) {
++                    if(![framePublisher isHoldingClearedSeek]) [framePublisher revoke];
++                }
++#else
+                 if(!liveProof) [framePublisher revoke];
++#endif
+                 else
+@@ -2241,3 +2251,9 @@
+ #if ORVEX_COMPOSED_PUBLISHER
+-    } @finally { if(composedIntent && !composedSubmitted) [framePublisher revoke]; }
++    } @finally {
++        if(composedIntent && !composedSubmitted
++#if ORVEX_LIVE_ASS_PUBLICATION && ORVEX_ASS_RENDERER_SEEK_MATCH && ORVEX_ASS_SEEK_RESERVATION
++            && ![framePublisher isHoldingClearedSeek]
++#endif
++            ) [framePublisher revoke];
++    }
+ #endif

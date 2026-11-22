@@ -1,0 +1,22 @@
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -517 +517 @@
+-#if ORVEX_FORMAL_PIP_OBSERVER && ORVEX_FORMAL_PIP_INLINE_RESTORE
++#if ORVEX_FORMAL_PIP_OBSERVER && (ORVEX_FORMAL_PIP_INLINE_RESTORE || ORVEX_FORMAL_PIP_SCENE_RESTORE)
+@@ -526,0 +527,16 @@
++#if ORVEX_FORMAL_PIP_SCENE_RESTORE
++    if ([self formalAccepts:controller] &&
++        [observer respondsToSelector:@selector(restoreInlineForController:completion:)]) {
++        __weak __typeof__(self) weakSelf = self;
++        __weak id<OrvexPiPAVKitEvents> weakObserver = observer;
++        __block BOOL replied = NO;
++        [observer restoreInlineForController:controller completion:^(BOOL restored) {
++            if (replied) return;
++            replied = YES;
++            __typeof__(self) owner = weakSelf;
++            id<OrvexPiPAVKitEvents> bound = weakObserver;
++            completionHandler(restored && bound && [owner formalAccepts:controller] && owner.formalObserver == bound);
++        }];
++        return;
++    }
++#endif

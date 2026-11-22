@@ -1,0 +1,136 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1073,6 +1073,29 @@
+ // This private evidence notification is NOT warm admission or continued
+ // permission. A future candidate may consume it only in the synchronous main
+ // transaction, without reopening the owner's general isCurrent lane.
++@protocol OrvexColdSeekStructuralDrawable <NSObject>
++// Safe on the renderer lane; never mounts a view or authorizes playback.
++- (id<OrvexPreparedASSOwnerContext>)orvexColdSeekStructuralOwnerContext;
++@end
++
++// ORVEX_COLD_STRUCTURAL_DISCOVERY_BEGIN
++static id<OrvexPreparedASSOwnerContext>
++OrvexDiscoverColdStructuralOwner(id drawable, BOOL alreadyExclusive)
++{
++    if (alreadyExclusive ||
++        ![drawable respondsToSelector:@selector(orvexColdSeekStructuralOwnerContext)])
++        return nil;
++    id<OrvexColdSeekStructuralDrawable> source=drawable;
++    id<OrvexPreparedASSOwnerContext> owner=[source orvexColdSeekStructuralOwnerContext];
++    if (![owner conformsToProtocol:@protocol(OrvexPreparedASSOwnerContext)] ||
++        ![owner.session isKindOfClass:NSString.class] || !owner.session.length ||
++        !owner.generation || owner.isCurrent ||
++        [source orvexColdSeekStructuralOwnerContext]!=owner)
++        return nil;
++    return owner;
++}
++// ORVEX_COLD_STRUCTURAL_DISCOVERY_END
++
+ @protocol OrvexColdSeekWitnessReceiver <OrvexPreparedASSOwnerContext>
+ - (void)orvexObserveColdSeekWitnessForHost:(CALayer *)host;
+ @end
+@@ -1229,6 +1252,9 @@
+ - (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner;
+ - (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof;
+ #if ORVEX_ASS_COLD_SEEK_WITNESS
++- (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                    coldStructuralDrawable:(id<OrvexColdSeekStructuralDrawable>)drawable;
++- (void)bindColdStructuralDrawable:(id<OrvexColdSeekStructuralDrawable>)drawable;
+ - (BOOL)beginColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner;
+ - (void)finishColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+                                proof:(BOOL (^)(void))proof;
+@@ -1259,6 +1285,8 @@
+ #if ORVEX_ASS_COLD_SEEK_WITNESS
+     NSTimeInterval _nextColdSeekWitness;
+     BOOL _coldSeekReserved;
++    BOOL _coldSeekWitnessOnly;
++    __weak id<OrvexColdSeekStructuralDrawable> _coldStructuralDrawable;
+ #endif
+ #endif
+ }
+@@ -1289,6 +1317,9 @@
+     @synchronized(self) {
+         const NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+         if (_retired || _reserved || now < _nextWarmAttempt || !_owner.isCurrent
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++            || _coldSeekWitnessOnly
++#endif
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+             || _transferSpent
+ #endif
+@@ -1300,8 +1331,28 @@
+ }
+ #endif
+ #if ORVEX_ASS_COLD_SEEK_WITNESS
++- (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                    coldStructuralDrawable:(id<OrvexColdSeekStructuralDrawable>)drawable
++{
++    if (!owner || !drawable || OrvexDiscoverColdStructuralOwner(drawable,NO)!=owner)
++        return nil;
++    if ((self=[super init])) {
++        _owner=owner;
++        _coldStructuralDrawable=drawable;
++        _coldSeekWitnessOnly=YES;
++    }
++    return self;
++}
++- (void)bindColdStructuralDrawable:(id<OrvexColdSeekStructuralDrawable>)drawable
++{
++    // Set once during renderer construction, before frames may be rendered.
++    if ([drawable respondsToSelector:@selector(orvexColdSeekStructuralOwnerContext)])
++        _coldStructuralDrawable=drawable;
++}
+ - (BOOL)ownsColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+ {
++    if (OrvexDiscoverColdStructuralOwner(_coldStructuralDrawable,NO)!=owner)
++        return NO;
+     @synchronized(self) {
+         return owner && _owner == owner && !_retired && !_transferSpent &&
+             !_continuous && _coldSeekReserved;
+@@ -1309,7 +1360,8 @@
+ }
+ - (BOOL)beginColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+ {
+-    if (![owner conformsToProtocol:@protocol(OrvexColdSeekWitnessReceiver)] || owner.isCurrent)
++    if (![owner respondsToSelector:@selector(orvexObserveColdSeekWitnessForHost:)] ||
++        OrvexDiscoverColdStructuralOwner(_coldStructuralDrawable,NO)!=owner)
+         return NO;
+     @synchronized(self) {
+         const NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+@@ -1349,7 +1401,11 @@
+ - (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof {
+     if (!sample || !proof) return;
+     @synchronized(self) {
+-        if (_retired || _reserved || !_owner.isCurrent || !proof()
++        if (_retired || _reserved || !_owner.isCurrent
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++            || _coldSeekWitnessOnly
++#endif
++            || !proof()
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+             || _transferSpent
+ #endif
+@@ -1743,6 +1799,22 @@
+                                                        _orvexCompositionContext != nil);
+ #if ORVEX_PRIVATE_ASS_WARM_LAYER
+     _orvexPrivateWarmPublisher = [[OrvexPrivateWarmPublisher alloc] initWithOwner:_orvexDormantASSOwner];
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++    if (_orvexPrivateWarmPublisher) {
++        [_orvexPrivateWarmPublisher bindColdStructuralDrawable:composedDrawable];
++    } else {
++        id<OrvexPreparedASSOwnerContext> structural=OrvexDiscoverColdStructuralOwner(
++            composedDrawable,_orvexCompositionContext != nil);
++        if (structural) {
++            OrvexPrivateWarmPublisher *witnessOnly=[[OrvexPrivateWarmPublisher alloc]
++                initWithOwner:structural coldStructuralDrawable:composedDrawable];
++            if (witnessOnly) {
++                _orvexDormantASSOwner=structural;
++                _orvexPrivateWarmPublisher=witnessOnly;
++            }
++        }
++    }
++#endif
+ #if ORVEX_ASS_WARM_ACTIVE_SEEK
+     if (_orvexDormantASSOwner && [composedDrawable respondsToSelector:@selector(orvexPendingASSSeekSupplierForSession:generation:)]) {
+         id<OrvexLiveASSCommandDrawable> drawable=composedDrawable;

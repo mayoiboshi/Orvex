@@ -1,0 +1,189 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1168,8 +1168,16 @@
+     OrvexRenderLoaded=1, OrvexRenderNoOwner, OrvexRenderNoTyped, OrvexRenderIndirect,
+     OrvexRenderNoSelectedASS, OrvexRenderNoFrameProof, OrvexRenderCue, OrvexRenderPositiveGap,
+     OrvexRenderNoReceipt, OrvexRenderReceiptMismatch, OrvexRenderComposeRejected,
+-    OrvexRenderHiddenSubmitted, OrvexRenderTypedAccepted, OrvexRenderControllerPossible
++    OrvexRenderHiddenSubmitted, OrvexRenderTypedAccepted, OrvexRenderControllerPossible,
++    OrvexRenderFirstCompositionDetail=15, OrvexRenderLastCompositionDetail=22
+ };
++@interface OrvexVoutShadowAdapter (OrvexRenderCompositionDiagnostic)
++- (NSUInteger)orvexLastCompositionDiagnosticStage;
++@end
++static OrvexRenderPiPStage OrvexAdapterFailureStage(NSUInteger stage) {
++    return stage>=OrvexRenderFirstCompositionDetail && stage<=OrvexRenderLastCompositionDetail ?
++        (OrvexRenderPiPStage)stage : OrvexRenderComposeRejected;
++}
+ @protocol OrvexRendererPiPDiagnosticDrawable <NSObject>
+ - (void)orvexRecordRendererPiPStage:(NSUInteger)stage owner:(id)owner;
+ @end
+@@ -1190,13 +1198,13 @@
+     return self;
+ }
+ - (void)stage:(OrvexRenderPiPStage)stage {
+-    if (stage<OrvexRenderLoaded || stage>OrvexRenderControllerPossible) return;
++    if (stage<OrvexRenderLoaded || stage>OrvexRenderLastCompositionDetail) return;
+     @synchronized(self) {
+         id<OrvexRendererPiPDiagnosticDrawable> drawable=_drawable;
+         id owner=_owner;
+         if (_retired || !drawable || (_needsOwner && !owner) || stage==_last) return;
+-        if (_last>=OrvexRenderHiddenSubmitted && stage>=OrvexRenderCue && stage<=OrvexRenderPositiveGap) return;
+-        if (_last>=OrvexRenderTypedAccepted && stage==OrvexRenderHiddenSubmitted) return;
++        if (_last>=OrvexRenderHiddenSubmitted && _last<=OrvexRenderControllerPossible && stage>=OrvexRenderCue && stage<=OrvexRenderPositiveGap) return;
++        if (_last>=OrvexRenderTypedAccepted && _last<=OrvexRenderControllerPossible && stage==OrvexRenderHiddenSubmitted) return;
+         _last=stage;
+         // The receiver contract is bounded scalar storage only: no UI, dispatch
+         // waits, module calls, or action. Failure is observational and ignored.
+@@ -3027,6 +3035,7 @@
+         __block id<OrvexPendingASSSeekReceipt> candidateReceipt=nil;
+ #if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
+         __block BOOL attemptedColdComposition=NO, acceptedColdComposition=NO;
++        __block NSUInteger coldCompositionReason=0;
+ #endif
+         @try {
+             OrvexLiveAssFrameKind kind=OrvexLiveAssFrameUnknown;
+@@ -3064,6 +3073,7 @@
+                         original:sampleBuffer directCVPX:orvexDirectCVPX status:&status];
+ #if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
+                     acceptedColdComposition=coldCandidate && status==OrvexComposeOK;
++                    coldCompositionReason=[adapter orvexLastCompositionDiagnosticStage];
+ #endif
+                     return coldCandidate && status==OrvexComposeOK && placement();
+                 },^BOOL(const struct orvex_seek_receipt *receipt) {
+@@ -3073,7 +3083,7 @@
+ #if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
+                 [sys->_orvexRenderDiagnostic stage:!exactReceipt ? OrvexRenderNoReceipt :
+                     witness ? OrvexRenderHiddenSubmitted : attemptedColdComposition && !acceptedColdComposition ?
+-                    OrvexRenderComposeRejected : OrvexRenderReceiptMismatch];
++                    OrvexAdapterFailureStage(coldCompositionReason) : OrvexRenderReceiptMismatch];
+ #endif
+             }
+         } @catch(NSException *exception) {(void)exception;}
+@@ -3125,7 +3135,7 @@
+                         directCVPX:orvexDirectCVPX status:&status];
+ #if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
+                     [sys->_orvexRenderDiagnostic stage:status==OrvexComposeOK && candidate ?
+-                        OrvexRenderHiddenSubmitted : OrvexRenderComposeRejected];
++                        OrvexRenderHiddenSubmitted : OrvexAdapterFailureStage([adapter orvexLastCompositionDiagnosticStage])];
+ #endif
+                     if (status != OrvexComposeOK && candidate) {
+                         CFRelease(candidate);
+--- a/modules/video_output/apple/OrvexVoutShadowAdapter.mm
++++ b/modules/video_output/apple/OrvexVoutShadowAdapter.mm
+@@ -1,14 +1,25 @@
+ #import "OrvexVoutShadowAdapter.h"
+ #import "OrvexEffective709Bridge.h"
+ #include <cmath>
+-static BOOL SupportedFormat(const video_format_t *f,size_t w,size_t h,BOOL effective709) {
++#ifndef ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++#define ORVEX_ASS_PIP_RENDER_DIAGNOSTICS 0
++#endif
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++enum : NSUInteger {
++ OrvexDiagSample=15, OrvexDiagPixelFormat, OrvexDiagColor, OrvexDiagGeometry,
++ OrvexDiagPlacement, OrvexDiagRegions, OrvexDiagNormalize, OrvexDiagOutput
++};
++#endif
++static BOOL SupportedColor(const video_format_t *f,BOOL effective709) {
+  if(!f||f->mastering.max_luminance||f->mastering.min_luminance||f->lighting.MaxCLL||f->lighting.MaxFALL||
+   f->dovi.version_major||f->dovi.version_minor||f->dovi.profile||f->dovi.level||f->dovi.rpu_present||f->dovi.el_present||f->dovi.bl_present)return NO;
+  for(auto value:f->mastering.primaries)if(value)return NO;
+  for(auto value:f->mastering.white_point)if(value)return NO;
+- BOOL color=effective709 ? (f->i_chroma==VLC_CODEC_CVPX_NV12 && f->primaries==COLOR_PRIMARIES_BT709 && f->transfer==TRANSFER_FUNC_BT709 && f->space==COLOR_SPACE_BT709 && f->color_range==COLOR_RANGE_LIMITED) :
++ return effective709 ? (f->i_chroma==VLC_CODEC_CVPX_NV12 && f->primaries==COLOR_PRIMARIES_BT709 && f->transfer==TRANSFER_FUNC_BT709 && f->space==COLOR_SPACE_BT709 && f->color_range==COLOR_RANGE_LIMITED) :
+   (f->i_chroma==VLC_CODEC_BGRA && f->primaries==COLOR_PRIMARIES_SRGB && f->transfer==TRANSFER_FUNC_SRGB && f->space==COLOR_SPACE_SRGB && f->color_range==COLOR_RANGE_FULL);
+- return color && f->i_width==w && f->i_height==h &&
++}
++static BOOL BoundedGeometry(const video_format_t *f,size_t w,size_t h) {
++ return f && f->i_width==w && f->i_height==h &&
+   f->i_visible_width==w && f->i_visible_height==h && !f->i_x_offset && !f->i_y_offset &&
+   f->i_sar_num && f->i_sar_num==f->i_sar_den && f->orientation==ORIENT_NORMAL &&
+   f->projection_mode==PROJECTION_MODE_RECTANGULAR && f->multiview_mode==MULTIVIEW_2D;
+@@ -29,7 +40,18 @@
+  NSThread *_thread;
+  OrvexFixedCompositor *_compositor;
+  OrvexEffective709Bridge *_effective709;
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++ NSUInteger _orvexCompositionDiagnosticStage;
++#endif
+ }
++#if ORVEX_ASS_PIP_RENDER_DIAGNOSTICS
++- (NSUInteger)orvexLastCompositionDiagnosticStage {
++ return NSThread.currentThread==_thread ? _orvexCompositionDiagnosticStage : 0;
++}
++#define ORVEX_COMPOSE_STAGE(stage) _orvexCompositionDiagnosticStage=(stage)
++#else
++#define ORVEX_COMPOSE_STAGE(stage) ((void)0)
++#endif
+ - (instancetype)initWithSoftware:(BOOL)software {
+  if((self=[super init])){_software=software;_thread=NSThread.currentThread;}return self;
+ }
+@@ -40,16 +62,26 @@
+ - (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)vd picture:(const picture_t *)pic
+  subpicture:(const vlc_render_subpicture *)spu original:(CMSampleBufferRef)sample directCVPX:(BOOL)directCVPX status:(OrvexComposeStatus *)status {
+  *status=OrvexComposeUnsupported;
+- if(NSThread.currentThread!=_thread||!vd||!pic||!sample||!vd->place||pic->b_force||pic->date<VLC_TICK_0||
+-  !CMSampleBufferDataIsReady(sample)||CMSampleBufferGetNumSamples(sample)!=1||
+-  (spu&&(spu->regions.size>16||spu->regions.size>spu->regions.cap||(spu->regions.size&&!spu->regions.data))))return NULL;
++ if(NSThread.currentThread!=_thread)return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagSample);
++ if(!vd||!pic||!sample||!vd->place||pic->b_force||pic->date<VLC_TICK_0||
++  !CMSampleBufferDataIsReady(sample)||CMSampleBufferGetNumSamples(sample)!=1)return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagRegions);
++ if(spu&&(spu->regions.size>16||spu->regions.size>spu->regions.cap||(spu->regions.size&&!spu->regions.data)))return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagSample);
+  CVPixelBufferRef input=CMSampleBufferGetImageBuffer(sample);if(!input)return NULL;
+  size_t w=CVPixelBufferGetWidth(input),h=CVPixelBufferGetHeight(input);
+  BOOL effective709=pic->format.i_chroma==VLC_CODEC_CVPX_NV12;
+  // No converter output is interpreted using original-picture metadata.
++ ORVEX_COMPOSE_STAGE(OrvexDiagPixelFormat);
+  if(effective709 && (!directCVPX || CVPixelBufferGetPixelFormatType(input)!=kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange))return NULL;
+- if(!w||!h||w>1920||h>1080||!SupportedFormat(&pic->format,w,h,effective709)||!SupportedFormat(vd->fmt,w,h,effective709)||!SupportedFormat(vd->source,w,h,effective709))return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagGeometry);
++ if(!w||!h||w>1920||h>1080||!BoundedGeometry(&pic->format,w,h)||!BoundedGeometry(vd->fmt,w,h)||!BoundedGeometry(vd->source,w,h))return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagColor);
++ if(!SupportedColor(&pic->format,effective709)||!SupportedColor(vd->fmt,effective709)||!SupportedColor(vd->source,effective709))return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagPlacement);
+  CGRect whole; if(!MapRegion(w,h,vd->place,vd->place,&whole))return NULL;
++ ORVEX_COMPOSE_STAGE(OrvexDiagSample);
+  CMSampleTimingInfo timing;
+  if(CMSampleBufferGetSampleTimingInfo(sample,0,&timing)||!CMTIME_IS_NUMERIC(timing.presentationTimeStamp)||timing.presentationTimeStamp.timescale<=0||
+   (CMTIME_IS_VALID(timing.duration)&&(!CMTIME_IS_NUMERIC(timing.duration)||timing.duration.value<0))||
+@@ -59,6 +91,7 @@
+   CFTypeRef value=CFArrayGetValueAtIndex(attachments,i);
+   if(CFGetTypeID(value)!=CFDictionaryGetTypeID()||CFDictionaryGetCount((CFDictionaryRef)value))return NULL;
+  }
++ ORVEX_COMPOSE_STAGE(OrvexDiagRegions);
+  NSMutableArray<CIImage*>*regions=[NSMutableArray new];size_t bytes=0;
+  if(spu)for(size_t i=0;i<spu->regions.size;i++){
+   const subpicture_region_rendered *r=spu->regions.data[i];if(!r||!r->p_picture)return NULL;
+@@ -71,6 +104,7 @@
+     p->format.i_visible_width,p->format.i_visible_height,r->i_alpha,rect,h);
+   if(!region)return NULL;[regions addObject:region];
+  }
++ ORVEX_COMPOSE_STAGE(OrvexDiagOutput);
+  if(!_compositor)_compositor=[[OrvexFixedCompositor alloc]initWithWidth:w height:h software:_software];
+  if(!_compositor){*status=OrvexComposeRenderFailed;return NULL;}
+  CVPixelBufferRef normalized=NULL,output=NULL;
+@@ -78,7 +112,11 @@
+   if(effective709){
+    if(!_effective709)_effective709=[[OrvexEffective709Bridge alloc]initWithWidth:w height:h software:_software];
+    if(!_effective709){*status=OrvexComposeRenderFailed;return NULL;}
+-   normalized=[_effective709 copySRGBFor420v:input status:status];if(!normalized)return NULL;
++   normalized=[_effective709 copySRGBFor420v:input status:status];
++   if(!normalized) {
++    if(*status==OrvexComposeUnsupported) ORVEX_COMPOSE_STAGE(OrvexDiagNormalize);
++    return NULL;
++   }
+   }
+   output=[_compositor copyOutputForInput:normalized?normalized:input regions:regions status:status];
+  }@finally{if(normalized)CVPixelBufferRelease(normalized);}
+@@ -88,6 +126,7 @@
+  if(!code)code=CMSampleBufferCreateReadyWithImageBuffer(NULL,output,description,&timing,&candidate);
+  if(description)CFRelease(description);CVPixelBufferRelease(output);
+  if(code){if(candidate)CFRelease(candidate);*status=OrvexComposeRenderFailed;return NULL;}
++ ORVEX_COMPOSE_STAGE(0);
+  *status=OrvexComposeOK;return candidate;
+ }
+ @end

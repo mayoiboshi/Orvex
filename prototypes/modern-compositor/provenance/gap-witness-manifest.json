@@ -1,0 +1,15 @@
+{
+  "baseSHA256": {
+    "src/misc/subpicture.h": "ce750f00091d3376a19c7fb469c86eb741fe4c90af32eabb3e0e7f1b6ae98960",
+    "src/video_output/vout_subpictures.c": "da7bd4214eb1e99a0df793e85aecd94767407343824ccea8631e5367b0eff857",
+    "src/video_output/video_output.c": "3559ed17a74bbd850339bb56d9c0fa3782a9afe3f0ff7830996f739892b9b68a",
+    "src/video_output/vout_wrapper.c": "d48da4a8af4499890d970a49f85689c7bc09845d812fd2cb8b28db025eb94a78"
+  },
+  "patchedSHA256": {
+    "src/misc/subpicture.h": "2d0ffab120798d3ceee87022bdfaebed1bf05e761a9a9aea20e89fd86862bbb6",
+    "src/video_output/vout_subpictures.c": "99ee67c10c11506cf13e19166a224364214124a3376cbc67f1b6d6242ceaa9b3",
+    "src/video_output/video_output.c": "596bf6504986d8a8dcf287b8c6e5d476e56dcf697171811bfcee7cf1e7e7ba56",
+    "src/video_output/vout_wrapper.c": "c3de676217d45d80c324d8983fa4500fed7eb4f18236f5b0d5816d2d39394c98"
+  },
+  "patchSHA256": "ba6d5ae444e98d1a7dc328db054977e4ee7e044404c4e604a374bc228e058d01"
+}

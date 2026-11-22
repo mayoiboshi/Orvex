@@ -1,0 +1,30 @@
+{
+  "files": {
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h": {
+      "base": "build/retained-ass-publication/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h",
+      "baseSHA256": "9f226516d31d940c0cb7a417ff2df1419f22018614b4843b9bd4c4127dfbef96",
+      "patchedSHA256": "f442ee374d3cecc02533e5b269b0fb75311c7c26b42a865d2934348702146eab"
+    },
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm": {
+      "base": "build/retained-ass-publication/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm",
+      "baseSHA256": "7ef58141ae4dc925b3af78479c58f52305f60b9430a28bc4775545441788db80",
+      "patchedSHA256": "a1c5b363d7ba87646fbf00cc9609029cb9860fcf58a19260bcbaf24946124e1b"
+    },
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.h": {
+      "base": "build/ass-discontinuity-src/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h",
+      "baseSHA256": "81df48f926ca28be6883f96398e0239efe9fdd9f4f12f71fc1392bc6a2eeb187",
+      "patchedSHA256": "894f905b0f19d34f17f410ac584751e936d6bf304b1e05ebce9e8d23dc3deda5"
+    },
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm": {
+      "base": "build/ass-discontinuity-src/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm",
+      "baseSHA256": "9626164b7e6e9ec7606f7a7c0e1f7baf81a3ad7cb765bef74b953725bc64e168",
+      "patchedSHA256": "24293ab68c912efe3c967819501a6f31274c563e5664ae88509edb1f6fa3404c"
+    },
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "base": "build/ass-discontinuity-src/modules/video_output/apple/VLCSampleBufferDisplay.m",
+      "baseSHA256": "8ae31693c99d9395ebb4f593b7ba41d64d40e14c1ca154e6ce8f4a1d78d24d1c",
+      "patchedSHA256": "a4f615e8b09b9aefe624df6ce33e8847073ad0efafe5cf33043559f5ed4bf075"
+    }
+  },
+  "patchSHA256": "71e0c0b71270b3028d35d9b534ecf13488c2e9cbf0905ba6bf8bbb45cef5b0d1"
+}

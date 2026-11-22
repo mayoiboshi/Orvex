@@ -1,0 +1,10 @@
+{
+  "scope": "Private render-to-main proof only; no warm attachment, admission, or controller permission",
+  "patchSHA256": "38acdf9cdd28d8f73ade79298125394560117fc984d0b83dd2769e0799d2e089",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "89582352620bb0d47d61b680b106dab2e2215716821753979024cf663a6599ae",
+      "patchedSHA256": "09149f2a7a4a181b021b142b4ad4d5d00d5c045e831b8d2fb266c17d3367e486"
+    }
+  }
+}

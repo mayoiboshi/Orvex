@@ -1,0 +1,126 @@
+--- a/src/input/input_internal.h
++++ b/src/input/input_internal.h
+@@ -451,0 +452,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++        uint64_t orvex_generation; /* initialized only for tracked control */
++#endif
+@@ -566,0 +570,4 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    /* Owned by lock_control; not timestamps and not decoder flush epochs. */
++    uint64_t orvex_seek_counter, orvex_seek_pending, orvex_seek_applied;
++#endif
+@@ -647,0 +655,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    INPUT_CONTROL_ORVEX_TRACKED_TIME,
++#endif
+@@ -652,0 +663,8 @@
++#if ORVEX_ASS_TRACKED_SEEK
++/* Requires actual held input lifetime. Nonzero receipt means this input's
++ * current control entered its FIFO, not that it ran. */
++uint64_t input_OrvexQueueTrackedSeek(input_thread_t *, vlc_tick_t, bool);
++/* Only this input's newest successful tracked demux operation, or zero.
++ * Not decoder/renderer proof or sufficient to re-arm any output. */
++uint64_t input_OrvexAppliedSeek(input_thread_t *);
++#endif
+--- a/src/input/input.c
++++ b/src/input/input.c
+@@ -159,0 +160,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    sys->orvex_seek_pending = sys->orvex_seek_applied = 0;
++#endif
+@@ -334,0 +338,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    priv->orvex_seek_counter = priv->orvex_seek_pending = priv->orvex_seek_applied = 0;
++#endif
+@@ -1510,0 +1517,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++             i_ct == INPUT_CONTROL_ORVEX_TRACKED_TIME ||
++#endif
+@@ -1538,0 +1548,14 @@
++#if ORVEX_ASS_TRACKED_SEEK
++static bool OrvexControlInvalidatesSeek(int type)
++{
++    return ControlIsSeekRequest(type) || type == INPUT_CONTROL_RESET_POSITION ||
++           type == INPUT_CONTROL_SET_BOOKMARK || type == INPUT_CONTROL_SET_PROGRAM ||
++           type == INPUT_CONTROL_SET_ES || type == INPUT_CONTROL_SET_ES_LIST ||
++           type == INPUT_CONTROL_UNSET_ES || type == INPUT_CONTROL_RESTART_ES ||
++           type == INPUT_CONTROL_SET_ES_CAT_IDS || type == INPUT_CONTROL_ADD_SLAVE ||
++           type == INPUT_CONTROL_SET_RENDERER || type == INPUT_CONTROL_SET_FRAME_PREVIOUS ||
++           type == INPUT_CONTROL_SEEK_FRAME_PREVIOUS;
++}
++static int OrvexPushControl(input_thread_t *p_input, int i_type,
++                            const input_control_param_t *p_param, uint64_t *generation)
++#else
+@@ -1540,0 +1564 @@
++#endif
+@@ -1550,0 +1575,10 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    if (OrvexControlInvalidatesSeek(i_type))
++        sys->orvex_seek_pending = sys->orvex_seek_applied = 0;
++    if (i_type == INPUT_CONTROL_ORVEX_TRACKED_TIME &&
++        (!p_param || !generation || sys->orvex_seek_counter == UINT64_MAX))
++    {
++        vlc_mutex_unlock(&sys->lock_control);
++        return VLC_EGENERIC;
++    }
++#endif
+@@ -1566,0 +1601,8 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    if (i_type == INPUT_CONTROL_ORVEX_TRACKED_TIME)
++    {
++        c.param.time.orvex_generation = ++sys->orvex_seek_counter;
++        sys->orvex_seek_pending = c.param.time.orvex_generation;
++        *generation = c.param.time.orvex_generation;
++    }
++#endif
+@@ -1572,0 +1615,7 @@
++}
++
++#if ORVEX_ASS_TRACKED_SEEK
++int input_ControlPush(input_thread_t *p_input, int type,
++                      const input_control_param_t *param)
++{
++    return OrvexPushControl(p_input, type, param, NULL);
+@@ -1574,0 +1624,29 @@
++uint64_t input_OrvexQueueTrackedSeek(input_thread_t *input, vlc_tick_t target,
++                                     bool fast)
++{
++    const input_control_param_t param = { .time = { .b_fast_seek = fast, .i_val = target } };
++    uint64_t generation = 0;
++    OrvexPushControl(input, INPUT_CONTROL_ORVEX_TRACKED_TIME, &param, &generation);
++    return generation;
++}
++
++uint64_t input_OrvexAppliedSeek(input_thread_t *input)
++{
++    input_thread_private_t *sys = input_priv(input);
++    vlc_mutex_lock(&sys->lock_control);
++    uint64_t applied = sys->is_stopped ? 0 : sys->orvex_seek_applied;
++    vlc_mutex_unlock(&sys->lock_control);
++    return applied;
++}
++
++static void OrvexRecordAppliedSeek(input_thread_t *input, uint64_t generation,
++                                   int result)
++{
++    input_thread_private_t *sys = input_priv(input);
++    vlc_mutex_lock(&sys->lock_control);
++    if (!sys->is_stopped && generation && sys->orvex_seek_pending == generation)
++        sys->orvex_seek_applied = result == VLC_SUCCESS ? generation : 0;
++    vlc_mutex_unlock(&sys->lock_control);
++}
++#endif
++
+@@ -1621,0 +1700,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++    case INPUT_CONTROL_ORVEX_TRACKED_TIME:
++#endif
+@@ -2128,0 +2210,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++        case INPUT_CONTROL_ORVEX_TRACKED_TIME:
++#endif
+@@ -2144,0 +2229,4 @@
++#if ORVEX_ASS_TRACKED_SEEK
++            if (i_type == INPUT_CONTROL_ORVEX_TRACKED_TIME)
++                OrvexRecordAppliedSeek(p_input, param.time.orvex_generation, i_ret);
++#endif

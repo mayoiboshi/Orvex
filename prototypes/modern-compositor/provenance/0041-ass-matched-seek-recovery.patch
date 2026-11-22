@@ -1,0 +1,158 @@
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -59,2 +59,9 @@
+ - (BOOL)isHoldingClearedSeek;
++#if ORVEX_ASS_SEEK_RECOVERY
++// Receives a fresh synchronous renderer witness. At most one candidate is
++// retained for the exact reservation, and ownership is rechecked on main.
++- (BOOL)stageMatchedSeekSample:(CMSampleBufferRef)sample originalTiming:(CMSampleTimingInfo)timing
++ pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind exactWitness:(BOOL (^)(void))witness;
++#endif
+ #endif
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -15,2 +15,5 @@
+  NSUUID *_seekHold;
++#if ORVEX_ASS_SEEK_RECOVERY
++ NSUUID *_resumedSeek, *_seekCandidate;
++#endif
+ #endif
+@@ -41,2 +44,5 @@
+  _seekHold=nil;
++#if ORVEX_ASS_SEEK_RECOVERY
++ _resumedSeek=nil;_seekCandidate=nil;
++#endif
+ #endif
+@@ -66,2 +72,5 @@
+    _seekHold=hold; mailbox=_mailbox;
++#if ORVEX_ASS_SEEK_RECOVERY
++   _resumedSeek=nil;_seekCandidate=nil;
++#endif
+  }
+@@ -86,2 +95,86 @@
+ }
++#if ORVEX_ASS_SEEK_RECOVERY
++- (BOOL)stageMatchedSeekSample:(CMSampleBufferRef)sample originalTiming:(CMSampleTimingInfo)timing
++ pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind exactWitness:(BOOL (^)(void))witness {
++ if (!sample || !witness || !OrvexLiveAssFrameShape(kind,has,order,count)) return NO;
++ NSUUID *attempt, *delivery=[NSUUID UUID];
++ OrvexPiPDrainBinding *bound;
++ @synchronized(self) {
++   attempt=_seekHold?:_resumedSeek;bound=_binding;
++   if(self.revoked || !attempt || !bound)return NO;
++   if(_seekCandidate)return YES; // bounded handoff, never keep an unproved frame
++   _seekCandidate=delivery;
++ }
++ CMSampleBufferRef owned=(CMSampleBufferRef)CFRetain(sample);
++ __weak OrvexComposedPublisher *weakSelf=self;
++ dispatch_async(dispatch_get_main_queue(), ^{
++   OrvexComposedPublisher *publisher=weakSelf;
++   @try {
++     if(!publisher)return;
++     AVSampleBufferDisplayLayer *layer=bound.layer;
++     id<OrvexComposedPublisherRenderer> renderer=publisher.renderer;
++     __weak OrvexPiPDrainBinding *weakBinding=bound;
++     __weak AVSampleBufferDisplayLayer *weakLayer=layer;
++     __weak id<OrvexComposedPublisherRenderer> weakRenderer=renderer;
++     BOOL (^sameTarget)(void)=^BOOL {
++       OrvexComposedPublisher *p=weakSelf;
++       OrvexPiPDrainBinding *binding=weakBinding;
++       AVSampleBufferDisplayLayer *viewLayer=weakLayer;
++       id<OrvexComposedPublisherRenderer> viewRenderer=weakRenderer;
++       if(!p || p.revoked || !binding || !viewLayer || !viewRenderer ||
++          p.acceptedBinding!=binding || p.renderer!=viewRenderer || p.layer!=viewLayer ||
++          binding.controller.contentSource.sampleBufferDisplayLayer!=viewLayer ||
++          !binding.controller.isPictureInPictureActive || ![viewRenderer orvexOwnsComposedPublisher:p])
++         return NO;
++       @synchronized(p) {
++         return !p.revoked && p->_binding==binding && (p->_seekHold?:p->_resumedSeek)==attempt;
++       }
++     };
++     BOOL (^valid)(void)=^BOOL {return sameTarget() && witness() && sameTarget();};
++     @synchronized(publisher) {
++       if(publisher->_seekCandidate!=delivery || publisher.revoked ||
++          (publisher->_seekHold?:publisher->_resumedSeek)!=attempt || publisher->_binding!=bound)
++         return;
++     }
++     if(!valid())return; // no authority; the still-pending window may expire
++     OrvexOwnedCompositionEpoch *fresh;
++     @synchronized(publisher) {
++       if(publisher->_seekHold!=nil)
++         fresh=[[OrvexOwnedCompositionEpoch alloc]initWithSession:publisher.session
++           generation:publisher.generation renderer:renderer layer:layer controller:bound.controller];
++     }
++     if(!valid())return;
++     @synchronized(publisher) {
++       if(publisher.revoked || publisher->_seekCandidate!=delivery || publisher->_binding!=bound ||
++          (publisher->_seekHold?:publisher->_resumedSeek)!=attempt || publisher->_committing)
++         return;
++       if(publisher->_seekHold) {
++         if(!fresh)return;
++         publisher->_mailbox=fresh; // old generation was invalidated at clear
++         publisher->_resumedSeek=attempt;
++         publisher->_seekHold=nil;
++       }
++     }
++     // The original mailbox mechanism still validates shape and timing and
++     // reruns this exact per-frame witness at staging, claim and final enqueue.
++     [publisher submitSample:owned originalTiming:timing pictureTick:tick
++       hasSubpicture:has spuOrder:order regionCount:count liveAssFrameKind:kind liveAssProof:valid];
++   } @catch(NSException *exception) {
++     (void)exception;
++     if(publisher) {
++       BOOL same;
++       @synchronized(publisher) {same=(publisher->_seekHold?:publisher->_resumedSeek)==attempt;}
++       if(same)[publisher revoke];
++     }
++   } @finally {
++     if(publisher) {
++       @synchronized(publisher) {if(publisher->_seekCandidate==delivery)publisher->_seekCandidate=nil;}
++     }
++     CFRelease(owned);
++   }
++ });
++ return YES;
++}
++#endif
+ #endif
+@@ -100,2 +193,8 @@
+    _revoked=YES;
++#if ORVEX_ASS_SEEK_RESERVATION
++   _seekHold=nil;
++#if ORVEX_ASS_SEEK_RECOVERY
++   _resumedSeek=nil;_seekCandidate=nil;
++#endif
++#endif
+    mailbox=_mailbox;
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -2188,3 +2188,3 @@
+                 // cannot reopen publication, retime samples or attach a layer.
+-                sys.orvexAppliedSeekWitness=nil;
++                BOOL (^frameSeekWitness)(void)=nil;
+                 OrvexPiPDrainBinding *binding=framePublisher.acceptedBinding;
+@@ -2196,3 +2196,3 @@
+                     __weak OrvexPiPDrainBinding *weakBinding=binding;
+-                    sys.orvexAppliedSeekWitness=OrvexRendererSeekMatch(sys.orvexPendingSeekSupplier, ^BOOL{
++                    frameSeekWitness=OrvexRendererSeekMatch(sys.orvexPendingSeekSupplier, ^BOOL{
+                         VLCSampleBufferDisplay *renderer=weakRenderer;
+@@ -2213,2 +2213,12 @@
+                 }
++                sys.orvexAppliedSeekWitness=frameSeekWitness;
++#if ORVEX_ASS_SEEK_RESERVATION && ORVEX_ASS_SEEK_RECOVERY
++                if (frameSeekWitness && candidate && status==OrvexComposeOK &&
++                    !CMSampleBufferGetSampleTimingInfo(sampleBuffer,0,&composedTiming)) {
++                    composedSubmitted=[framePublisher stageMatchedSeekSample:candidate originalTiming:composedTiming
++                      pictureTick:pic->date hasSubpicture:fixtureSpu!=NULL
++                      spuOrder:fixtureSpu?fixtureSpu->i_order:0 regionCount:fixtureSpu?fixtureSpu->regions.size:0
++                      liveAssFrameKind:kind exactWitness:frameSeekWitness];
++                }
++#endif
+ #endif
+@@ -2222,3 +2232,3 @@
+                 if(!liveProof) {
+-                    if(![framePublisher isHoldingClearedSeek]) [framePublisher revoke];
++                    if(!composedSubmitted && ![framePublisher isHoldingClearedSeek]) [framePublisher revoke];
+                 }

@@ -1,0 +1,32 @@
+{
+  "baseSHA256": "220b327532ae78b9ef97d3f5f24cddad9f3692cc1d235e5de1fed23b76492485",
+  "patchedSHA256": "831fae0c0db77220ee817c9f86f5e0a87247a28dac554454b3d7df3f9c581b80",
+  "patchSHA256": "ed7988ab02fe6e909cd9c9e604f7392b0fdd7ccfadffc3d11c68f6c9db5e5b99",
+  "defaultEnabled": false,
+  "RNOptInImplemented": false,
+  "inputSHA256": {
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.h": "0f2170b7729c0ef15693c8427606a723cc38708fa7ebc0e83356e356e499efa1",
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm": "1f9acefd0467c016ddc2ebaeba413d97d9086a376867889ea74652dba716d237",
+    "prototypes/modern-compositor/publisher/PublisherFakeAV.h": "d22bbb8e0564fcc5d0c62004695141b3fc85fb6c2772ea5590c03eb8aa7454a4",
+    "prototypes/modern-compositor/publisher/PublisherHost.template.mm": "2016f5de7ca8c35beb7be957c3f969b24caf7fc9fc006135cc38ac1dcf47b4d6",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h": "de24b3f942fa0416c0ae7fb588c0934d4839eab0e354fe7c97c362f1acdd6d9a",
+    "prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm": "2fa2bbafcd9763cacf5234e766cf00269ca9c3ac366a9a6d6c9f5f9fa13da1f1",
+    "prototypes/modern-rn-adapter/OrvexPiPDrainCompletion.h": "35509d2fc4fe0f989c3b7bab24ff3658e83ad16780f24a42c9e5b7222c431bb1",
+    "prototypes/modern-rn-adapter/renderer/OrvexPiPDrainBinding.inc": "2dd7dea4e89acfa6214319f89d484b8579732c18c0bd049ff15e2e98e94675e0",
+    "prototypes/modern-compositor/OrvexFixedCompositor.h": "aa308e967822e0f184e95c23d5dcaa81584691253365e057b1393cb83de472fc",
+    "prototypes/modern-compositor/OrvexFixedCompositor.mm": "16c593a17a3e788bf6ccbf88fad007cdae2f4d4ded342fa2f954c0361ec1d737",
+    "prototypes/modern-compositor/OrvexEffective709Bridge.h": "89943cd575ddced1ccf9f9de00564386715e9b7b5a5901dc609824a13c787ad9",
+    "prototypes/modern-compositor/OrvexEffective709Bridge.mm": "655243a6494681aca072a789d32f31b8311c7bb6fa6981d4f9e85d6a16f25aff",
+    "prototypes/modern-compositor/OrvexVoutShadowAdapter.h": "fad06f1e031e7aa49fbe6a57a914f47b44ae4bce3f2e4acbe893696fc7f16b61",
+    "prototypes/modern-compositor/OrvexVoutShadowAdapter.mm": "0a85972b3f5c0872ce15a71182c465d180da1bfe15eb8011a664f950ebbffbc0",
+    "prototypes/modern-compositor/Vout420Host.mm": "6d4d0f2e0141d2019e68956d99aeda1eb5c9dcf038603ce9b3a25371dcb78865"
+  },
+  "vlcHeadersSHA256": {
+    "vlc_common.h": "b120c798b3b12644815601ecf33a60e8c56bf0a0e9c99f114adfda3b65c38809",
+    "vlc_es.h": "b55f9e1ad54412ee2b0f91e2c57a7c29aa5b2ebfa42d8dbc352942282c59b6c7",
+    "vlc_picture.h": "78c4ff929b83543e6f58e50325fec60542f3f140a261451835be4ccaec0f47b2",
+    "vlc_subpicture.h": "4e2040b973fdb736a36d145873bee040285f2aa21319810910467cae77e40559",
+    "vlc_vout_display.h": "c0e35ba444bf7733c5a14a42357daf6b40e8ccb4708ccce6dd873dd25083b06f",
+    "vlc_vector.h": "e249e1d0fac8277b16525104aebce358ab86914de7e803477ad15ef4f1eb41b0"
+  }
+}

@@ -1,0 +1,104 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -122,4 +122,10 @@
+ #error Private ASS warm layer requires the dormant ASS proof path
+ #endif
++#ifndef ORVEX_ASS_WARM_OWNER_EXPORT
++#define ORVEX_ASS_WARM_OWNER_EXPORT 0
++#endif
++#if ORVEX_ASS_WARM_OWNER_EXPORT && !ORVEX_PRIVATE_ASS_WARM_LAYER
++#error ASS warm owner export requires the dedicated private warm layer
++#endif
+ #ifndef ORVEX_DORMANT_ASS_WARM_PROBE
+ #define ORVEX_DORMANT_ASS_WARM_PROBE 0
+@@ -1041,4 +1047,47 @@
+ #if ORVEX_PRIVATE_ASS_WARM_LAYER
+ // ORVEX_PRIVATE_WARM_PUBLISHER_BEGIN
++#if ORVEX_ASS_WARM_OWNER_EXPORT
++@interface OrvexDetachedWarmObservation : NSObject<OrvexASSWarmLayerObservation>
++- (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer
++    owner:(id<OrvexPreparedASSOwnerContext>)owner proof:(BOOL (^)(void))proof;
++- (void)invalidate;
++@end
++@implementation OrvexDetachedWarmObservation {
++    __weak id<OrvexPreparedASSOwnerContext> _owner;
++    __weak AVSampleBufferDisplayLayer *_layer;
++    BOOL (^_proof)(void);
++    BOOL _invalid;
++}
++- (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer
++    owner:(id<OrvexPreparedASSOwnerContext>)owner proof:(BOOL (^)(void))proof {
++    if ((self = [super init])) { _layer = layer; _owner = owner; _proof = [proof copy]; }
++    return self;
++}
++- (AVSampleBufferDisplayLayer *)detachedLayerForOwner:(id<OrvexPreparedASSOwnerContext>)owner {
++    if (!NSThread.isMainThread || !owner) return nil;
++    // No callback under the capability lock. UIKit/owner calls can re-enter
++    // the publisher on main, whose close path invalidates this capability.
++    BOOL (^proof)(void);
++    AVSampleBufferDisplayLayer *layer;
++    @synchronized(self) {
++        if (_invalid || owner != _owner) return nil;
++        proof = _proof;
++        layer = _layer;
++    }
++    if (!layer || !proof) return nil;
++    @try {
++        if (layer.superlayer || layer.status == AVQueuedSampleBufferRenderingStatusFailed ||
++            !owner.isCurrent || !proof()) return nil;
++    } @catch (NSException *exception) {
++        (void)exception;
++        return nil;
++    }
++    @synchronized(self) { return !_invalid && layer == _layer ? layer : nil; }
++}
++- (void)invalidate {
++    @synchronized(self) { _invalid = YES; _proof = nil; _layer = nil; }
++}
++@end
++#endif
+ // One detached, unadvertised probe layer; this queue never backs inline video
+ // or an AVKit controller. The immutable owner is not itself frame evidence.
+@@ -1051,4 +1100,7 @@
+     id<OrvexPreparedASSOwnerContext> _owner;
+     AVSampleBufferDisplayLayer *_layer;
++#if ORVEX_ASS_WARM_OWNER_EXPORT
++    OrvexDetachedWarmObservation *_observation;
++#endif
+     BOOL _reserved;
+     BOOL _retired;
+@@ -1076,7 +1128,25 @@
+                 [layer enqueueSampleBuffer:sample];
+                 if (!self->_retired) self->_layer = layer;
++#if ORVEX_ASS_WARM_OWNER_EXPORT
++                if (!self->_retired &&
++                    [self->_owner respondsToSelector:@selector(orvexRecordWarmLayer:)]) {
++                    OrvexDetachedWarmObservation *observation =
++                        [[OrvexDetachedWarmObservation alloc] initWithLayer:layer owner:self->_owner proof:proof];
++                    if ([observation detachedLayerForOwner:self->_owner] && !self->_retired) {
++                        self->_observation = observation;
++                        if (![self->_owner orvexRecordWarmLayer:observation] || self->_retired)
++                            [observation invalidate];
++                    }
++                }
++#endif
+             }
+         } @catch (NSException *exception) {
+             (void)exception; // A failed probe never affects stock output.
++#if ORVEX_ASS_WARM_OWNER_EXPORT
++            @synchronized(self) {
++                [self->_observation invalidate];
++                self->_observation = nil;
++            }
++#endif
+         } @finally {
+             CFRelease(sample);
+@@ -1088,4 +1158,8 @@
+     @synchronized(self) {
+         _retired = YES;
++#if ORVEX_ASS_WARM_OWNER_EXPORT
++        [_observation invalidate];
++        _observation = nil;
++#endif
+         retiring = _layer;
+         _layer = nil;

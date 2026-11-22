@@ -1,0 +1,17 @@
+{
+  "patchSHA256": "721fa48fe54b9fd69309f0f65cfaf3efd9da0cb5a489050100b933c1e1d4a039",
+  "base": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "b0e8997771f6195d0f0b1a5c221a4df039786b3c547eab95d6a5d9787c85ed9d",
+    "OrvexEffective709Bridge.h": "89943cd575ddced1ccf9f9de00564386715e9b7b5a5901dc609824a13c787ad9",
+    "OrvexEffective709Bridge.mm": "655243a6494681aca072a789d32f31b8311c7bb6fa6981d4f9e85d6a16f25aff",
+    "OrvexVoutShadowAdapter.h": "fad06f1e031e7aa49fbe6a57a914f47b44ae4bce3f2e4acbe893696fc7f16b61",
+    "OrvexVoutShadowAdapter.mm": "0a85972b3f5c0872ce15a71182c465d180da1bfe15eb8011a664f950ebbffbc0"
+  },
+  "patched": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": "5ed7e39aa7659621050542cd6d625980d9a65276b3e406b6993a03328304488c",
+    "OrvexEffective709Bridge.h": "a6c15478a49bbfe1b8e36b6456edd4f6cf53fb2baa8d09a1768c1b40c54c81cb",
+    "OrvexEffective709Bridge.mm": "1be4714013528ffd21d02ef2d88cec6fcdbe3afc0fd3876cf7a8336b9bd0a019",
+    "OrvexVoutShadowAdapter.h": "3f31039c6ca8b48f97725dc2f7c2c632729043bd546f30c5660de1a2bc886621",
+    "OrvexVoutShadowAdapter.mm": "7af09ea51447d9224714936554ef54ea497c260a8c5449430a2e3f0035aed382"
+  }
+}

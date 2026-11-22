@@ -1,0 +1,210 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1098,7 +1098,8 @@
+ 
+ @protocol OrvexColdSeekWitnessReceiver <OrvexPreparedASSOwnerContext>
+ - (void)orvexObserveColdSeekWitnessForHost:(CALayer *)host
+-                               whileValid:(BOOL (^)(void))proof;
++                               whileValid:(BOOL (^)(void))proof
++                                    adopt:(dispatch_block_t _Nullable (^)(void))adopt;
+ @end
+ 
+ // ORVEX_COLD_SEEK_DEADLINE_BEGIN
+@@ -1158,6 +1159,9 @@
+ - (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner
+                         layer:(AVSampleBufferDisplayLayer *)layer host:(CALayer *)host;
+ - (BOOL)attachWithProof:(BOOL (^)(void))proof;
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++- (BOOL)attachColdScratchWithProof:(BOOL (^)(void))proof;
++#endif
+ - (BOOL)ownsHiddenLayer:(AVSampleBufferDisplayLayer *)layer;
+ - (void)retire;
+ @end
+@@ -1198,9 +1202,33 @@
+         layer.hidden = YES;
+         layer.frame = host.bounds;
+         [host addSublayer:layer];
++    } @finally { [CATransaction commit]; }
++    return [self ownsHiddenLayer:layer] && proof();
++}
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++// ORVEX_COLD_SCRATCH_ATTACH_BEGIN
++- (BOOL)attachColdScratchWithProof:(BOOL (^)(void))proof
++{
++    if (!NSThread.isMainThread || _retired || !proof) return NO;
++    CALayer *host=_host;
++    AVSampleBufferDisplayLayer *layer=_layer;
++    id<OrvexPreparedASSOwnerContext> owner=_owner;
++    if (!host || !layer || !owner || owner.isCurrent ||
++        [owner orvexWarmSeekStructuralHost]!=host || !proof() ||
++        _retired || layer.superlayer || layer==host) return NO;
++    [CATransaction begin];
++    [CATransaction setDisableActions:YES];
++    @try {
++        layer.hidden=YES;
++        layer.frame=host.bounds;
++        // This must be an isolated layer, never the original VLC/AVKit output.
++        if (proof() && !_retired && !layer.superlayer)
++            [host addSublayer:layer];
+     } @finally { [CATransaction commit]; }
+     return [self ownsHiddenLayer:layer] && proof();
+ }
++// ORVEX_COLD_SCRATCH_ATTACH_END
++#endif
+ - (void)retire {
+     if (!NSThread.isMainThread || _retired) return;
+     _retired = YES;
+@@ -1327,6 +1355,7 @@
+     NSTimeInterval _nextColdSeekWitness;
+     BOOL _coldSeekReserved;
+     BOOL _coldSeekWitnessOnly;
++    OrvexHiddenWarmAdoption *_coldScratchAdoption;
+     __weak id<OrvexColdSeekStructuralDrawable> _coldStructuralDrawable;
+ #endif
+ #endif
+@@ -1396,23 +1425,72 @@
+         return NO;
+     @synchronized(self) {
+         return owner && _owner == owner && !_retired && !_transferSpent &&
+-            !_continuous && _coldSeekReserved;
++            !_continuous && !_adoption && !_reserved && _coldSeekReserved;
+     }
+ }
+ - (BOOL)beginColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+ {
+-    if (![owner respondsToSelector:@selector(orvexObserveColdSeekWitnessForHost:whileValid:)] ||
++    if (![owner respondsToSelector:@selector(orvexObserveColdSeekWitnessForHost:whileValid:adopt:)] ||
+         OrvexDiscoverColdStructuralOwner(_coldStructuralDrawable,NO)!=owner)
+         return NO;
+     @synchronized(self) {
+         const NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+         if (_owner!=owner || _retired || _transferSpent || _continuous ||
+-            _coldSeekReserved || now<_nextColdSeekWitness) return NO;
++            _coldSeekReserved || _coldScratchAdoption || _adoption || _reserved || now<_nextColdSeekWitness) return NO;
+         _nextColdSeekWitness=now+0.25;
+         _coldSeekReserved=YES;
+         return YES;
++    }
++}
++- (void)withdrawColdScratch:(OrvexHiddenWarmAdoption *)adoption
++{
++    if (!adoption) return;
++    @synchronized(self) {
++        if (_coldScratchAdoption!=adoption) return;
++        _coldScratchAdoption=nil;
++    }
++    if (NSThread.isMainThread) [adoption retire];
++    else dispatch_async(dispatch_get_main_queue(),^{ [adoption retire]; });
++}
++
++- (dispatch_block_t)adoptColdScratchForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++                                      host:(CALayer *)host sample:(CMSampleBufferRef)sample
++                                      born:(NSTimeInterval)born proof:(BOOL (^)(void))proof
++{
++    if (!NSThread.isMainThread || !sample || !proof() ||
++        ![self ownsColdSeekWitnessForOwner:owner]) return nil;
++    AVSampleBufferDisplayLayer *layer=[AVSampleBufferDisplayLayer new];
++    if (!layer || !layer.readyForMoreMediaData ||
++        layer.status==AVQueuedSampleBufferRenderingStatusFailed) return nil;
++    OrvexHiddenWarmAdoption *adoption=[[OrvexHiddenWarmAdoption alloc]
++        initWithOwner:owner layer:layer host:host];
++    BOOL kept=NO;
++    @try {
++        if (![adoption attachColdScratchWithProof:proof] || !proof() ||
++            ![adoption ownsHiddenLayer:layer] || !layer.readyForMoreMediaData ||
++            layer.status==AVQueuedSampleBufferRenderingStatusFailed) return nil;
++        [layer enqueueSampleBuffer:sample]; // Only the scoped exact hidden surface.
++        if (!proof() || ![adoption ownsHiddenLayer:layer] ||
++            layer.status==AVQueuedSampleBufferRenderingStatusFailed) return nil;
++        @synchronized(self) {
++            if (_retired || _coldScratchAdoption || _transferSpent || _continuous) return nil;
++            _coldScratchAdoption=adoption;
++            kept=YES;
++        }
++        __weak OrvexPrivateWarmPublisher *weakSelf=self;
++        __weak OrvexHiddenWarmAdoption *weakAdoption=adoption;
++        dispatch_block_t withdraw=[^{
++            [weakSelf withdrawColdScratch:weakAdoption];
++        } copy];
++        const NSTimeInterval remaining=0.75-(NSProcessInfo.processInfo.systemUptime-born);
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(MAX(0.0,remaining)*NSEC_PER_SEC)),
++                       dispatch_get_main_queue(), withdraw);
++        return withdraw;
++    } @finally {
++        if (!kept) [adoption retire];
+     }
+ }
++
+ - (void)finishColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+                               sample:(CMSampleBufferRef)sample born:(NSTimeInterval)born
+                                proof:(BOOL (^)(void))proof
+@@ -1438,7 +1516,34 @@
+                     [self ownsColdSeekWitnessForOwner:current] && !current.isCurrent &&
+                     [current orvexWarmSeekStructuralHost]==host;
+             },proof,^(BOOL (^scoped)(void)) {
+-                [current orvexObserveColdSeekWitnessForHost:host whileValid:scoped];
++                __block BOOL attempted=NO;
++                __block dispatch_block_t withdrawal=nil;
++                __block CMSampleBufferRef scopedSample=sample;
++                __weak OrvexPrivateWarmPublisher *weakPublisher=self;
++                __weak id<OrvexColdSeekWitnessReceiver> weakCurrent=current;
++                __weak CALayer *weakHost=host;
++                @try {
++                    [current orvexObserveColdSeekWitnessForHost:host whileValid:scoped
++                        adopt:^dispatch_block_t {
++                            if (!NSThread.isMainThread || attempted || !scopedSample || !scoped())
++                                return nil;
++                            attempted=YES;
++                            OrvexPrivateWarmPublisher *publisher=weakPublisher;
++                            id<OrvexColdSeekWitnessReceiver> exactOwner=weakCurrent;
++                            CALayer *exactHost=weakHost;
++                            if (!publisher || !exactOwner || !exactHost) return nil;
++                            withdrawal=[publisher adoptColdScratchForOwner:exactOwner host:exactHost
++                                sample:scopedSample born:born proof:scoped];
++                            return withdrawal;
++                        }];
++                    if (withdrawal && !scoped()) withdrawal();
++                } @catch(NSException *exception) {
++                    if (withdrawal) withdrawal();
++                    @throw exception;
++                } @finally {
++                    scopedSample=NULL;
++                    withdrawal=nil;
++                }
+             });
+         } @catch(NSException *exception) {(void)exception;}
+         @finally {
+@@ -1624,6 +1729,9 @@
+ }
+ - (void)retire {
+     AVSampleBufferDisplayLayer *retiring;
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++    OrvexHiddenWarmAdoption *coldScratch;
++#endif
+ #if ORVEX_ASS_WARM_HIDDEN_ADOPTION
+     OrvexHiddenWarmAdoption *adoption;
+ #endif
+@@ -1632,6 +1740,10 @@
+ #endif
+     @synchronized(self) {
+         _retired = YES;
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++        coldScratch=_coldScratchAdoption;
++        _coldScratchAdoption=nil;
++#endif
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+         continuous=_continuous;
+         _continuous=nil;
+@@ -1650,6 +1762,12 @@
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+     [continuous revoke];
+ #endif
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++    if (coldScratch) {
++        if (NSThread.isMainThread) [coldScratch retire];
++        else dispatch_async(dispatch_get_main_queue(),^{ [coldScratch retire]; });
++    }
++#endif
+     // No main-queue wait on the VLC output thread. Detached layer teardown
+     // takes place on main, and never affects any stock/current display.
+ #if ORVEX_ASS_WARM_HIDDEN_ADOPTION

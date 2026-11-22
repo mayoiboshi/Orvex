@@ -1,0 +1,14 @@
+/* Test 50 fixture assertions from 9310f64, reused with the actual modern VLC source. */
+static filter_t fmt(unsigned in,unsigned out){filter_t f={0};f.fmt_in.audio.i_format=f.fmt_out.audio.i_format=VLC_CODEC_FL32;f.fmt_in.audio.i_rate=f.fmt_out.audio.i_rate=48000;f.fmt_in.audio.i_physical_channels=in;f.fmt_out.audio.i_physical_channels=out;return f;}
+int main(void){
+assert(AOUT_CHANS_4_0==(AOUT_CHAN_LEFT|AOUT_CHAN_RIGHT|AOUT_CHAN_REARLEFT|AOUT_CHAN_REARRIGHT));unsigned order[4],n=0;for(unsigned i=0;pi_vlc_chan_order_wg4[i];i++)if(pi_vlc_chan_order_wg4[i]&AOUT_CHANS_4_0)order[n++]=pi_vlc_chan_order_wg4[i];assert(n==4&&order[0]==AOUT_CHAN_LEFT&&order[1]==AOUT_CHAN_RIGHT&&order[2]==AOUT_CHAN_REARLEFT&&order[3]==AOUT_CHAN_REARRIGHT);
+filter_t f=fmt(AOUT_CHANS_4_0,AOUT_CHANS_2_0);assert(OpenFilter((vlc_object_t*)&f)==0&&f.p_sys==(void*)DoWork_quad_to_stereo);filter_t old=f;assert(OldOpenFilter((vlc_object_t*)&old)!=0);
+float in[4]={0},out[4]={77,0,0,88};block_t ib={.p_buffer=(uint8_t*)in,.i_nb_samples=1},ob={.p_buffer=(uint8_t*)&out[1]};
+for(unsigned c=0;c<4;c++){memset(in,0,sizeof in);in[c]=1;DoWork_quad_to_stereo(&f,&ib,&ob);assert(out[0]==77&&out[3]==88);assert(fabsf(out[1+(c%2)] - (c < 2 ? 0.58578644f : 0.41421356f)) < 1e-6f);assert(out[1+(1-c%2)]==0);assert(in[c]==1);}
+for(unsigned bits=0;bits<16;bits++){for(unsigned c=0;c<4;c++)in[c]=(bits&(1u<<c))?1:-1;DoWork_quad_to_stereo(&f,&ib,&ob);assert(isfinite(out[1])&&isfinite(out[2])&&fabsf(out[1])<=1&&fabsf(out[2])<=1);}
+memset(in,0,sizeof in);DoWork_quad_to_stereo(&f,&ib,&ob);assert(out[1]==0&&out[2]==0);ib.i_nb_samples=0;out[1]=123;DoWork_quad_to_stereo(&f,&ib,&ob);assert(out[1]==123);
+float multi[16]={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1},copy[16],mixed[8];memcpy(copy,multi,sizeof multi);ib.p_buffer=(uint8_t*)multi;ib.i_nb_samples=4;ob.p_buffer=(uint8_t*)mixed;DoWork_quad_to_stereo(&f,&ib,&ob);assert(!memcmp(copy,multi,sizeof multi));for(int k=0;k<4;k++){assert(mixed[k*2+k%2]>0.4f&&mixed[k*2+1-k%2]==0);}
+unsigned checked=0;for(unsigned ic=1;ic<512;ic++)for(unsigned oc=1;oc<512;oc++){unsigned im=0,om=0;for(unsigned c=0;c<9;c++){if(ic&(1u<<c))im|=pi_vlc_chan_order_wg4[c];if(oc&(1u<<c))om|=pi_vlc_chan_order_wg4[c];}filter_t a=fmt(im,om),b=a;int ra=OldOpenFilter((vlc_object_t*)&a),rb=OpenFilter((vlc_object_t*)&b);if(im==AOUT_CHANS_4_0&&om==AOUT_CHANS_2_0){assert(ra!=0&&rb==0);}else{assert(ra==rb);if(ra==0)assert(a.p_sys==b.p_sys);}checked++;}
+f=fmt(AOUT_CHANS_4_0,AOUT_CHANS_2_0);f.fmt_in.audio.i_format=VLC_CODEC_S16N;assert(OpenFilter((vlc_object_t*)&f)!=0);f=fmt(AOUT_CHANS_4_0,AOUT_CHANS_2_0);f.fmt_out.audio.i_rate=44100;assert(OpenFilter((vlc_object_t*)&f)!=0);
+printf("PASS actual quad kernels/dispatch:4 impulses,16 signed corners,bounds,immutability,silence/zero, %u maskpairs,onlyquad-stereo changed; format/rate reject\n",checked);
+}

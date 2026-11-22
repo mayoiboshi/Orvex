@@ -1,0 +1,17 @@
+{
+  "patchSHA256": "d05bb1047869e935f2117f417a5d664f5cfe9b778f60ee4330e8a208efff4ad4",
+  "files": {
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.h": {
+      "baseSHA256": "328e9680ef0c523d35a3756eee9c122fdc7bf42fc14104b04af96c2734167f0b",
+      "patchedSHA256": "36e2ef467f5d7d628ee5f9b63f525637e8426d1804f9d98ab1877ec99728f73e"
+    },
+    "prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm": {
+      "baseSHA256": "0e2cdaa635dbf600fe93822a6483f4a96b9c0eba31842fba0ae5324b2ad03b48",
+      "patchedSHA256": "fea897b92b2aba2727e6c9f983af4cb78a6c9df16d4962933bb4403c408c1dea"
+    },
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "7ba8100abf6e25377a83463b58525518929ea46f9cd6a1725daa2148011740e0",
+      "patchedSHA256": "f7df7c5ce51af03aa52f75d2c0085dad99ab8893058e9295bcf29a34627546c7"
+    }
+  }
+}

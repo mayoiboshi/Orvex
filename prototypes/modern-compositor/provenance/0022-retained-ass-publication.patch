@@ -1,0 +1,189 @@
+--- a/src/misc/subpicture.h
++++ b/src/misc/subpicture.h
+@@ -44,0 +45,2 @@
++struct orvex_ass_lease *orvex_AssProofHold(const vlc_render_subpicture *, struct orvex_ass_owner);
++bool orvex_AssProofMatches(const struct orvex_ass_lease *, struct orvex_ass_owner);
+--- a/src/misc/subpicture.c
++++ b/src/misc/subpicture.c
+@@ -226,0 +227,16 @@
++struct orvex_ass_lease *orvex_AssProofHold(const vlc_render_subpicture *render,
++                                         struct orvex_ass_owner expected)
++{
++    const struct orvex_ass_owner actual = orvex_AssRenderedOwner(render);
++    if (!actual.decoder || actual.decoder != expected.decoder ||
++        actual.applied_epoch != expected.applied_epoch)
++        return NULL;
++    struct orvex_ass_lease *lease = ((const struct orvex_rendered_spu *)render)->lease;
++    vlc_atomic_rc_inc(&lease->rc);
++    return lease;
++}
++
++bool orvex_AssProofMatches(const struct orvex_ass_lease *lease, struct orvex_ass_owner expected)
++{
++    return orvex_AssLeaseMatches(lease, expected);
++}
+--- a/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h
++++ b/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h
+@@ -14,0 +15,4 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++// Controlled wrapper: only checks retained atomic core proof, no callbacks.
++@property(nonatomic,readonly,copy) BOOL (^liveAssProof)(void);
++#endif
+@@ -29 +33,5 @@
+- renderer:(id)renderer layer:(id)layer controller:(id)controller;
++ renderer:(id)renderer layer:(id)layer controller:(id)controller
++#if ORVEX_LIVE_ASS_PUBLICATION
++ liveAssProof:(BOOL (^)(void))proof
++#endif
++ ;
+--- a/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm
++++ b/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm
+@@ -8 +8,5 @@
+- epoch:(OrvexOwnedCompositionEpoch *)epoch;
++ epoch:(OrvexOwnedCompositionEpoch *)epoch
++#if ORVEX_LIVE_ASS_PUBLICATION
++ liveAssProof:(BOOL (^)(void))proof
++#endif
++;
+@@ -13 +17,5 @@
+- epoch:(OrvexOwnedCompositionEpoch *)epoch {
++ epoch:(OrvexOwnedCompositionEpoch *)epoch
++#if ORVEX_LIVE_ASS_PUBLICATION
++ liveAssProof:(BOOL (^)(void))proof
++#endif
++ {
+@@ -16 +24,6 @@
+-  _generation=epoch.generation;_epochID=epoch.epochID;}
++  _generation=epoch.generation;_epochID=epoch.epochID;
++#if ORVEX_LIVE_ASS_PUBLICATION
++  _liveAssProof=[proof copy];
++#endif
++ }
++
+@@ -38 +51,5 @@
+- renderer:(id)renderer layer:(id)layer controller:(id)controller {
++ renderer:(id)renderer layer:(id)layer controller:(id)controller
++#if ORVEX_LIVE_ASS_PUBLICATION
++ liveAssProof:(BOOL (^)(void))proof
++#endif
++ {
+@@ -45,0 +63,3 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++  valid=valid&&has&&count&&proof&&proof();
++#endif
+@@ -49 +69,5 @@
+-  _pending=[[OrvexOwnedCompositionTuple alloc]initWithSample:sample timing:timing tick:tick hasSubpicture:has order:order count:count epoch:self];
++  _pending=[[OrvexOwnedCompositionTuple alloc]initWithSample:sample timing:timing tick:tick hasSubpicture:has order:order count:count epoch:self
++#if ORVEX_LIVE_ASS_PUBLICATION
++      liveAssProof:proof
++#endif
++  ];
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -43 +43,5 @@
+- pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count;
++ pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count
++#if ORVEX_LIVE_ASS_PUBLICATION
++ liveAssProof:(BOOL (^)(void))proof
++#endif
++ ;
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -58 +58,5 @@
+- pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count {
++ pictureTick:(int64_t)tick hasSubpicture:(BOOL)has spuOrder:(int64_t)order regionCount:(NSUInteger)count
++#if ORVEX_LIVE_ASS_PUBLICATION
++ liveAssProof:(BOOL (^)(void))proof
++#endif
++ {
+@@ -61 +65,5 @@
+- BOOL accepted=[mailbox stageSample:sample originalTiming:timing pictureTick:tick hasSubpicture:has spuOrder:order regionCount:count renderer:_renderer layer:_layer controller:binding.controller];
++ BOOL accepted=[mailbox stageSample:sample originalTiming:timing pictureTick:tick hasSubpicture:has spuOrder:order regionCount:count renderer:_renderer layer:_layer controller:binding.controller
++#if ORVEX_LIVE_ASS_PUBLICATION
++  liveAssProof:proof
++#endif
++ ];
+@@ -75,0 +84 @@
++ BOOL proofRejected=NO;
+@@ -80 +89,10 @@
+-  _committing=YES;
++#if ORVEX_LIVE_ASS_PUBLICATION
++  BOOL (^proof)(void)=tuple.liveAssProof;
++  proofRejected=!proof||!proof();
++#endif
++  if(!proofRejected)_committing=YES;
++ }
++ if(proofRejected){
++  [mailbox completeTuple:tuple epochID:mailbox.epochID];
++  [self revoke];
++  return;
+@@ -86,0 +105,5 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++  // Also recheck immediately before the externally visible enqueue.
++  if(self.revoked || binding.controller.contentSource.sampleBufferDisplayLayer!=layer ||
++     !tuple.liveAssProof()){[self revoke];return;}
++#endif
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -122,0 +123,24 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++#if !ORVEX_ASS_SPU_PROVENANCE
++#error Live ASS publication requires the matching gated core
++#endif
++#include "misc/subpicture.h"
++@interface OrvexAssProofBox : NSObject {
++@public
++    struct orvex_ass_lease *lease;
++    struct orvex_ass_owner expected;
++}
++@end
++@implementation OrvexAssProofBox
++- (void)dealloc { orvex_AssLeaseRelease(lease); }
++@end
++static BOOL (^OrvexCaptureLiveAssProof(const vlc_render_subpicture *render,
++                                     struct orvex_ass_owner expected))(void) {
++    OrvexAssProofBox *box=[OrvexAssProofBox new];
++    if (!box) return nil;
++    box->expected=expected;
++    box->lease=orvex_AssProofHold(render, expected);
++    if (!box->lease) return nil;
++    return ^BOOL { return orvex_AssProofMatches(box->lease, box->expected); };
++}
++#endif
+@@ -936,0 +961,3 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++    struct orvex_ass_owner _orvexExpectedAss;
++#endif
+@@ -1027,0 +1055,9 @@
++        {
++#if ORVEX_LIVE_ASS_PUBLICATION
++            NSNumber *decoder=[context[@"expectedAssDecoder"] isKindOfClass:NSNumber.class] ? context[@"expectedAssDecoder"] : nil;
++            NSNumber *epoch=[context[@"expectedAssEpoch"] isKindOfClass:NSNumber.class] ? context[@"expectedAssEpoch"] : nil;
++            if(decoder && epoch && [decoder compare:@0]==NSOrderedDescending && [epoch compare:@0]==NSOrderedDescending){
++                _orvexExpectedAss=(struct orvex_ass_owner){decoder.unsignedLongLongValue,epoch.unsignedLongLongValue};
++                _orvexCompositionContext=@{@"session":[context[@"session"] copy],@"generation":@([context[@"generation"] unsignedIntegerValue])};
++            }
++#else
+@@ -1028,0 +1065,2 @@
++#endif
++        }
+@@ -1713 +1751,5 @@
+-                renderer:sys layer:sys.displayLayer controller:sys.formalController];
++                renderer:sys layer:sys.displayLayer controller:sys.formalController
++#if ORVEX_LIVE_ASS_PUBLICATION
++                liveAssProof:nil /* non-publishing shadow is not evidence */
++#endif
++            ];
+@@ -1719,0 +1762,5 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++                BOOL (^liveProof)(void)=OrvexCaptureLiveAssProof(fixtureSpu,sys->_orvexExpectedAss);
++                if(!liveProof) [framePublisher revoke];
++                else
++#endif
+@@ -1723 +1770,5 @@
+-                        spuOrder:fixtureSpu?fixtureSpu->i_order:0 regionCount:fixtureSpu?fixtureSpu->regions.size:0];
++                        spuOrder:fixtureSpu?fixtureSpu->i_order:0 regionCount:fixtureSpu?fixtureSpu->regions.size:0
++#if ORVEX_LIVE_ASS_PUBLICATION
++                        liveAssProof:liveProof
++#endif
++                    ];

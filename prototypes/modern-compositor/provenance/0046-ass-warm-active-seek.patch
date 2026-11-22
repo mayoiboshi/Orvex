@@ -1,0 +1,131 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1093 +1093,7 @@
+-        owner.isCurrent && [owner orvexWarmAdoptionHost] == host && !_retired;
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++        [owner respondsToSelector:@selector(orvexWarmSeekStructuralHost)] &&
++        [owner orvexWarmSeekStructuralHost] == host &&
++#else
++        owner.isCurrent && [owner orvexWarmAdoptionHost] == host &&
++#endif
++        !_retired;
+@@ -1193,0 +1200,3 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++@property(nonatomic,weak) id<OrvexLiveASSCommandDrawable> warmCommandDrawable;
++#endif
+@@ -1357,0 +1367,3 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++                                        __weak id<OrvexLiveASSCommandDrawable> weakDrawable=self.warmCommandDrawable;
++#endif
+@@ -1375,0 +1388,16 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++                                            id<OrvexLiveASSCommandDrawable> drawable=weakDrawable;
++                                            OrvexPiPDrainBinding *accepted=publisher.acceptedBinding;
++                                            if (accepted && owner.isCurrent && accepted.layer==output &&
++                                                [drawable respondsToSelector:@selector(orvexInstallLiveASSSeekDiscontinuity:)]) {
++                                                __weak OrvexPiPDrainBinding *weakBinding=accepted;
++                                                [drawable orvexInstallLiveASSSeekDiscontinuity:^{
++                                                    OrvexComposedPublisher *boundPublisher=weakPublisher;
++                                                    OrvexPiPDrainBinding *binding=weakBinding;
++                                                    if (binding && boundPublisher.acceptedBinding==binding &&
++                                                        binding.controller.isPictureInPictureActive &&
++                                                        ![boundPublisher reserveClearedSeekInBinding:binding])
++                                                        [boundPublisher revoke];
++                                                }];
++                                            }
++#endif
+@@ -1636,0 +1665,8 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++    if (_orvexDormantASSOwner && [composedDrawable respondsToSelector:@selector(orvexPendingASSSeekSupplierForSession:generation:)]) {
++        id<OrvexLiveASSCommandDrawable> drawable=composedDrawable;
++        _orvexPendingSeekSupplier=[drawable orvexPendingASSSeekSupplierForSession:_orvexDormantASSOwner.session
++                                                                     generation:_orvexDormantASSOwner.generation];
++        if (_orvexPendingSeekSupplier) _orvexPrivateWarmPublisher.warmCommandDrawable=drawable;
++    }
++#endif
+@@ -2326 +2362,5 @@
+-        sys->_orvexDormantASSOwner.isCurrent) {
++        (sys->_orvexDormantASSOwner.isCurrent
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++         || (continuous.acceptedBinding && sys.orvexPendingSeekSupplier)
++#endif
++        )) {
+@@ -2328,0 +2369,3 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++            OrvexAssProofBox *seekProof=nil;
++#endif
+@@ -2331,0 +2375,3 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++                , &seekProof
++#else
+@@ -2332,0 +2379 @@
++#endif
+@@ -2349,4 +2396,32 @@
+-                    if(candidate && status==OrvexComposeOK)
+-                        [continuous submitSample:candidate originalTiming:timing pictureTick:pic->date
+-                            hasSubpicture:has spuOrder:order regionCount:count liveAssFrameKind:kind
+-                            liveAssProof:^BOOL{return owner.isCurrent && placement();}];
++                    if(candidate && status==OrvexComposeOK) {
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++                        if (!owner.isCurrent) {
++                            OrvexPiPDrainBinding *binding=continuous.acceptedBinding;
++                            __weak OrvexPiPDrainBinding *weakBinding=binding;
++                            __weak OrvexComposedPublisher *weakPublisher=continuous;
++                            __weak OrvexPrivateWarmPublisher *weakRenderer=sys->_orvexPrivateWarmPublisher;
++                            BOOL (^witness)(void)=binding && seekProof ?
++                                OrvexRendererSeekMatch(sys.orvexPendingSeekSupplier, ^BOOL{
++                                    OrvexPiPDrainBinding *bound=weakBinding;
++                                    OrvexComposedPublisher *publisher=weakPublisher;
++                                    OrvexPrivateWarmPublisher *renderer=weakRenderer;
++                                    if (!bound || !publisher || !renderer || publisher.acceptedBinding!=bound ||
++                                        publisher.renderer!=renderer || publisher.layer!=bound.layer) return NO;
++                                    return !NSThread.isMainThread ||
++                                        ([renderer orvexOwnsComposedPublisher:publisher] &&
++                                        bound.controller.isPictureInPictureActive &&
++                                        bound.controller.contentSource.sampleBufferDisplayLayer==bound.layer);
++                                }, ^BOOL(const struct orvex_seek_receipt *r){
++                                    return orvex_AssAppliedSeekForDisplay(vd,pic,seekProof->lease,seekProof->expected,r);
++                                }, ^BOOL(const struct orvex_seek_receipt *r){
++                                    return orvex_AssLeaseAppliedSeekMatches(seekProof->lease,seekProof->expected,r);
++                                }) : nil;
++                            if (witness)
++                                [continuous stageMatchedSeekSample:candidate originalTiming:timing pictureTick:pic->date
++                                    hasSubpicture:has spuOrder:order regionCount:count liveAssFrameKind:kind exactWitness:witness];
++                        } else
++#endif
++                            [continuous submitSample:candidate originalTiming:timing pictureTick:pic->date
++                                hasSubpicture:has spuOrder:order regionCount:count liveAssFrameKind:kind
++                                liveAssProof:^BOOL{return owner.isCurrent && placement();}];
++                    }
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -121,0 +122,15 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++ // Warm has no exclusive visual observer. Stop only its own still-active
++ // native source after terminal recovery failure, never the ordinary route.
++ if(first && _warmAdoption) {
++   OrvexPiPDrainBinding *failed=self.acceptedBinding;
++   __weak OrvexComposedPublisher *weakSelf=self;
++   dispatch_async(dispatch_get_main_queue(), ^{
++     OrvexComposedPublisher *publisher=weakSelf;
++     if(publisher && failed && publisher.acceptedBinding==failed &&
++        publisher.layer==failed.layer && failed.controller.contentSource.sampleBufferDisplayLayer==failed.layer &&
++        failed.controller.isPictureInPictureActive)
++       [failed.controller stopPictureInPicture];
++   });
++ }
++#endif
+@@ -212,0 +228,4 @@
++       id mailboxIdentity=bound.controller;
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++       mailboxIdentity=publisher->_warmAdoption?:mailboxIdentity;
++#endif
+@@ -215 +234 @@
+-           generation:publisher.generation renderer:renderer layer:layer controller:bound.controller];
++           generation:publisher.generation renderer:renderer layer:layer controller:mailboxIdentity];
+@@ -399,0 +419,5 @@
++#if ORVEX_ASS_WARM_ACTIVE_SEEK
++   // An exact seek can reenter layer readiness. Never take a tuple from the
++   // pre-clear queue, even if its proof was evaluated before revocation.
++   @synchronized(self) { if (_seekHold || _mailbox!=mailbox) return; }
++#endif

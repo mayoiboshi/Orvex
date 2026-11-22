@@ -1,0 +1,10 @@
+{
+  "scope": "Private revoked structural owner identity only; no ordinary warming or admission",
+  "patchSHA256": "b5d56ffc0093a5d16a03afeffd418bf2617e115ab4a1c0afeeecda32d5a19b2f",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "09149f2a7a4a181b021b142b4ad4d5d00d5c045e831b8d2fb266c17d3367e486",
+      "patchedSHA256": "6bc1bd3b05c751c174887eeaa08bd02fcd646f8c478c948bbdb08d5fc6e2c96b"
+    }
+  }
+}

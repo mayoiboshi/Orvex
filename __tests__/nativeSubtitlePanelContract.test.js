@@ -1,0 +1,109 @@
+/* eslint-env node, jest */
+const fs = require('fs');
+const path = require('path');
+const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
+const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
+// Source contracts only; UIKit touch/VoiceOver and actual subtitle rendering need device review.
+test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop playback', () => {
+  expect(method('- (void)showSubtitlePopover')).toContain('_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone');
+  for (const name of ['showSubtitlePanelPage:', 'renderSubtitlePanel\n', 'closeControlPopover\n']) {
+    expect(method(`- (void)${name}`)).not.toMatch(/\[_player (?:play|pause|stop|setTime)/);
+  }
+  const panel = method('- (void)renderSubtitlePanel\n');
+  for (const text of ['字幕设置', '同目录字幕', '导入字幕', '关闭字幕', '从文件选择', '重新扫描', '智能匹配']) expect(panel).toContain(text);
+  expect(panel).toContain('UIScrollView');
+  expect(panel).toContain('host.safeAreaInsets');
+  expect(panel).toContain('NSLineBreakByTruncatingMiddle');
+});
+test('turning smart off and leaving panel invalidate pending work and roll back unconfirmed apply', () => {
+  const panel = method('- (void)renderSubtitlePanel\n');
+  expect(panel).toMatch(/else \{\s*\[owner invalidateSubtitleDirectoryContext:YES\];\s*owner->_subtitleDirectoryToken = nil; owner->_subtitleIntentRevision \+= 1;\s*if \(owner->_pendingSubtitleCandidate.length\) \[owner cancelPendingExternalSubtitlePicker\]/);
+  expect(method('- (void)closeControlPopover\n')).toContain('_subtitleIntentRevision += 1');
+  expect(method('- (void)cancelPendingExternalSubtitlePicker\n')).toContain('_player.currentVideoSubTitleIndex = _pendingSubtitlePreviousTrack');
+  expect(method('- (void)releaseCurrentMedia\n')).toContain('_subtitleSmartMatching = NO');
+  expect(method('- (void)acceptSubtitleDirectoryResult:')).toContain('_subtitleSmartMatching && !_subtitleManualIntent');
+});
+test('local candidates revalidate authorization and async callbacks against latest intent', () => {
+  const load = method('- (void)loadDirectorySubtitle:');
+  for (const token of ['props.sourceFolderGrant', 'props.sourceFolderPath', 'OrvexURLForFolderPath(grant, path', 'NSURLIsRegularFileKey', 'owner->_subtitleIntentRevision != intent', 'owner->_pendingSubtitleRequestId isEqual:requestId']) expect(load).toContain(token);
+  const copy = method('- (void)importExternalSubtitleAtURL:(NSURL *)url directoryScope:');
+  expect(copy).toContain('OrvexFolderScope *retainedScope = directoryScope');
+  expect(copy).toContain('intent == strongSelf->_subtitleIntentRevision');
+  expect(copy).toContain('[fileManager removeItemAtURL:destination');
+  const confirm = method('- (void)confirmDirectorySubtitle:');
+  expect(confirm).toContain('_pendingSubtitleIntent != _subtitleIntentRevision');
+  expect(confirm).toContain('newTracks.count == 1');
+  expect(confirm).toContain('![baseline containsObject:track]');
+  expect(copy).toContain('enforce:NO');
+  expect(confirm).toContain('_player.currentVideoSubTitleIndex = previous');
+});
+
+test('unresolved registered slaves cannot masquerade as a later candidate', () => {
+  const load = method('- (void)loadDirectorySubtitle:');
+  expect(load).toContain('_subtitleDirectoryQuarantined');
+  expect(load).toContain('parsedStatus == VLCMediaParsedStatusDone');
+  expect(load).toContain('VLCMediaTracksInformationId');
+  expect(method('- (void)cancelPendingExternalSubtitlePicker\n')).toContain('_pendingSubtitleRegistered');
+  expect(method('- (void)finishExternalSubtitleRequest:')).toContain('_pendingSubtitleRegistered && error.length');
+  const copy = method('- (void)importExternalSubtitleAtURL:(NSURL *)url directoryScope:');
+  expect(copy).toContain('strongSelf->_pendingSubtitleRegistered = YES');
+  expect(copy).toContain('[strongSelf confirmDirectorySubtitle:requestId');
+  expect(method('- (void)releaseCurrentMedia\n')).toContain('_subtitleDirectoryQuarantined = NO; _subtitleParseRequested = NO');
+});
+
+// Visual source contracts, not a screenshot or UIKit interaction test.
+test('compact chrome keeps root mounted beneath a separate row-anchored child', () => {
+  const panel = method('- (void)renderSubtitlePanel\n');
+  expect(panel).toContain('[_subtitleGlass convertRect:_subtitleGlass.bounds toView:host]');
+  expect(panel).toContain('if (!parentScroll)');
+  expect(panel).toContain('[_controlPopover addSubview:_subtitleChildGlass]');
+  expect(panel).toContain('pageIndex * rowHeight - parentScroll.contentOffset.y');
+  expect(panel).toContain('CGRectGetMaxX(_controlPopoverGlass.frame) - 36');
+  expect(source).toContain('accessibilityPerformEscape');
+  expect(panel).toContain('rowCount * 50');
+  expect(panel).toContain('_controlPopoverGlass.contentView.alpha = root ? 1 : .64');
+  expect(panel).not.toContain('for (UIView *child in _controlPopoverGlass.contentView.subviews)');
+  expect(panel).not.toContain('heading.text = title');
+  expect(panel).toContain('OrvexSubtitleForeground(NO)');
+  expect(method('- (void)updateControlGlass:')).toContain('UIAccessibilityIsReduceTransparencyEnabled()');
+  expect(method('- (void)showSubtitlePanelPage:')).toContain('UIAccessibilityLayoutChangedNotification');
+  expect(method('- (void)closeControlPopover\n')).toContain('_subtitleChildGlass = nil');
+});
+
+test('episode matching scans retain explicit intent without a work confirmation workflow', () => {
+  const scan = method('- (void)scanSubtitleDirectory\n');
+  expect(scan).toContain('subtitleDirectoryRequestJSON:_subtitleDirectoryToken');
+  const payload = method('- (NSString *)subtitleDirectoryRequestJSON:');
+  expect(payload).toContain('@"smartEnabled":@(_subtitleSmartMatching)');
+  expect(payload).toContain('@"explicitIntent":_subtitleManualIntent ? @"manual" : @"none"');
+  expect(implementation).not.toContain('requestSubtitleTrustAction');
+  expect(implementation).not.toContain('确认此目录属于当前作品');
+  expect(implementation).not.toContain('_subtitleDirectoryTrust');
+});
+test('invalidation is explicit, source-scoped, and incoming invalidation does not echo', () => {
+  const invalidate = method('- (void)invalidateSubtitleDirectoryContext:');
+  expect(invalidate).toContain('_subtitleDirectoryToken = nil');
+  expect(invalidate).toContain('_subtitleIntentRevision += 1');
+  expect(invalidate).toContain('if (notifyJS && hadContext)');
+  expect(invalidate).toContain('_activeControlType = previousType');
+  expect(method('- (void)showSubtitlePanelPage:')).toContain('[self invalidateSubtitleDirectoryContext:YES]');
+  expect(method('- (void)releaseCurrentMedia\n')).toContain('[self invalidateSubtitleDirectoryContext:NO]');
+  expect(method('- (void)updateProps:')).toContain('if(sourceChanged) [self invalidateSubtitleDirectoryContext:YES]');
+  expect(implementation).toContain('if ([type isEqualToString:@"subtitleDirectoryInvalidate"]) {\n      [self invalidateSubtitleDirectoryContext:NO]');
+});
+test('recommendation reasons are visible but selection remains the guarded manual load route', () => {
+  const panel = method('- (void)renderSubtitlePanel\n');
+  expect(panel).toContain('candidate.subtitle = row[@"reason"]');
+  expect(panel).toContain('@"推荐 · "');
+  expect(panel).toContain('loadDirectorySubtitle:row[@"candidate"] automatic:NO');
+  expect(panel).toContain('itemHeight = row[@"candidate"] ? 78 : 50');
+  const accept = method('- (void)acceptSubtitleDirectoryResult:');
+  expect(accept).toContain('[result[@"token"] isEqual:_subtitleDirectoryToken]');
+  expect(accept).not.toContain('没有唯一匹配');
+  expect(accept).toContain('已推荐候选，请查看原因并手动选择');
+  const load = method('- (void)loadDirectorySubtitle:');
+  expect(load).toContain('if (!automatic) { _subtitleRestorePending = NO; [self invalidateSubtitleDirectoryContext:YES]');
+  expect(load).toContain('_subtitleDirectoryToken = nil');
+  expect(load).not.toContain('_subtitleDirectoryTrust = nil');
+});

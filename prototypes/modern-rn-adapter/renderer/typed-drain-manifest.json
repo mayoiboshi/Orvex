@@ -1,0 +1,13 @@
+{
+  "source": "modules/video_output/apple/VLCPictureInPictureController.m",
+  "baseSHA256": "5d23b5eec9b5e57368d5915272f1606952be36322fb57e3d8f187da9dcfb483e",
+  "patchedSHA256": "5fc0144bad458005c0c620c76f31c46251733b35adcb85e7f188f2f81bbef4bc",
+  "patchSHA256": "e60c576e5e4b36c51dc1cef3d422d7bf0d03064fb99d943573d3942eefd344bc",
+  "helpers": {
+    "prototypes/modern-rn-adapter/OrvexPiPDrainCompletion.h": "35509d2fc4fe0f989c3b7bab24ff3658e83ad16780f24a42c9e5b7222c431bb1",
+    "prototypes/modern-rn-adapter/renderer/OrvexPiPDrainBinding.inc": "2dd7dea4e89acfa6214319f89d484b8579732c18c0bd049ff15e2e98e94675e0"
+  },
+  "requires": "Exact 0007 controller; optional publisher 0008 is independent",
+  "defaultEnabled": false,
+  "linked": false
+}

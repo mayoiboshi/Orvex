@@ -1,0 +1,10 @@
+{
+  "scope": "Exact pinned square-SAR floor-fit viewport only; coded/crop/color gates unchanged",
+  "patchSHA256": "ca8975e972aaca129b96dd9c124417ebbf5fe0da5cc2102a20c44d8ec36275dd",
+  "files": {
+    "modules/video_output/apple/OrvexVoutShadowAdapter.mm": {
+      "baseSHA256": "757089f6860178ba8256f36fab5f40c0a8989bb757ba5e3c2713109a337a3351",
+      "patchedSHA256": "058a5653e83aea361e533a6c9c42b137c50274396a03851936a31754e66d9bcb"
+    }
+  }
+}

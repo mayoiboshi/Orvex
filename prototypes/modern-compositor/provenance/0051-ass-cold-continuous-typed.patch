@@ -1,0 +1,351 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1100,6 +1100,11 @@
+ - (void)orvexObserveColdSeekWitnessForHost:(CALayer *)host
+                                whileValid:(BOOL (^)(void))proof
+                                     adopt:(dispatch_block_t _Nullable (^)(void))adopt;
++@optional
++- (void)orvexPrepareColdControllerForLayer:(AVSampleBufferDisplayLayer *)layer
++                                    proof:(BOOL (^)(void))proof using:(dispatch_block_t)prepare;
++- (void)orvexSetColdManualAdmissionForLayer:(AVSampleBufferDisplayLayer *)layer
++                                     proof:(BOOL (^)(void))proof;
+ @end
+ 
+ // ORVEX_COLD_SEEK_DEADLINE_BEGIN
+@@ -1326,8 +1331,11 @@
+ - (BOOL)beginColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner;
+ - (void)finishColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+                               sample:(CMSampleBufferRef)sample born:(NSTimeInterval)born
+-                               proof:(BOOL (^)(void))proof;
++                             receipt:(id<OrvexPendingASSSeekReceipt>)receipt proof:(BOOL (^)(void))proof;
+ - (BOOL)ownsColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner;
++- (BOOL)ownsColdStructuralOwner:(id<OrvexPreparedASSOwnerContext>)owner;
++- (id<OrvexPendingASSSeekReceipt>)coldReceiptForPublisher:(OrvexComposedPublisher *)publisher;
++- (void)withdrawColdPublisher:(OrvexComposedPublisher *)publisher;
+ #endif
+ #if ORVEX_ASS_WARM_RENEW
+ - (BOOL)beginWarmAttempt;
+@@ -1356,6 +1364,7 @@
+     BOOL _coldSeekReserved;
+     BOOL _coldSeekWitnessOnly;
+     OrvexHiddenWarmAdoption *_coldScratchAdoption;
++    id<OrvexPendingASSSeekReceipt> _coldContinuousReceipt;
+     __weak id<OrvexColdSeekStructuralDrawable> _coldStructuralDrawable;
+ #endif
+ #endif
+@@ -1419,10 +1428,15 @@
+     if ([drawable respondsToSelector:@selector(orvexColdSeekStructuralOwnerContext)])
+         _coldStructuralDrawable=drawable;
+ }
+-- (BOOL)ownsColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++- (BOOL)ownsColdStructuralOwner:(id<OrvexPreparedASSOwnerContext>)owner
+ {
+-    if (OrvexDiscoverColdStructuralOwner(_coldStructuralDrawable,NO)!=owner)
++    if (!owner || OrvexDiscoverColdStructuralOwner(_coldStructuralDrawable,NO)!=owner)
+         return NO;
++    @synchronized(self) { return !_retired && _owner==owner; }
++}
++- (BOOL)ownsColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
++{
++    if (![self ownsColdStructuralOwner:owner]) return NO;
+     @synchronized(self) {
+         return owner && _owner == owner && !_retired && !_transferSpent &&
+             !_continuous && !_adoption && !_reserved && _coldSeekReserved;
+@@ -1445,17 +1459,109 @@
+ - (void)withdrawColdScratch:(OrvexHiddenWarmAdoption *)adoption
+ {
+     if (!adoption) return;
++    OrvexComposedPublisher *dropping=nil;
+     @synchronized(self) {
+-        if (_coldScratchAdoption!=adoption) return;
+-        _coldScratchAdoption=nil;
+-    }
+-    if (NSThread.isMainThread) [adoption retire];
++        if (_coldScratchAdoption==adoption) {
++            _coldScratchAdoption=nil;
++        } else if (_coldContinuousReceipt && _adoption==adoption) {
++            dropping=_continuous;
++            _continuous=nil;
++            _adoption=nil;
++            _layer=nil;
++            _coldContinuousReceipt=nil;
++            _transferSpent=NO;
++        } else return;
++    }
++    [dropping revoke];
++    if (dropping) {
++        // Keep the exact revoked publisher alive through its queued native
++        // stop check; it may have been the only remaining owning reference.
++        dispatch_async(dispatch_get_main_queue(),^{
++            (void)dropping;
++            [adoption retire];
++        });
++    } else if (NSThread.isMainThread) [adoption retire];
+     else dispatch_async(dispatch_get_main_queue(),^{ [adoption retire]; });
++}
++
++// ORVEX_COLD_ROLLOVER_BEGIN
++- (id<OrvexPendingASSSeekReceipt>)coldReceiptForPublisher:(OrvexComposedPublisher *)publisher
++{
++    @synchronized(self) { return !_retired && publisher && _continuous==publisher ? _coldContinuousReceipt : nil; }
++}
++
++- (void)withdrawColdPublisher:(OrvexComposedPublisher *)publisher
++{
++    OrvexHiddenWarmAdoption *current;
++    @synchronized(self) {
++        if (!_coldContinuousReceipt || _continuous!=publisher) return;
++        current=_adoption;
++    }
++    [self withdrawColdScratch:current];
++}
++
++// ORVEX_COLD_ROLLOVER_END
++- (BOOL)promoteColdAdoption:(OrvexHiddenWarmAdoption *)adoption layer:(AVSampleBufferDisplayLayer *)layer
++                       owner:(id<OrvexColdSeekWitnessReceiver>)owner
++                     receipt:(id<OrvexPendingASSSeekReceipt>)receipt
++                  firstProof:(BOOL (^)(void))anchor scoped:(BOOL (^)(void))scoped
++{
++    id<OrvexPiPDrainPreparing> controller=self.warmPreparingController;
++    if (!receipt || !controller || !anchor || !scoped() ||
++        ![owner respondsToSelector:@selector(orvexPrepareColdControllerForLayer:proof:using:)] ||
++        ![owner respondsToSelector:@selector(orvexSetColdManualAdmissionForLayer:proof:)]) return NO;
++    __weak OrvexHiddenWarmAdoption *weakAdoption=adoption;
++    __weak AVSampleBufferDisplayLayer *weakLayer=layer;
++    BOOL (^bound)(void)=^BOOL {
++        AVSampleBufferDisplayLayer *output=weakLayer;
++        return NSThread.isMainThread && output && anchor() && [weakAdoption ownsHiddenLayer:output];
++    };
++    OrvexComposedPublisher *publisher=[[OrvexComposedPublisher alloc]
++        initForHiddenWarmSession:owner.session generation:owner.generation
++        renderer:self layer:layer adoption:adoption mainProof:bound];
++    if (!publisher || !scoped() || !bound()) return NO;
++    __weak id<OrvexColdSeekWitnessReceiver> weakOwner=owner;
++    __weak id<OrvexPiPDrainPreparing> weakController=controller;
++    __weak OrvexPrivateWarmPublisher *weakSelf=self;
++    if (![publisher installHiddenWarmControllerPreparation:^(OrvexComposedPublisher *exact) {
++        id<OrvexColdSeekWitnessReceiver> receiver=weakOwner;
++        id<OrvexPiPDrainPreparing> exactController=weakController;
++        AVSampleBufferDisplayLayer *output=weakLayer;
++        if (!receiver || !exactController || !output || !bound() ||
++            [weakSelf coldReceiptForPublisher:exact]!=receipt) return;
++        __weak OrvexComposedPublisher *weakPublisher=exact;
++        BOOL (^bindingProof)(void)=^BOOL {
++            OrvexComposedPublisher *current=weakPublisher;
++            return current && !current.revoked && bound() &&
++                [weakSelf coldReceiptForPublisher:current]==receipt;
++        };
++        [receiver orvexPrepareColdControllerForLayer:output proof:bindingProof using:^{
++            if (!bindingProof()) return;
++            [exactController formalPrepare:output drainSession:exact.session generation:exact.generation
++                                  rendererEpoch:exact.rendererEpoch sink:exact];
++        }];
++        if (bindingProof() && [exact canStartHiddenWarmControllerForLayer:output])
++            [receiver orvexSetColdManualAdmissionForLayer:output proof:^BOOL{
++                return bindingProof() && [weakPublisher canStartHiddenWarmControllerForLayer:weakLayer];
++            }];
++    }]) return NO;
++    if (!scoped() || !bound()) return NO;
++    @synchronized(self) {
++        if (_retired || _adoption || _continuous || _transferSpent || _coldScratchAdoption)
++            return NO;
++        _adoption=adoption;
++        _layer=layer;
++        _continuous=publisher;
++        _coldContinuousReceipt=receipt;
++        _transferSpent=YES;
++    }
++    return YES;
+ }
+ 
+ - (dispatch_block_t)adoptColdScratchForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+                                       host:(CALayer *)host sample:(CMSampleBufferRef)sample
+-                                      born:(NSTimeInterval)born proof:(BOOL (^)(void))proof
++                                      born:(NSTimeInterval)born receipt:(id<OrvexPendingASSSeekReceipt>)receipt
++                                    anchor:(BOOL (^)(void))anchor proof:(BOOL (^)(void))proof
+ {
+     if (!NSThread.isMainThread || !sample || !proof() ||
+         ![self ownsColdSeekWitnessForOwner:owner]) return nil;
+@@ -1469,22 +1575,34 @@
+         if (![adoption attachColdScratchWithProof:proof] || !proof() ||
+             ![adoption ownsHiddenLayer:layer] || !layer.readyForMoreMediaData ||
+             layer.status==AVQueuedSampleBufferRenderingStatusFailed) return nil;
+-        [layer enqueueSampleBuffer:sample]; // Only the scoped exact hidden surface.
+-        if (!proof() || ![adoption ownsHiddenLayer:layer] ||
+-            layer.status==AVQueuedSampleBufferRenderingStatusFailed) return nil;
+-        @synchronized(self) {
+-            if (_retired || _coldScratchAdoption || _transferSpent || _continuous) return nil;
+-            _coldScratchAdoption=adoption;
+-            kept=YES;
++        const BOOL wantsContinuous=[owner respondsToSelector:@selector(orvexPrepareColdControllerForLayer:proof:using:)] &&
++            [owner respondsToSelector:@selector(orvexSetColdManualAdmissionForLayer:proof:)];
++        if (wantsContinuous) {
++            // The scoped candidate only authorizes an empty hidden attachment.
++            // Fresh subsequent matched frames must traverse the live mailbox.
++            kept=[self promoteColdAdoption:adoption layer:layer
++                owner:(id<OrvexColdSeekWitnessReceiver>)owner receipt:receipt firstProof:anchor scoped:proof];
++            if (!kept) return nil;
++        } else {
++            [layer enqueueSampleBuffer:sample]; // Only the scoped exact hidden surface.
++            if (!proof() || ![adoption ownsHiddenLayer:layer] ||
++                layer.status==AVQueuedSampleBufferRenderingStatusFailed) return nil;
++            @synchronized(self) {
++                if (_retired || _coldScratchAdoption || _transferSpent || _continuous) return nil;
++                _coldScratchAdoption=adoption;
++                kept=YES;
++            }
+         }
+         __weak OrvexPrivateWarmPublisher *weakSelf=self;
+         __weak OrvexHiddenWarmAdoption *weakAdoption=adoption;
+         dispatch_block_t withdraw=[^{
+             [weakSelf withdrawColdScratch:weakAdoption];
+         } copy];
+-        const NSTimeInterval remaining=0.75-(NSProcessInfo.processInfo.systemUptime-born);
+-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(MAX(0.0,remaining)*NSEC_PER_SEC)),
+-                       dispatch_get_main_queue(), withdraw);
++        if (!wantsContinuous) {
++            const NSTimeInterval remaining=0.75-(NSProcessInfo.processInfo.systemUptime-born);
++            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(MAX(0.0,remaining)*NSEC_PER_SEC)),
++                           dispatch_get_main_queue(), withdraw);
++        }
+         return withdraw;
+     } @finally {
+         if (!kept) [adoption retire];
+@@ -1493,9 +1611,9 @@
+ 
+ - (void)finishColdSeekWitnessForOwner:(id<OrvexPreparedASSOwnerContext>)owner
+                               sample:(CMSampleBufferRef)sample born:(NSTimeInterval)born
+-                               proof:(BOOL (^)(void))proof
++                             receipt:(id<OrvexPendingASSSeekReceipt>)receipt proof:(BOOL (^)(void))proof
+ {
+-    if (!sample || !proof) {
++    if (!sample || !receipt || !proof) {
+         @synchronized(self) { _coldSeekReserved=NO; }
+         return;
+     }
+@@ -1513,7 +1631,7 @@
+                 return NSProcessInfo.processInfo.systemUptime;
+             },^BOOL {
+                 return CMSampleBufferIsValid(sample) &&
+-                    [self ownsColdSeekWitnessForOwner:current] && !current.isCurrent &&
++                    [self ownsColdStructuralOwner:current] && !current.isCurrent &&
+                     [current orvexWarmSeekStructuralHost]==host;
+             },proof,^(BOOL (^scoped)(void)) {
+                 __block BOOL attempted=NO;
+@@ -1533,7 +1651,7 @@
+                             CALayer *exactHost=weakHost;
+                             if (!publisher || !exactOwner || !exactHost) return nil;
+                             withdrawal=[publisher adoptColdScratchForOwner:exactOwner host:exactHost
+-                                sample:scopedSample born:born proof:scoped];
++                                sample:scopedSample born:born receipt:receipt anchor:proof proof:scoped];
+                             return withdrawal;
+                         }];
+                     if (withdrawal && !scoped()) withdrawal();
+@@ -1743,6 +1861,7 @@
+ #if ORVEX_ASS_COLD_SEEK_WITNESS
+         coldScratch=_coldScratchAdoption;
+         _coldScratchAdoption=nil;
++        _coldContinuousReceipt=nil;
+ #endif
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+         continuous=_continuous;
+@@ -1763,6 +1882,10 @@
+     [continuous revoke];
+ #endif
+ #if ORVEX_ASS_COLD_SEEK_WITNESS
++    if (continuous && adoption) {
++        // Retain a revoked warm publisher until its exact stop check runs.
++        dispatch_async(dispatch_get_main_queue(),^{ (void)continuous; });
++    }
+     if (coldScratch) {
+         if (NSThread.isMainThread) [coldScratch retire];
+         else dispatch_async(dispatch_get_main_queue(),^{ [coldScratch retire]; });
+@@ -2679,8 +2802,20 @@
+ #if ORVEX_COMPOSED_PUBLISHER && ORVEX_DORMANT_ASS_WARM_PROBE
+ #if ORVEX_ASS_HIDDEN_CONTINUOUS
+     OrvexComposedPublisher *continuous=[sys->_orvexPrivateWarmPublisher continuousPublisher];
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++    id<OrvexPendingASSSeekReceipt> coldLive=[sys->_orvexPrivateWarmPublisher coldReceiptForPublisher:continuous];
++    OrvexPendingASSSeekSupplier liveSupplier=sys.orvexPendingSeekSupplier;
++    if (coldLive && (!liveSupplier || liveSupplier()!=coldLive || continuous.revoked)) {
++        [sys->_orvexPrivateWarmPublisher withdrawColdPublisher:continuous];
++        continuous=nil;
++        coldLive=nil;
++    }
++#endif
+     if (continuous && !continuous.revoked && !composedIntent && orvexDirectCVPX &&
+         (sys->_orvexDormantASSOwner.isCurrent
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++         || coldLive
++#endif
+ #if ORVEX_ASS_WARM_ACTIVE_SEEK
+          || (continuous.acceptedBinding && sys.orvexPendingSeekSupplier)
+ #endif
+@@ -2715,6 +2850,29 @@
+                         subpicture:fixtureSpu original:sampleBuffer directCVPX:orvexDirectCVPX status:&status];
+                     id<OrvexPreparedASSOwnerContext> owner=sys->_orvexDormantASSOwner;
+                     if(candidate && status==OrvexComposeOK) {
++#if ORVEX_ASS_COLD_SEEK_WITNESS
++                        if (coldLive) {
++                            __weak OrvexPrivateWarmPublisher *weakRenderer=sys->_orvexPrivateWarmPublisher;
++                            __weak OrvexComposedPublisher *weakLane=continuous;
++                            __weak id<OrvexPreparedASSOwnerContext> weakOwner=owner;
++                            BOOL (^inLane)(void)=^BOOL {
++                                return liveSupplier && liveSupplier()==coldLive &&
++                                    [weakRenderer coldReceiptForPublisher:weakLane]==coldLive &&
++                                    [weakRenderer ownsColdStructuralOwner:weakOwner];
++                            };
++                            BOOL (^matched)(void)=seekProof ? OrvexRendererSeekMatch(liveSupplier,inLane,
++                                ^BOOL(const struct orvex_seek_receipt *receipt) {
++                                    return orvex_AssAppliedSeekForDisplay(vd,pic,seekProof->lease,seekProof->expected,receipt);
++                                },^BOOL(const struct orvex_seek_receipt *receipt) {
++                                    return orvex_AssLeaseAppliedSeekMatches(seekProof->lease,seekProof->expected,receipt);
++                                }) : nil;
++                            if (matched) [continuous submitSample:candidate originalTiming:timing pictureTick:pic->date
++                                hasSubpicture:has spuOrder:order regionCount:count liveAssFrameKind:kind
++                                liveAssProof:^BOOL {
++                                    return NSThread.isMainThread ? matched() : inLane() && placement();
++                                }];
++                        } else
++#endif
+ #if ORVEX_ASS_WARM_ACTIVE_SEEK
+                         if (!owner.isCurrent) {
+                             OrvexPiPDrainBinding *binding=continuous.acceptedBinding;
+@@ -2762,6 +2920,7 @@
+         BOOL (^witness)(void)=nil;
+         const NSTimeInterval born=NSProcessInfo.processInfo.systemUptime;
+         __block CMSampleBufferRef coldCandidate=NULL;
++        __block id<OrvexPendingASSSeekReceipt> candidateReceipt=nil;
+         @try {
+             OrvexLiveAssFrameKind kind=OrvexLiveAssFrameUnknown;
+             OrvexAssProofBox *leaseBox=nil;
+@@ -2772,10 +2931,13 @@
+                     fixtureSpu?fixtureSpu->regions.size:0)) {
+                 __weak OrvexPrivateWarmPublisher *weakRenderer=coldRenderer;
+                 __weak id<OrvexPreparedASSOwnerContext> weakOwner=coldOwner;
+-                witness=OrvexRendererSeekMatch(sys.orvexPendingSeekSupplier,^BOOL {
++                OrvexPendingASSSeekSupplier candidateSupplier=sys.orvexPendingSeekSupplier;
++                id<OrvexPendingASSSeekReceipt> exactReceipt=candidateSupplier ? candidateSupplier() : nil;
++                witness=OrvexRendererSeekMatch(candidateSupplier,^BOOL {
+                     id<OrvexPreparedASSOwnerContext> exactOwner=weakOwner;
+                     return exactOwner && !exactOwner.isCurrent &&
+-                        [weakRenderer ownsColdSeekWitnessForOwner:exactOwner];
++                        exactReceipt && candidateSupplier()==exactReceipt &&
++                        [weakRenderer ownsColdStructuralOwner:exactOwner];
+                 },^BOOL(const struct orvex_seek_receipt *receipt) {
+                     if (!orvex_AssAppliedSeekForDisplay(vd,pic,leaseBox->lease,leaseBox->expected,receipt))
+                         return NO;
+@@ -2787,10 +2949,12 @@
+                 },^BOOL(const struct orvex_seek_receipt *receipt) {
+                     return orvex_AssLeaseAppliedSeekMatches(leaseBox->lease,leaseBox->expected,receipt);
+                 });
++                if (witness) candidateReceipt=exactReceipt;
+             }
+         } @catch(NSException *exception) {(void)exception;}
+         @finally {
+-            [coldRenderer finishColdSeekWitnessForOwner:coldOwner sample:coldCandidate born:born proof:witness];
++            [coldRenderer finishColdSeekWitnessForOwner:coldOwner sample:coldCandidate born:born
++                                                 receipt:candidateReceipt proof:witness];
+             if (coldCandidate) CFRelease(coldCandidate);
+         }
+     }

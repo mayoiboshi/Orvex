@@ -1,0 +1,35 @@
+--- a/lib/media_player.c
++++ b/lib/media_player.c
+@@ -47,0 +48,3 @@
++#if ORVEX_ASS_TRACKED_SEEK
++# include "../src/player/player.h"
++#endif
+@@ -1517,0 +1521,28 @@
++#if ORVEX_ASS_TRACKED_SEEK
++/* Private to the isolated, statically linked Orvex wrapper. The player lock
++ * keeps the selected input alive through comparison and FIFO insertion. A
++ * nonzero generation is queue admission only and is scoped to that input. */
++uint64_t orvex_libvlc_queue_tracked_seek(libvlc_media_player_t *mp,
++                                        libvlc_media_t *expected_media,
++                                        libvlc_time_t target)
++{
++    if (!mp || !expected_media || target < 0)
++        return 0;
++    vlc_player_t *player = mp->player;
++    vlc_player_Lock(player);
++    struct vlc_player_input *input = vlc_player_get_input_locked(player);
++    uint64_t generation = 0;
++    if (input && input->started &&
++        (input->state == VLC_PLAYER_STATE_PLAYING ||
++         input->state == VLC_PLAYER_STATE_PAUSED) &&
++        (input->capabilities & VLC_PLAYER_CAP_SEEK) &&
++        input_GetItem(input->thread) == expected_media->p_input_item)
++    {
++        vlc_tick_t tick = vlc_tick_from_libvlc_time(target);
++        generation = input_OrvexQueueTrackedSeek(input->thread, tick, false);
++    }
++    vlc_player_Unlock(player);
++    return generation;
++}
++#endif
++

@@ -1,0 +1,43 @@
+--- a/Sources/Playback/VLCMediaPlayer.m
++++ b/Sources/Playback/VLCMediaPlayer.m
+@@ -691,0 +692,20 @@
++
++
++#if ORVEX_ASS_TRACKED_SEEK && ORVEX_ASS_RETAINED_SEEK
++struct orvex_seek_receipt;
++extern struct orvex_seek_receipt *
++orvex_libvlc_copy_tracked_seek_receipt(libvlc_media_player_t *, libvlc_media_t *,
++                                       libvlc_time_t);
++extern void orvex_SeekReceiptRelease(struct orvex_seek_receipt *);
++
++/* Private ARC box owns exactly one transferable C reference. The App may
++ * retain this box but cannot use it as proof or borrow the VLC input. */
++@interface OrvexRetainedSeekReceipt : NSObject {
++@public
++    struct orvex_seek_receipt *_receipt;
++}
++@end
++@implementation OrvexRetainedSeekReceipt
++- (void)dealloc { orvex_SeekReceiptRelease(_receipt); }
++@end
++#endif
+@@ -1676,0 +1697,16 @@
++}
++#endif
++
++#if ORVEX_ASS_TRACKED_SEEK && ORVEX_ASS_RETAINED_SEEK
++- (id)orvexPendingTrackedSeekToMilliseconds:(int64_t)target
++                             expectedMedia:(VLCMedia *)expectedMedia
++{
++    if (!NSThread.isMainThread || !expectedMedia ||
++        self.media != expectedMedia || target < 0 || target > INT_MAX)
++        return nil;
++    OrvexRetainedSeekReceipt *box = [OrvexRetainedSeekReceipt new];
++    if (!box)
++        return nil;
++    box->_receipt = orvex_libvlc_copy_tracked_seek_receipt(_playerInstance,
++                    expectedMedia.libVLCMediaDescriptor, target * INT64_C(1000));
++    return box->_receipt ? box : nil;
+@@ -1679,0 +1716,2 @@
++
++

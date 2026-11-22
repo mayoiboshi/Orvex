@@ -1,0 +1,76 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -123,0 +124,6 @@
++#ifndef ORVEX_ASS_WARM_RENEW
++#define ORVEX_ASS_WARM_RENEW 0
++#endif
++#if ORVEX_ASS_WARM_RENEW && !ORVEX_ASS_WARM_OWNER_EXPORT
++#error ASS warm renewal requires the exact owner export
++#endif
+@@ -1096,0 +1103,3 @@
++#if ORVEX_ASS_WARM_RENEW
++- (BOOL)beginWarmAttempt;
++#endif
+@@ -1106,0 +1116,3 @@
++#if ORVEX_ASS_WARM_RENEW
++    NSTimeInterval _nextWarmAttempt;
++#endif
+@@ -1112,0 +1125,13 @@
++#if ORVEX_ASS_WARM_RENEW
++// Only the single VLC render lane calls this before synthesis. Even failed
++// synthesis is paced; no backlog is retained while the main queue is busy.
++- (BOOL)beginWarmAttempt {
++    @synchronized(self) {
++        const NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
++        if (_retired || _reserved || now < _nextWarmAttempt || !_owner.isCurrent)
++            return NO;
++        _nextWarmAttempt = now + 0.25;
++        return YES;
++    }
++}
++#endif
+@@ -1118,0 +1144,7 @@
++#if ORVEX_ASS_WARM_RENEW
++    const NSTimeInterval madeAt = NSProcessInfo.processInfo.systemUptime;
++    BOOL (^leaseProof)(void) = [proof copy];
++    proof = ^BOOL {
++        return NSProcessInfo.processInfo.systemUptime - madeAt < 0.75 && leaseProof();
++    };
++#endif
+@@ -1123,0 +1156,13 @@
++#if ORVEX_ASS_WARM_RENEW
++                AVSampleBufferDisplayLayer *layer = self->_layer;
++                if (layer) {
++                    [self->_observation invalidate];
++                    self->_observation = nil;
++                    if (!self->_owner.isCurrent || !proof() || self->_retired ||
++                        layer.superlayer || layer.status == AVQueuedSampleBufferRenderingStatusFailed)
++                        return; // Never modify an attached or unhealthy surface.
++                    [layer flushAndRemoveImage]; // Detached scratch queue, never inline/PiP.
++                } else {
++                    layer = [AVSampleBufferDisplayLayer new];
++                }
++#else
+@@ -1124,0 +1170 @@
++#endif
+@@ -1152,0 +1199,3 @@
++#if ORVEX_ASS_WARM_RENEW
++            @synchronized(self) { self->_reserved = NO; }
++#endif
+@@ -2040,2 +2089,10 @@
+-    if (!composedIntent && !sys->_orvexDormantASSAttempted && orvexDirectCVPX &&
+-        sys->_orvexDormantASSOwner.isCurrent) {
++    if (!composedIntent &&
++#if !ORVEX_ASS_WARM_RENEW
++        !sys->_orvexDormantASSAttempted &&
++#endif
++        orvexDirectCVPX &&
++        sys->_orvexDormantASSOwner.isCurrent
++#if ORVEX_ASS_WARM_RENEW
++        && [sys->_orvexPrivateWarmPublisher beginWarmAttempt]
++#endif
++        ) {
+@@ -2054,0 +2112 @@
++#if !ORVEX_ASS_WARM_RENEW
+@@ -2055,0 +2114 @@
++#endif

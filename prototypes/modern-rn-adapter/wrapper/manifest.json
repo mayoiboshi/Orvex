@@ -1,0 +1,10 @@
+{
+  "wrapperCommit": "3d0f0fa7031eab1a67c817c98a495e1c68fc998c",
+  "sourceSHA256": {
+    "Headers/Public/Playback/VLCMediaPlayer.h": "7010c45daa767a997c0e52539a2e40bd61cbb2eed03f0516e7dd55b8a4ab51a8",
+    "Sources/Playback/VLCMediaPlayer.m": "f65ddba18e8b8fc6f6e8c497b4f75b882dd0b4e9c1d0d332a7932c3cecd08222"
+  },
+  "patchSHA256": "fb191c235ba67ee12ee5272e3a2ac775b18e6ad6839b54a6287e90fe4c42b6b3",
+  "applied": false,
+  "binaryRebuilt": false
+}

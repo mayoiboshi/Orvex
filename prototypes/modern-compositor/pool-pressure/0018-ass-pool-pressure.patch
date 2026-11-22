@@ -1,0 +1,280 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -152,6 +152,9 @@
+ #error ASS fixture witness requires composed publisher and one-way fallback
+ #endif
+ #import "OrvexASSWitness.h"
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++#import "OrvexASSPoolPressureWitness.h"
++#endif
+ #if defined(ORVEX_ASS_FIXTURE_TRACE) && ORVEX_ASS_FIXTURE_TRACE
+ #import "OrvexASSFixtureTrace.inc"
+ #endif
+@@ -1611,6 +1614,9 @@
+     OrvexComposedPublisher *framePublisher;
+     @synchronized(sys) { framePublisher=sys->_orvexPublisher; }
+     BOOL composedIntent=sys->_orvexCompositionContext!=nil, composedSubmitted=NO;
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++    BOOL composedSoftSkip=NO;
++#endif
+ #if ORVEX_ASS_STARTUP_GATE
+     // ORVEX_STARTUP_FRAME_BEGIN
+     if(composedIntent && sys->_orvexASSContext) {
+@@ -1922,16 +1928,29 @@
+             OrvexASSWitness *witness=framePublisher.fixtureWitness;
+             BOOL fixedASSLeftPair=OrvexASSAllowsLeftPair(witness,sys->_orvexASSContext,
+                                                        framePublisher.acceptedBinding!=nil);
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++            uint32_t poolSource=OrvexASSPoolPressureNone;
++            candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
++                picture:pic subpicture:fixtureSpu original:sampleBuffer
++                directCVPX:orvexDirectCVPX fixedASSLeftPair:fixedASSLeftPair status:&status poolSource:&poolSource];
++            if(fixedASSLeftPair && !candidate && status==OrvexComposePoolBusy && !sys.formalClosed)
++                composedSoftSkip=[witness orvexSkipBusyAtTick:pic->date source:(OrvexASSPoolPressureSource)poolSource];
++#else
+             candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
+                 picture:pic subpicture:fixtureSpu original:sampleBuffer
+                 directCVPX:orvexDirectCVPX fixedASSLeftPair:fixedASSLeftPair status:&status];
++#endif
+ #else
+             candidate = [sys->_orvexShadowAdapter copyCandidateForDisplay:vd
+                 picture:pic subpicture:fixtureSpu original:sampleBuffer
+                 directCVPX:orvexDirectCVPX status:&status];
+ #endif
+ #if ORVEX_ASS_FIRST_FAILURE
+-            if(framePublisher && !framePublisher.revoked && !sys.formalClosed && (!candidate || status!=OrvexComposeOK)) {
++            if(framePublisher && !framePublisher.revoked && !sys.formalClosed && (!candidate || status!=OrvexComposeOK)
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++               && !composedSoftSkip
++#endif
++            ) {
+                 OrvexASSFirstFailure f=OrvexASSSampleFailure(OrvexASSFailureCandidate,sampleBuffer,pic->date,fixtureSpu?(uint32_t)MIN(fixtureSpu->regions.size,UINT32_MAX):0);
+                 f.status=(uint32_t)status;f.forced=pic->b_force;f.pictureChroma=pic->format.i_chroma;
+                 f.sourceChroma=vd->source?vd->source->i_chroma:0;f.outputChroma=vd->fmt?vd->fmt->i_chroma:0;
+@@ -2013,7 +2032,11 @@
+     if(composedIntent) {
+ #if ORVEX_VISUAL_FALLBACK
+         // ORVEX_FALLBACK_OFFER_BEGIN
+-        if(!composedSubmitted){
++        if(!composedSubmitted
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++           && !composedSoftSkip
++#endif
++        ){
+ #if ORVEX_ASS_FIRST_FAILURE
+             if(framePublisher&&!framePublisher.revoked&&!sys.formalClosed){OrvexASSFirstFailure f={};f.reason=126;f.mediaTick=pic->date;OrvexASSRecord(sys->_orvexASSContext,f);}
+ #endif
+@@ -2062,7 +2085,11 @@
+     } @finally { if(!ownedPrepared) [ownedEpoch invalidate]; }
+ #endif
+ #if ORVEX_COMPOSED_PUBLISHER
+-    } @finally { if(composedIntent && !composedSubmitted) {
++    } @finally { if(composedIntent && !composedSubmitted
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++           && !composedSoftSkip
++#endif
++    ) {
+ #if ORVEX_ASS_FIRST_FAILURE
+         OrvexASSFirstFailure f={};f.reason=OrvexASSFailureNoSubmission;f.mediaTick=pic->date;f.forced=pic->b_force;if(framePublisher && !framePublisher.revoked && !sys.formalClosed)OrvexASSRecord(sys->_orvexASSContext,f);
+ #endif
+--- a/witness/OrvexASSWitness.mm
++++ b/witness/OrvexASSWitness.mm
+@@ -77,7 +77,19 @@
+  #undef ORVEX_DIAG_REJECT
+  return result;
+ }
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++#if !ORVEX_ASS_MUX_TIMELINE || !ORVEX_ASS_FIRST_FAILURE
++#error Pool-pressure isolation requires exact verified asset timing and diagnostics
++#endif
++#import "OrvexASSPoolPressureWitness.h"
++#import "OrvexASSPoolPressurePolicy.h"
++@interface OrvexASSWitness () <OrvexASSPoolPressureEvidence>
++@end
++#endif
+ @implementation OrvexASSWitness {
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++ OrvexASSPressure _pressure;
++#endif
+  __weak OrvexComposedPublisher *_publisher;
+  __weak id<OrvexASSFixtureDrawable> _drawable;
+  BOOL _revoked;
+@@ -96,6 +108,71 @@
+ - (BOOL)isRevoked {BOOL r;@synchronized(self){r=_revoked;}OrvexComposedPublisher *publisher=_publisher;return r||!publisher||publisher.revoked||_context.isRevoked;}
+ - (BOOL)isValid {NSUInteger s=self.stage;return !self.isRevoked&&_context.isValid&&s>0;}
+ - (void)revoke {@synchronized(self){_revoked=YES;}}
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++- (BOOL)orvexPoolPressurePending {
++ @synchronized(self){return _pressure.active && !_revoked;}
++}
++- (void)orvexPressureTerminal:(uint32_t)source tick:(int64_t)tick {
++ OrvexASSFirstFailure f={};f.reason=501;f.status=source;f.mediaTick=tick;
++ OrvexASSRecord(_context,f);
++ [self revoke];[_publisher revoke];
++}
++- (void)orvexPressureExpireEpisode:(uint32_t)episode {
++ NSAssert(NSThread.isMainThread,@"pressure deadline owner");
++ uint32_t source=0;int64_t tick=0;
++ @synchronized(self){
++  if(!_revoked && _pressure.active && _pressure.episode==episode){
++   _revoked=YES;source=_pressure.source;tick=_pressure.newest;
++  }
++ }
++ if(source)[self orvexPressureTerminal:source tick:tick];
++}
++- (BOOL)orvexSkipBusyAtTick:(int64_t)tick source:(OrvexASSPoolPressureSource)source {
++ if((source!=OrvexASSPoolPressureNormalization&&source!=OrvexASSPoolPressureComposition) ||
++    tick<AssetTickOrigin || tick>=AssetTickOrigin+12000000 || self.isRevoked)return NO;
++ OrvexComposedPublisher *publisher=_publisher;
++ OrvexPiPDrainBinding *binding=publisher.acceptedBinding;
++ if(!binding || ![binding.rendererEpoch isEqual:_rendererEpoch] || ![binding.session isEqual:_context.session] ||
++    binding.generation!=_context.generation || !binding.controller || !binding.layer)return NO;
++ const double now=NSProcessInfo.processInfo.systemUptime;
++ uint32_t opened=0,terminalSource=source;BOOL accepted=NO;
++ @synchronized(self){
++  if(_revoked)return NO;
++  BOOL wasActive=_pressure.active;
++  if((!_lastTick||tick>=_lastTick) && OrvexASSPressureSkip(&_pressure,tick,now,source)){
++   accepted=YES;if(!wasActive)opened=_pressure.episode;
++  }else{_revoked=YES;if(wasActive)terminalSource=_pressure.source;}
++ }
++ if(!accepted){[self orvexPressureTerminal:terminalSource tick:tick];return NO;}
++ if(opened){
++  __weak OrvexASSWitness *weakSelf=self;
++  __weak OrvexPiPDrainBinding *weakBinding=binding;
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,150*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
++   [weakSelf orvexPressureExpireEpisode:opened];
++  });
++  dispatch_async(dispatch_get_main_queue(), ^{
++   OrvexASSWitness *w=weakSelf;
++   OrvexPiPDrainBinding *b=weakBinding;
++   if(w && b && !w.isRevoked && w.orvexPoolPressurePending && w->_publisher.acceptedBinding==b)
++    [w->_drawable orvexASSFixtureWitnessDidChange:w controller:b.controller layer:b.layer];
++  });
++ }
++ return YES;
++}
++- (BOOL)orvexPoolAllowsTuple:(OrvexOwnedCompositionTuple *)tuple binding:(OrvexPiPDrainBinding *)binding {
++ NSAssert(NSThread.isMainThread,@"pressure enqueue owner");
++ if(self.isRevoked||_publisher.acceptedBinding!=binding)return NO;
++ const double now=NSProcessInfo.processInfo.systemUptime;
++ uint32_t timedOut=0;BOOL allowed;
++ @synchronized(self){
++  if(_revoked)return NO;
++  if(OrvexASSPressureExpired(&_pressure,now))timedOut=_pressure.episode;
++  allowed=!_pressure.active||(!timedOut&&tuple.pictureTick>_pressure.newest);
++ }
++ if(timedOut)[self orvexPressureExpireEpisode:timedOut];
++ return allowed;
++}
++#endif
+ - (BOOL)inspectSample:(CMSampleBufferRef)sample tick:(int64_t)tick regionCount:(NSUInteger)count {
+  if(self.isRevoked){[self revoke];return NO;}
+  NSInteger observed=Inspect(sample,tick,count
+@@ -147,6 +224,16 @@
+  }
+ #endif
+  BOOL changed=NO;BOOL contextValid=_context.isValid;
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++ const double now=NSProcessInfo.processInfo.systemUptime;
++ uint32_t timedOut=0;
++ @synchronized(self){
++  if(_pressure.active && tuple.pictureTick<=_pressure.newest)return;
++  if(OrvexASSPressureExpired(&_pressure,now))timedOut=_pressure.episode;
++  else if(OrvexASSPressureRecover(&_pressure,tuple.pictureTick,now,contextValid&&observed!=NeutralAOnset))changed=YES;
++ }
++ if(timedOut){[self orvexPressureExpireEpisode:timedOut];return;}
++#endif
+  @synchronized(self){
+   if(_revoked)return;
+   // Missing A/gap cannot be repaired by seeing B: a stale cue must not bootstrap.
+--- a/publisher/OrvexComposedPublisher.mm
++++ b/publisher/OrvexComposedPublisher.mm
+@@ -7,6 +7,9 @@
+ #import "OrvexComposedPublisher.h"
+ #if ORVEX_ASS_FIXTURE_WITNESS
+ #import "OrvexASSWitness.h"
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++#import "OrvexASSPoolPressureWitness.h"
++#endif
+ #endif
+ @implementation OrvexComposedPublisher {
+  OrvexOwnedCompositionEpoch *_mailbox;
+@@ -117,6 +120,10 @@
+  OrvexASSRecord(_fixtureWitness.context,OrvexASSSampleFailure(OrvexASSFailureLayer,tuple.sample,tuple.pictureTick,(uint32_t)tuple.regionCount));
+ #endif
+  [self revoke];return;}
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++  // Keep real AV failure terminal; do not feed an older queued tuple.
++  if(_fixtureWitness && ![_fixtureWitness orvexPoolAllowsTuple:tuple binding:binding])return;
++#endif
+   // Fresh composed mode never drew stock/SPU. Main serial transaction touches
+   // only captured views, and does not invoke AV/UI operations under our lock.
+   sibling.hidden=YES;
+--- a/OrvexVoutShadowAdapter.mm
++++ b/OrvexVoutShadowAdapter.mm
+@@ -1,6 +1,9 @@
+ #import "OrvexVoutShadowAdapter.h"
+ #import "OrvexEffective709Bridge.h"
+ #include <cmath>
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++#import "OrvexASSPoolPressureEvidence.h"
++#endif
+ static BOOL SupportedFormat(const video_format_t *f,size_t w,size_t h,BOOL effective709) {
+  if(!f||f->mastering.max_luminance||f->mastering.min_luminance||f->lighting.MaxCLL||f->lighting.MaxFALL||
+   f->dovi.version_major||f->dovi.version_minor||f->dovi.profile||f->dovi.level||f->dovi.rpu_present||f->dovi.el_present||f->dovi.bl_present)return NO;
+@@ -45,6 +48,15 @@
+ - (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)vd picture:(const picture_t *)pic
+  subpicture:(const vlc_render_subpicture *)spu original:(CMSampleBufferRef)sample directCVPX:(BOOL)directCVPX
+  fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status {
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++ return [self copyCandidateForDisplay:vd picture:pic subpicture:spu original:sample directCVPX:directCVPX
++                           fixedASSLeftPair:fixedASSLeftPair status:status poolSource:NULL];
++}
++- (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)vd picture:(const picture_t *)pic
++ subpicture:(const vlc_render_subpicture *)spu original:(CMSampleBufferRef)sample directCVPX:(BOOL)directCVPX
++ fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status poolSource:(uint32_t *)poolSource {
++ if(poolSource)*poolSource=OrvexASSPoolPressureNone;
++#endif
+  *status=OrvexComposeUnsupported;
+  if(NSThread.currentThread!=_thread||!vd||!pic||!sample||!vd->place||pic->b_force||pic->date<VLC_TICK_0||
+   !CMSampleBufferDataIsReady(sample)||CMSampleBufferGetNumSamples(sample)!=1||
+@@ -85,11 +97,22 @@
+   if(effective709){
+    if(!_effective709)_effective709=[[OrvexEffective709Bridge alloc]initWithWidth:w height:h software:_software];
+    if(!_effective709){*status=OrvexComposeRenderFailed;return NULL;}
+-   normalized=[_effective709 copySRGBFor420v:input fixedASSLeftPair:fixedASSLeftPair status:status];if(!normalized)return NULL;
++   normalized=[_effective709 copySRGBFor420v:input fixedASSLeftPair:fixedASSLeftPair status:status];
++   if(!normalized){
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++    if(poolSource && *status==OrvexComposePoolBusy)*poolSource=OrvexASSPoolPressureNormalization;
++#endif
++    return NULL;
++   }
+   }
+   output=[_compositor copyOutputForInput:normalized?normalized:input regions:regions status:status];
+  }@finally{if(normalized)CVPixelBufferRelease(normalized);}
+- if(!output)return NULL;
++ if(!output){
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++  if(poolSource && *status==OrvexComposePoolBusy)*poolSource=OrvexASSPoolPressureComposition;
++#endif
++  return NULL;
++ }
+  CMVideoFormatDescriptionRef description=NULL;CMSampleBufferRef candidate=NULL;
+  OSStatus code=CMVideoFormatDescriptionCreateForImageBuffer(NULL,output,&description);
+  if(!code)code=CMSampleBufferCreateReadyWithImageBuffer(NULL,output,description,&timing,&candidate);
+--- a/OrvexVoutShadowAdapter.h
++++ b/OrvexVoutShadowAdapter.h
+@@ -22,4 +22,11 @@
+  picture:(const picture_t *)picture subpicture:(const vlc_render_subpicture *)subpicture
+  original:(CMSampleBufferRef)original directCVPX:(BOOL)directCVPX
+  fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status CF_RETURNS_RETAINED;
++#if defined(ORVEX_ASS_POOL_PRESSURE) && ORVEX_ASS_POOL_PRESSURE
++- (CMSampleBufferRef)copyCandidateForDisplay:(const vout_display_t *)display
++ picture:(const picture_t *)picture subpicture:(const vlc_render_subpicture *)subpicture
++ original:(CMSampleBufferRef)original directCVPX:(BOOL)directCVPX
++ fixedASSLeftPair:(BOOL)fixedASSLeftPair status:(OrvexComposeStatus *)status
++ poolSource:(uint32_t *)poolSource CF_RETURNS_RETAINED;
++#endif
+ @end

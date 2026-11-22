@@ -1,0 +1,245 @@
+--- a/src/misc/subpicture.h
++++ b/src/misc/subpicture.h
+@@ -40,0 +41,13 @@
++void orvex_AssLeaseRetire(struct orvex_ass_lease *);
++struct orvex_ass_lease *orvex_AssLeaseHold(struct orvex_ass_lease *);
++struct orvex_ass_owner orvex_AssLeaseCurrent(const struct orvex_ass_lease *);
++struct vout_display_t;
++struct orvex_ass_owner orvex_AssExpectedForDisplay(struct vout_display_t *);
++void vout_AssBindChannel(vout_thread_t *, size_t, struct orvex_ass_lease *);
++void spu_AssBindChannel(spu_t *, size_t, struct orvex_ass_lease *);
++struct orvex_ass_owner spu_AssExpected(spu_t *);
++struct orvex_ass_owner vout_AssExpected(vout_thread_t *, struct vout_display_t *);
++void vout_AssBindChannel(vout_thread_t *, size_t, struct orvex_ass_lease *);
++void spu_AssBindChannel(spu_t *, size_t, struct orvex_ass_lease *);
++struct orvex_ass_owner spu_AssExpected(spu_t *);
++struct orvex_ass_owner vout_AssExpected(vout_thread_t *, struct vout_display_t *);
+@@ -43,3 +56,3 @@
+-void orvex_AssRecordRendered(vlc_render_subpicture *, const subpicture_t *, bool appended);
+-struct orvex_ass_owner orvex_AssRenderedOwner(const vlc_render_subpicture *);
+-struct orvex_ass_lease *orvex_AssProofHold(const vlc_render_subpicture *, struct orvex_ass_owner);
++void orvex_AssRecordRendered(struct vlc_render_subpicture *, const subpicture_t *, bool appended);
++struct orvex_ass_owner orvex_AssRenderedOwner(const struct vlc_render_subpicture *);
++struct orvex_ass_lease *orvex_AssProofHold(const struct vlc_render_subpicture *, struct orvex_ass_owner);
+--- a/src/misc/subpicture.c
++++ b/src/misc/subpicture.c
+@@ -57,0 +58 @@
++    atomic_bool retired;
+@@ -68,0 +70 @@
++    atomic_init(&lease->retired, false);
+@@ -80 +82,2 @@
+-    return lease && owner.decoder == lease->decoder && owner.applied_epoch &&
++    return lease && !atomic_load_explicit(&lease->retired, memory_order_acquire) &&
++        owner.decoder == lease->decoder && owner.applied_epoch &&
+@@ -81,0 +85,21 @@
++}
++
++struct orvex_ass_lease *orvex_AssLeaseHold(struct orvex_ass_lease *lease)
++{
++    if (lease)
++        vlc_atomic_rc_inc(&lease->rc);
++    return lease;
++}
++
++struct orvex_ass_owner orvex_AssLeaseCurrent(const struct orvex_ass_lease *lease)
++{
++    if (!lease || atomic_load_explicit(&lease->retired, memory_order_acquire))
++        return (struct orvex_ass_owner){0};
++    const uint64_t epoch = atomic_load_explicit(&lease->eligible_epoch, memory_order_acquire);
++    return epoch ? (struct orvex_ass_owner){lease->decoder, epoch} : (struct orvex_ass_owner){0};
++}
++
++void orvex_AssLeaseRetire(struct orvex_ass_lease *lease)
++{
++    if (lease)
++        atomic_store_explicit(&lease->retired, true, memory_order_release);
+--- a/src/video_output/video_output.c
++++ b/src/video_output/video_output.c
+@@ -58,0 +59 @@
++#include "../misc/subpicture.h"
+@@ -371,0 +373,17 @@
++
++#if ORVEX_ASS_SPU_PROVENANCE
++void vout_AssBindChannel(vout_thread_t *vout, size_t channel, struct orvex_ass_lease *lease)
++{
++    vout_thread_sys_t *sys = VOUT_THREAD_TO_SYS(vout);
++    if (!sys->dummy && sys->spu)
++        spu_AssBindChannel(sys->spu, channel, lease);
++}
++struct orvex_ass_owner vout_AssExpected(vout_thread_t *vout, vout_display_t *display)
++{
++    vout_thread_sys_t *sys = VOUT_THREAD_TO_SYS(vout);
++    /* Renderer is inside this owning vout callback, not a detached module. */
++    if (sys->dummy || !sys->spu || sys->display != display)
++        return (struct orvex_ass_owner){0};
++    return spu_AssExpected(sys->spu);
++}
++#endif
+--- a/src/video_output/vout_wrapper.c
++++ b/src/video_output/vout_wrapper.c
+@@ -35,0 +36 @@
++#include "../misc/subpicture.h"
+@@ -54,0 +56,9 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++struct orvex_ass_owner orvex_AssExpectedForDisplay(vout_display_t *display)
++{
++    if (!display || display->owner.viewpoint_moved != VoutViewpointMoved || !display->owner.sys)
++        return (struct orvex_ass_owner){0};
++    return vout_AssExpected(display->owner.sys, display);
++}
++#endif
++
+--- a/src/video_output/vout_subpictures.c
++++ b/src/video_output/vout_subpictures.c
+@@ -67,0 +68,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    struct orvex_ass_lease *orvex_lease;
++#endif
+@@ -174,0 +178,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    channel->orvex_lease = NULL;
++#endif
+@@ -1913,0 +1920 @@
++    {
+@@ -1914,0 +1922,4 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        orvex_AssLeaseRelease(sys->channels.data[i].orvex_lease);
++#endif
++    }
+@@ -2420,0 +2432,7 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++            /* Another clocked channel supersedes previously queued proof. */
++            if (clock)
++                for (size_t i = 0; i + 1 < sys->channels.size; ++i)
++                    if (sys->channels.data[i].clock)
++                        orvex_AssLeaseRetire(sys->channels.data[i].orvex_lease);
++#endif
+@@ -2452,0 +2471,35 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++void spu_AssBindChannel(spu_t *spu, size_t channel_id, struct orvex_ass_lease *lease)
++{
++    spu_private_t *sys = container_of(spu, spu_private_t, spu);
++    vlc_mutex_lock(&sys->lock);
++    struct spu_channel *channel = spu_GetChannel(spu, channel_id, NULL);
++    if (channel && channel->clock && channel->order == VLC_VOUT_ORDER_PRIMARY && !channel->orvex_lease)
++        channel->orvex_lease = orvex_AssLeaseHold(lease);
++    vlc_mutex_unlock(&sys->lock);
++}
++
++struct orvex_ass_owner spu_AssExpected(spu_t *spu)
++{
++    spu_private_t *sys = container_of(spu, spu_private_t, spu);
++    struct orvex_ass_owner expected = {0};
++    bool has_clocked = false;
++    vlc_mutex_lock(&sys->lock);
++    for (size_t i = 0; i < sys->channels.size; ++i)
++    {
++        const struct spu_channel *channel = &sys->channels.data[i];
++        if (!channel->clock)
++            continue;
++        if (has_clocked || channel->order != VLC_VOUT_ORDER_PRIMARY)
++        {
++            expected = (struct orvex_ass_owner){0};
++            break;
++        }
++        has_clocked = true;
++        expected = orvex_AssLeaseCurrent(channel->orvex_lease);
++    }
++    vlc_mutex_unlock(&sys->lock);
++    return expected;
++}
++#endif
++
+@@ -2460,0 +2514,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    orvex_AssLeaseRelease(channel->orvex_lease);
++#endif
+--- a/src/input/decoder.h
++++ b/src/input/decoder.h
+@@ -199,0 +200,4 @@
++
++#if ORVEX_ASS_SPU_PROVENANCE
++void orvex_AssPauseDecoderProof(vlc_input_decoder_t *);
++#endif
+--- a/src/input/decoder.c
++++ b/src/input/decoder.c
+@@ -180 +180 @@
+-    bool orvex_ass_selected, orvex_ass_retired; /* guarded by decoder FIFO */
++    bool orvex_ass_selected, orvex_ass_retired, orvex_ass_preflight_pause; /* decoder FIFO */
+@@ -1059,0 +1060,5 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++            p_owner->orvex_ass_selected = false;
++            p_owner->orvex_ass_retired = true;
++            orvex_AssLeasePublish(p_owner->orvex_ass_lease, 0);
++#endif
+@@ -1080,0 +1086,6 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++            /* Do not carry any eligible old sample across renderer replacement. */
++            p_owner->orvex_ass_selected = false;
++            p_owner->orvex_ass_retired = true;
++            orvex_AssLeasePublish(p_owner->orvex_ass_lease, 0);
++#endif
+@@ -1103,0 +1115,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        vout_AssBindChannel(p_vout, p_owner->spu.channel, p_owner->orvex_ass_lease);
++#endif
+@@ -2039 +2053 @@
+-                p_owner->orvex_ass_selected ? OrvexAdvanceAssEpoch(epoch) : 0);
++                !p_owner->orvex_ass_preflight_pause && p_owner->orvex_ass_selected ? OrvexAdvanceAssEpoch(epoch) : 0);
+@@ -2218,0 +2233 @@
++    p_owner->orvex_ass_preflight_pause = false;
+@@ -2842 +2857 @@
+-        owner->orvex_ass_selected && !owner->flushing
++        owner->orvex_ass_selected && !owner->flushing && !owner->orvex_ass_preflight_pause
+@@ -2850,0 +2866,12 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++void orvex_AssPauseDecoderProof(vlc_input_decoder_t *owner)
++{
++    if (!owner || !owner->orvex_ass_lease)
++        return;
++    vlc_fifo_Lock(owner->p_fifo);
++    owner->orvex_ass_preflight_pause = true;
++    orvex_AssLeasePublish(owner->orvex_ass_lease, 0);
++    vlc_fifo_Unlock(owner->p_fifo);
++}
++#endif
++
+@@ -2854,0 +2882 @@
++    p_owner->orvex_ass_preflight_pause = false;
+@@ -2940 +2968 @@
+-            p_owner->orvex_ass_selected ? OrvexAdvanceAssEpoch(epoch) : 0);
++            !p_owner->orvex_ass_preflight_pause && p_owner->orvex_ass_selected ? OrvexAdvanceAssEpoch(epoch) : 0);
+--- a/src/input/es_out.c
++++ b/src/input/es_out.c
+@@ -51,0 +52 @@
++#include "../misc/subpicture.h"
+@@ -1164,0 +1166,6 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    /* Revoke before the seek events and before flushing other tracks. */
++    foreach_es_then_es_slaves(p_es)
++        if (p_es != p_next_frame_es && p_es->fmt.i_cat == SPU_ES)
++            orvex_AssPauseDecoderProof(p_es->p_dec);
++#endif
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -961,3 +961 @@
+-#if ORVEX_LIVE_ASS_PUBLICATION
+-    struct orvex_ass_owner _orvexExpectedAss;
+-#endif
++
+@@ -1056,8 +1054 @@
+-#if ORVEX_LIVE_ASS_PUBLICATION
+-            NSNumber *decoder=[context[@"expectedAssDecoder"] isKindOfClass:NSNumber.class] ? context[@"expectedAssDecoder"] : nil;
+-            NSNumber *epoch=[context[@"expectedAssEpoch"] isKindOfClass:NSNumber.class] ? context[@"expectedAssEpoch"] : nil;
+-            if(decoder && epoch && [decoder compare:@0]==NSOrderedDescending && [epoch compare:@0]==NSOrderedDescending){
+-                _orvexExpectedAss=(struct orvex_ass_owner){decoder.unsignedLongLongValue,epoch.unsignedLongLongValue};
+-                _orvexCompositionContext=@{@"session":[context[@"session"] copy],@"generation":@([context[@"generation"] unsignedIntegerValue])};
+-            }
+-#else
++            // App supplies only its immutable session/generation opt-in, never producer numbers.
+@@ -1065 +1055,0 @@
+-#endif
+@@ -1763 +1753,2 @@
+-                BOOL (^liveProof)(void)=OrvexCaptureLiveAssProof(fixtureSpu,sys->_orvexExpectedAss);
++                const struct orvex_ass_owner expected=orvex_AssExpectedForDisplay(vd);
++                BOOL (^liveProof)(void)=OrvexCaptureLiveAssProof(fixtureSpu,expected);

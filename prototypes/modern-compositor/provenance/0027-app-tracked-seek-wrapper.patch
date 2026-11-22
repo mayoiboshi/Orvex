@@ -1,0 +1,18 @@
+--- a/Sources/Playback/VLCMediaPlayer.m
++++ b/Sources/Playback/VLCMediaPlayer.m
+@@ -1664,0 +1665,15 @@
++#if ORVEX_ASS_TRACKED_SEEK
++extern uint64_t orvex_libvlc_queue_tracked_seek(libvlc_media_player_t *,
++                                               libvlc_media_t *, libvlc_time_t);
++/* Private selector; only the isolated main-queue media owner calls it. */
++- (uint64_t)orvexQueueTrackedSeekToMilliseconds:(int64_t)target
++                                  expectedMedia:(VLCMedia *)expectedMedia
++{
++    if (!NSThread.isMainThread || !expectedMedia ||
++        self.media != expectedMedia || target < 0 || target > INT_MAX)
++        return 0;
++    return orvex_libvlc_queue_tracked_seek(_playerInstance,
++             expectedMedia.libVLCMediaDescriptor, target * INT64_C(1000));
++}
++#endif
++

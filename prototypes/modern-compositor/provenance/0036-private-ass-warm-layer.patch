@@ -1,0 +1,88 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -116,0 +117,6 @@
++#endif
++#ifndef ORVEX_PRIVATE_ASS_WARM_LAYER
++#define ORVEX_PRIVATE_ASS_WARM_LAYER 0
++#endif
++#if ORVEX_PRIVATE_ASS_WARM_LAYER && !ORVEX_DORMANT_ASS_WARM_PROBE
++#error Private ASS warm layer requires the dormant ASS proof path
+@@ -988,0 +995,61 @@
++#if ORVEX_PRIVATE_ASS_WARM_LAYER
++// ORVEX_PRIVATE_WARM_PUBLISHER_BEGIN
++// One detached, unadvertised probe layer; this queue never backs inline video
++// or an AVKit controller. The immutable owner is not itself frame evidence.
++@interface OrvexPrivateWarmPublisher : NSObject
++- (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner;
++- (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof;
++- (void)retire;
++@end
++@implementation OrvexPrivateWarmPublisher {
++    id<OrvexPreparedASSOwnerContext> _owner;
++    AVSampleBufferDisplayLayer *_layer;
++    BOOL _reserved;
++    BOOL _retired;
++}
++- (instancetype)initWithOwner:(id<OrvexPreparedASSOwnerContext>)owner {
++    if (!owner.isCurrent) return nil;
++    if ((self = [super init])) _owner = owner;
++    return self;
++}
++- (void)stageSample:(CMSampleBufferRef)sample proof:(BOOL (^)(void))proof {
++    if (!sample || !proof) return;
++    @synchronized(self) {
++        if (_retired || _reserved || !_owner.isCurrent || !proof()) return;
++        _reserved = YES;
++    }
++    CFRetain(sample);
++    dispatch_async(dispatch_get_main_queue(), ^{
++        @try {
++            @synchronized(self) {
++                if (self->_retired || !self->_owner.isCurrent || !proof()) return;
++                AVSampleBufferDisplayLayer *layer = [AVSampleBufferDisplayLayer new];
++                if (!layer || layer.superlayer || !layer.readyForMoreMediaData ||
++                    layer.status == AVQueuedSampleBufferRenderingStatusFailed ||
++                    !self->_owner.isCurrent || !proof() || self->_retired) return;
++                [layer enqueueSampleBuffer:sample];
++                if (!self->_retired) self->_layer = layer;
++            }
++        } @catch (NSException *exception) {
++            (void)exception; // A failed probe never affects stock output.
++        } @finally {
++            CFRelease(sample);
++        }
++    });
++}
++- (void)retire {
++    AVSampleBufferDisplayLayer *retiring;
++    @synchronized(self) {
++        _retired = YES;
++        retiring = _layer;
++        _layer = nil;
++    }
++    // No main-queue wait on the VLC output thread. Detached layer teardown
++    // takes place on main, and never affects any stock/current display.
++    if (retiring && !NSThread.isMainThread)
++        dispatch_async(dispatch_get_main_queue(), ^{ (void)[retiring class]; });
++}
++@end
++// ORVEX_PRIVATE_WARM_PUBLISHER_END
++
++#endif
+@@ -1039,0 +1107,3 @@
++#if ORVEX_PRIVATE_ASS_WARM_LAYER
++    OrvexPrivateWarmPublisher *_orvexPrivateWarmPublisher;
++#endif
+@@ -1153,0 +1224,3 @@
++#if ORVEX_PRIVATE_ASS_WARM_LAYER
++    _orvexPrivateWarmPublisher = [[OrvexPrivateWarmPublisher alloc] initWithOwner:_orvexDormantASSOwner];
++#endif
+@@ -1516,0 +1590,3 @@
++#if ORVEX_PRIVATE_ASS_WARM_LAYER
++    [_orvexPrivateWarmPublisher retire];
++#endif
+@@ -1846,0 +1923,4 @@
++#if ORVEX_PRIVATE_ASS_WARM_LAYER
++                    if (candidate)
++                        [sys->_orvexPrivateWarmPublisher stageSample:candidate proof:proof];
++#endif

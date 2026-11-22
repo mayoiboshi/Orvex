@@ -1,0 +1,95 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -117,0 +118,9 @@
++#ifndef ORVEX_DORMANT_ASS_WARM_PROBE
++#define ORVEX_DORMANT_ASS_WARM_PROBE 0
++#endif
++#if ORVEX_DORMANT_ASS_WARM_PROBE
++#if !ORVEX_COMPOSED_PUBLISHER || !ORVEX_PREPARED_ASS_OWNER_INTENT || !ORVEX_LIVE_ASS_PUBLICATION
++#error Dormant warm probe requires the composed framework, prepared owner and real ASS witness
++#endif
++#import "OrvexPreparedASSOwnerContext.h"
++#endif
+@@ -976,0 +986,39 @@
++#endif
++
++#if ORVEX_COMPOSED_PUBLISHER && ORVEX_DORMANT_ASS_WARM_PROBE
++// ORVEX_DORMANT_WARM_HELPERS_BEGIN
++static id<OrvexPreparedASSOwnerContext>
++OrvexDiscoverDormantASSOwner(id drawable, BOOL alreadyExclusive)
++{
++    if (alreadyExclusive ||
++        ![drawable conformsToProtocol:@protocol(OrvexPreparedASSOwnerDrawable)])
++        return nil;
++    id<OrvexPreparedASSOwnerContext> context =
++        [(id<OrvexPreparedASSOwnerDrawable>)drawable orvexPreparedASSOwnerContext];
++    if (![context conformsToProtocol:@protocol(OrvexPreparedASSOwnerContext)] ||
++        ![context.session isKindOfClass:NSString.class] ||
++        !context.session.length || !context.generation || !context.isCurrent)
++        return nil;
++    return context;
++}
++
++// Produce one proven scratch candidate, never a readiness or output signal.
++// No private picture/render/display pointer escapes this render invocation.
++static BOOL OrvexTryDormantASSCandidate(id<OrvexPreparedASSOwnerContext> context,
++    BOOL (^proof)(void), CMSampleBufferRef (^copyCandidate)(void))
++{
++    if (!context.isCurrent || !proof || !proof() || !copyCandidate)
++        return NO;
++    BOOL completed = NO;
++    CMSampleBufferRef candidate = NULL;
++    @try {
++        candidate = copyCandidate();
++        completed = candidate && context.isCurrent && proof();
++    } @catch (NSException *exception) {
++        (void)exception; // Leave stock processing intact.
++    } @finally {
++        if (candidate) CFRelease(candidate);
++    }
++    return completed;
++}
++// ORVEX_DORMANT_WARM_HELPERS_END
+@@ -989,0 +1038,5 @@
++#if ORVEX_DORMANT_ASS_WARM_PROBE
++    id<OrvexPreparedASSOwnerContext> _orvexDormantASSOwner;
++    // A valid proof may spend one attempt on this render lane.
++    BOOL _orvexDormantASSAttempted;
++#endif
+@@ -1097,0 +1151,4 @@
++#if ORVEX_DORMANT_ASS_WARM_PROBE
++    _orvexDormantASSOwner = OrvexDiscoverDormantASSOwner(composedDrawable,
++                                                       _orvexCompositionContext != nil);
++#endif
+@@ -1766,0 +1824,31 @@
++#if ORVEX_COMPOSED_PUBLISHER && ORVEX_DORMANT_ASS_WARM_PROBE
++    // ORVEX_DORMANT_WARM_RENDER_BEGIN
++    if (!composedIntent && !sys->_orvexDormantASSAttempted && orvexDirectCVPX &&
++        sys->_orvexDormantASSOwner.isCurrent) {
++        @autoreleasepool {
++            OrvexLiveAssFrameKind kind = OrvexLiveAssFrameUnknown;
++            BOOL (^proof)(void) = OrvexCaptureLiveAssProof(vd, pic, fixtureSpu,
++                orvex_AssExpectedForDisplay(vd), &kind);
++            if (OrvexLiveAssFrameShape(kind, fixtureSpu != NULL,
++                    fixtureSpu ? fixtureSpu->i_order : 0,
++                    fixtureSpu ? fixtureSpu->regions.size : 0)) {
++                (void)OrvexTryDormantASSCandidate(sys->_orvexDormantASSOwner,
++                    proof, ^CMSampleBufferRef {
++                    sys->_orvexDormantASSAttempted = YES;
++                    OrvexVoutShadowAdapter *adapter = [[OrvexVoutShadowAdapter alloc] initWithSoftware:NO];
++                    OrvexComposeStatus status = OrvexComposeUnsupported;
++                    CMSampleBufferRef candidate = [adapter copyCandidateForDisplay:vd
++                        picture:pic subpicture:fixtureSpu original:sampleBuffer
++                        directCVPX:orvexDirectCVPX status:&status];
++                    if (status != OrvexComposeOK && candidate) {
++                        CFRelease(candidate);
++                        return NULL;
++                    }
++                    return candidate;
++                });
++            }
++        }
++    }
++    // ORVEX_DORMANT_WARM_RENDER_END
++#endif
++

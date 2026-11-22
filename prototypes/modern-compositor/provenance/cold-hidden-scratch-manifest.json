@@ -1,0 +1,10 @@
+{
+  "scope": "Owner-authorized one-shot hidden scratch layer; never continuous feed, controller, or public admission",
+  "patchSHA256": "ea0d884c34ebb70088be4f64a1a002c4a17f447514c0243c6422fb5b31072548",
+  "files": {
+    "modules/video_output/apple/VLCSampleBufferDisplay.m": {
+      "baseSHA256": "f679ebd95b512a186e45cbfaa6865a8d87ab25e69f3dd347a387fdf04af1c8b4",
+      "patchedSHA256": "9e32dca2edc3163448aababa2357d760b9c699d62645b666b7cf75638d767f90"
+    }
+  }
+}

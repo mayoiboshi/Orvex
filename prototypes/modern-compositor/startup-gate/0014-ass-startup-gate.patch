@@ -1,0 +1,130 @@
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -1,3 +1,9 @@
++#ifndef ORVEX_ASS_STARTUP_GATE
++#define ORVEX_ASS_STARTUP_GATE 0
++#endif
++#if ORVEX_ASS_STARTUP_GATE
++#import "OrvexASSStartupGate.h"
++#endif
+ #ifndef ORVEX_ASS_FIRST_FAILURE
+ #define ORVEX_ASS_FIRST_FAILURE 0
+ #endif
+@@ -963,6 +969,9 @@
+     filter_t *converter;
+ #if ORVEX_COMPOSED_PUBLISHER
+ #if ORVEX_ASS_FIXTURE_WITNESS
++#if ORVEX_ASS_STARTUP_GATE
++    OrvexASSStartupGate _orvexASSStartup;
++#endif
+     id<OrvexASSFixtureContext> _orvexASSContext;
+     __weak id<OrvexASSFixtureDrawable> _orvexASSDrawable;
+     NSUInteger _orvexASSPrerollCount;
+@@ -1287,11 +1296,41 @@
+                 }
+             }
+ #endif
++#if ORVEX_ASS_STARTUP_GATE
++            // ORVEX_STARTUP_PREPARE_BEGIN
++            if(sys->_orvexASSContext) {
++                uint32_t reason=0;BOOL abortBeforePrepare;
++                @synchronized(sys){abortBeforePrepare=sys->_orvexASSStartup.aborted || sys.formalClosed;}
++                @try {
++                    if(abortBeforePrepare)reason=120;
++                    else if(![sys.formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])reason=122;
++                    else [(id<OrvexPiPDrainPreparing>)sys.formalController formalPrepare:displayView.displayLayer
++                        drainSession:publisher.session generation:publisher.generation
++                        rendererEpoch:publisher.rendererEpoch sink:publisher];
++                } @catch(NSException *exception){VLC_UNUSED(exception);reason=123;}
++                BOOL bound=publisher.acceptedBinding!=nil && !publisher.revoked;
++                BOOL aborted;
++                @synchronized(sys){OrvexASSStartupFinish(&sys->_orvexASSStartup,bound && !reason && !sys.formalClosed);aborted=sys->_orvexASSStartup.aborted;}
++                if(aborted || !bound || reason) {
++#if ORVEX_ASS_FIRST_FAILURE
++                    if(!sys.formalClosed){OrvexASSFirstFailure f={};f.reason=reason?:121;OrvexASSRecord(sys->_orvexASSContext,f);}
++#endif
++                    [publisher revoke];
++                    // Controller-only real drain, including a bind that arrived
++                    // after the render-thread timeout. Never synthesize ACK.
++                    [sys.formalController formalClose];
++                }
++            }
++            // ORVEX_STARTUP_PREPARE_END
++            else
++#endif
++            {
+             if([sys.formalController conformsToProtocol:@protocol(OrvexPiPDrainPreparing)])
+                 [(id<OrvexPiPDrainPreparing>)sys.formalController formalPrepare:displayView.displayLayer
+                     drainSession:publisher.session generation:publisher.generation
+                     rendererEpoch:publisher.rendererEpoch sink:publisher];
+             else [publisher revoke];
++            }
+         } else
+         // ORVEX_PUBLISHER_PREPARE_END
+ #endif
+@@ -1339,7 +1378,12 @@
+ - (void)flushToResumeDecoding {
+ #if ORVEX_COMPOSED_PUBLISHER
+     if(_orvexCompositionContext) {
+-        if(self.displayLayer.status==AVQueuedSampleBufferRenderingStatusFailed || self.displayLayer.requiresFlushToResumeDecoding) [_orvexPublisher revoke];
++        if(self.displayLayer.status==AVQueuedSampleBufferRenderingStatusFailed || self.displayLayer.requiresFlushToResumeDecoding) {
++#if ORVEX_ASS_FIRST_FAILURE
++            if(_orvexPublisher&&!_orvexPublisher.revoked&&!self.formalClosed){OrvexASSFirstFailure f={};f.reason=124;f.status=(uint32_t)self.displayLayer.status;f.forced=self.displayLayer.requiresFlushToResumeDecoding;OrvexASSRecord(_orvexASSContext,f);}
++#endif
++            [_orvexPublisher revoke];
++        }
+         return; // Healthy foreground is unchanged; no failed-layer flush/reuse before drain.
+     }
+ #endif
+@@ -1545,6 +1589,22 @@
+     OrvexComposedPublisher *framePublisher;
+     @synchronized(sys) { framePublisher=sys->_orvexPublisher; }
+     BOOL composedIntent=sys->_orvexCompositionContext!=nil, composedSubmitted=NO;
++#if ORVEX_ASS_STARTUP_GATE
++    // ORVEX_STARTUP_FRAME_BEGIN
++    if(composedIntent && sys->_orvexASSContext) {
++        unsigned startup;BOOL wasAborted;
++        @synchronized(sys){wasAborted=sys->_orvexASSStartup.aborted;startup=OrvexASSStartupObserve(&sys->_orvexASSStartup,vlc_tick_now());framePublisher=sys->_orvexPublisher;}
++        if(startup==1)return; // No candidate, submit, finally-revoke or readiness.
++        if(startup==2){
++#if ORVEX_ASS_FIRST_FAILURE
++            if(!wasAborted&&!sys.formalClosed){OrvexASSFirstFailure f={};f.reason=120;f.mediaTick=pic->date;OrvexASSRecord(sys->_orvexASSContext,f);}
++#endif
++            [framePublisher revoke];
++            if(!framePublisher)return; // Late prepare still creates/retains the visual drain owner.
++        }
++    }
++    // ORVEX_STARTUP_FRAME_END
++#endif
+ #if ORVEX_ASS_FIXTURE_WITNESS
+     // Only pre-first-output forced preroll waits; never authorize a start from it.
+     // No clock/sample mutation, fake success, or stock/composed output switch.
+@@ -1919,7 +1979,12 @@
+     if(composedIntent) {
+ #if ORVEX_VISUAL_FALLBACK
+         // ORVEX_FALLBACK_OFFER_BEGIN
+-        if(!composedSubmitted)[framePublisher revoke];
++        if(!composedSubmitted){
++#if ORVEX_ASS_FIRST_FAILURE
++            if(framePublisher&&!framePublisher.revoked&&!sys.formalClosed){OrvexASSFirstFailure f={};f.reason=126;f.mediaTick=pic->date;OrvexASSRecord(sys->_orvexASSContext,f);}
++#endif
++            [framePublisher revoke];
++        }
+         if(frameFallback && (frameFallback.requested || framePublisher.revoked)) {
+             BOOL cueSupported=NO;
+             VLCSampleBufferSubpicture *cue=nil;
+--- a/publisher/OrvexComposedPublisher.mm
++++ b/publisher/OrvexComposedPublisher.mm
+@@ -97,7 +97,11 @@
+  OrvexOwnedCompositionEpoch *mailbox;OrvexPiPDrainBinding *binding;
+  @synchronized(self){_commitQueued=NO;if(self.revoked)return;mailbox=_mailbox;binding=_binding;}
+  id<OrvexComposedPublisherRenderer> renderer=_renderer;
+- if(![renderer orvexOwnsComposedPublisher:self]||binding.controller.contentSource.sampleBufferDisplayLayer!=_layer){[self revoke];return;}
++ if(![renderer orvexOwnsComposedPublisher:self]||binding.controller.contentSource.sampleBufferDisplayLayer!=_layer){
++#if ORVEX_ASS_FIRST_FAILURE
++  if(!self.revoked){OrvexASSFirstFailure f={};f.reason=125;OrvexASSRecord(_diagnosticContext,f);}
++#endif
++  [self revoke];return;}
+  OrvexOwnedCompositionTuple *tuple=[mailbox claimLatestForSession:_session generation:_generation renderer:renderer layer:_layer controller:binding.controller];
+  if(!tuple)return;
+  AVSampleBufferDisplayLayer *layer=_layer;UIView *sibling=_sibling;

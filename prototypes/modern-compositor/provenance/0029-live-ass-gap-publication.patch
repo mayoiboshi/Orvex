@@ -1,0 +1,112 @@
+--- a/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h
++++ b/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.h
+@@ -2,0 +3,13 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++typedef NS_ENUM(NSUInteger, OrvexLiveAssFrameKind) {
++ OrvexLiveAssFrameUnknown = 0,
++ OrvexLiveAssFrameCue,
++ OrvexLiveAssFrameGap,
++};
++static inline BOOL OrvexLiveAssFrameShape(OrvexLiveAssFrameKind kind, BOOL has,
++                                        int64_t order, NSUInteger count) {
++ if(kind==OrvexLiveAssFrameCue)return has&&count>0&&count<=16;
++ if(kind==OrvexLiveAssFrameGap)return !has&&!order&&!count;
++ return NO;
++}
++#endif
+@@ -16,0 +30 @@
++@property(nonatomic,readonly) OrvexLiveAssFrameKind liveAssFrameKind;
+@@ -35 +49 @@
+- liveAssProof:(BOOL (^)(void))proof
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind liveAssProof:(BOOL (^)(void))proof
+--- a/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm
++++ b/prototypes/modern-compositor/owned-publication/OrvexOwnedComposition.mm
+@@ -10 +10 @@
+- liveAssProof:(BOOL (^)(void))proof
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind liveAssProof:(BOOL (^)(void))proof
+@@ -19 +19 @@
+- liveAssProof:(BOOL (^)(void))proof
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind liveAssProof:(BOOL (^)(void))proof
+@@ -25,0 +26 @@
++  _liveAssFrameKind=kind;
+@@ -53 +54 @@
+- liveAssProof:(BOOL (^)(void))proof
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind liveAssProof:(BOOL (^)(void))proof
+@@ -64 +65 @@
+-  valid=valid&&has&&count&&proof&&proof();
++  valid=valid&&OrvexLiveAssFrameShape(kind,has,order,count)&&proof&&proof();
+@@ -71 +72 @@
+-      liveAssProof:proof
++      liveAssFrameKind:kind liveAssProof:proof
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.h
+@@ -45 +45 @@
+- liveAssProof:(BOOL (^)(void))proof
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind liveAssProof:(BOOL (^)(void))proof
+--- a/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
++++ b/prototypes/modern-compositor/publisher/OrvexComposedPublisher.mm
+@@ -1,0 +2,6 @@
++#if ORVEX_LIVE_ASS_PUBLICATION
++static BOOL OrvexCurrentLiveAssTuple(OrvexOwnedCompositionTuple *tuple) {
++ BOOL (^proof)(void)=tuple.liveAssProof;
++ return tuple&&OrvexLiveAssFrameShape(tuple.liveAssFrameKind,tuple.hasSubpicture,tuple.spuOrder,tuple.regionCount)&&proof&&proof();
++}
++#endif
+@@ -94 +100 @@
+- liveAssProof:(BOOL (^)(void))proof
++ liveAssFrameKind:(OrvexLiveAssFrameKind)kind liveAssProof:(BOOL (^)(void))proof
+@@ -101 +107 @@
+-  liveAssProof:proof
++  liveAssFrameKind:kind liveAssProof:proof
+@@ -124,2 +130 @@
+-  BOOL (^proof)(void)=tuple.liveAssProof;
+-  proofRejected=!proof||!proof();
++  proofRejected=!OrvexCurrentLiveAssTuple(tuple);
+@@ -141,2 +146,4 @@
+-  if(self.revoked || binding.controller.contentSource.sampleBufferDisplayLayer!=layer ||
+-     !tuple.liveAssProof()){[self revoke];return;}
++  if(self.revoked || binding!=self.acceptedBinding ||
++     ![renderer orvexOwnsComposedPublisher:self] ||
++     binding.controller.contentSource.sampleBufferDisplayLayer!=layer ||
++     !OrvexCurrentLiveAssTuple(tuple)){[self revoke];return;}
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -137,2 +137,6 @@
+-static BOOL (^OrvexCaptureLiveAssProof(const vlc_render_subpicture *render,
+-                                     struct orvex_ass_owner expected))(void) {
++static BOOL (^OrvexCaptureLiveAssProof(vout_display_t *display, const picture_t *picture,
++                                     const vlc_render_subpicture *render,
++                                     struct orvex_ass_owner expected,
++                                     OrvexLiveAssFrameKind *kind))(void) {
++    *kind=OrvexLiveAssFrameUnknown;
++    if (!expected.decoder || !expected.applied_epoch) return nil;
+@@ -142,2 +146,18 @@
+-    box->lease=orvex_AssProofHold(render, expected);
+-    if (!box->lease) return nil;
++    if (render) {
++        // A non-NULL but empty/failed/mixed render is not a natural gap.
++        box->lease=orvex_AssProofHold(render, expected);
++        if (box->lease) *kind=OrvexLiveAssFrameCue;
++    } else {
++        // NULL alone is not evidence. The real direct prepare callback must
++        // supply a positive witness for this exact picture and selected epoch.
++        const struct orvex_ass_gap gap=orvex_AssGapForDisplay(display,picture);
++        box->lease=gap.lease;
++        if (box->lease && gap.owner.decoder==expected.decoder &&
++            gap.owner.applied_epoch==expected.applied_epoch)
++            *kind=OrvexLiveAssFrameGap;
++    }
++    if (*kind==OrvexLiveAssFrameUnknown || !orvex_AssProofMatches(box->lease, expected)) {
++        *kind=OrvexLiveAssFrameUnknown;
++        return nil;
++    }
++    // Own only the reference/epoch, never picture, display or render borrows.
+@@ -1774,0 +1795 @@
++                liveAssFrameKind:OrvexLiveAssFrameUnknown
+@@ -1787 +1808,2 @@
+-                BOOL (^ownerProof)(void)=OrvexCaptureLiveAssProof(fixtureSpu,expected);
++                OrvexLiveAssFrameKind kind=OrvexLiveAssFrameUnknown;
++                BOOL (^ownerProof)(void)=OrvexCaptureLiveAssProof(vd,pic,fixtureSpu,expected,&kind);
+@@ -1802 +1824 @@
+-                        liveAssProof:liveProof
++                        liveAssFrameKind:kind liveAssProof:liveProof

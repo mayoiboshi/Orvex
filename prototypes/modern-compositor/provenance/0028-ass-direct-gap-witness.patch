@@ -1,0 +1,253 @@
+--- a/src/misc/subpicture.h
++++ b/src/misc/subpicture.h
+@@ -43,0 +44,4 @@
++struct orvex_ass_gap {
++    struct orvex_ass_lease *lease; /* caller owns one reference if populated */
++    struct orvex_ass_owner owner;
++};
+@@ -44,0 +49,6 @@
++struct vout_display_place_t;
++struct orvex_ass_gap orvex_AssGapForDisplay(struct vout_display_t *, const picture_t *);
++struct orvex_ass_gap vout_AssGap(vout_thread_t *, struct vout_display_t *, const picture_t *);
++struct vlc_render_subpicture *spu_RenderWithAssGap(spu_t *, const vlc_fourcc_t *,
++    const video_format_t *, const video_format_t *, bool, const struct vout_display_place_t *,
++    vlc_tick_t, vlc_tick_t, bool, struct orvex_ass_gap *);
+--- a/src/video_output/vout_subpictures.c
++++ b/src/video_output/vout_subpictures.c
+@@ -801,0 +802,31 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++/* Caller owns sys->lock through selection; no new FIFO lock is taken. */
++static struct orvex_ass_lease *SpuSelectedAssLeaseLocked(const spu_private_t *sys)
++{
++    const struct spu_channel *primary = NULL;
++    for (size_t i = 0; i < sys->channels.size; ++i)
++    {
++        const struct spu_channel *channel = &sys->channels.data[i];
++        if (!channel->clock)
++            continue;
++        if (primary || channel->order != VLC_VOUT_ORDER_PRIMARY)
++            return NULL;
++        primary = channel;
++    }
++    return primary ? primary->orvex_lease : NULL;
++}
++
++static bool OrvexAssRenderDateValid(vlc_tick_t date)
++{
++    return date != VLC_TICK_INVALID && date != VLC_TICK_MAX;
++}
++
++static struct orvex_ass_gap OrvexCaptureAssGap(struct orvex_ass_lease *lease,
++        struct orvex_ass_owner owner, bool healthy_empty)
++{
++    if (!healthy_empty || !orvex_AssProofMatches(lease, owner))
++        return (struct orvex_ass_gap){0};
++    return (struct orvex_ass_gap){orvex_AssLeaseHold(lease), owner};
++}
++#endif
++
+@@ -871 +902,5 @@
+-                      bool ignore_osd, size_t *subpicture_count)
++                      bool ignore_osd, size_t *subpicture_count
++#if ORVEX_ASS_SPU_PROVENANCE
++                      , bool *healthy_empty
++#endif
++                      )
+@@ -878,0 +914,6 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    bool trustworthy = healthy_empty && !ignore_osd &&
++        OrvexAssRenderDateValid(system_now) && OrvexAssRenderDateValid(render_subtitle_date);
++    if (healthy_empty)
++        *healthy_empty = false;
++#endif
+@@ -882,0 +924,5 @@
++    {
++#if ORVEX_ASS_SPU_PROVENANCE
++        if (healthy_empty)
++            *healthy_empty = trustworthy;
++#endif
+@@ -883,0 +930 @@
++    }
+@@ -902,0 +950,16 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        if (trustworthy)
++        {
++            spu_render_entry_t *entry;
++            vlc_vector_foreach_ref(entry, &channel->entries)
++            {
++                if (!OrvexAssRenderDateValid(entry->start) ||
++                    (entry->orgstop != VLC_TICK_INVALID &&
++                     !OrvexAssRenderDateValid(entry->stop)))
++                {
++                    trustworthy = false;
++                    break;
++                }
++            }
++        }
++#endif
+@@ -982,0 +1046,4 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        if (healthy_empty)
++            *healthy_empty = trustworthy;
++#endif
+@@ -2269,0 +2337,3 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++vlc_render_subpicture *spu_RenderWithAssGap(spu_t *spu,
++#else
+@@ -2270,0 +2341 @@
++#endif
+@@ -2278 +2349,5 @@
+-                         bool ignore_osd)
++                         bool ignore_osd
++#if ORVEX_ASS_SPU_PROVENANCE
++                         , struct orvex_ass_gap *gap
++#endif
++                         )
+@@ -2280,0 +2356,4 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    if (gap)
++        *gap = (struct orvex_ass_gap){0};
++#endif
+@@ -2351,0 +2431,6 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    bool healthy_empty = false;
++    struct orvex_ass_lease *lease = gap && external_scale && !ignore_osd
++        ? SpuSelectedAssLeaseLocked(sys) : NULL;
++    const struct orvex_ass_owner owner = orvex_AssLeaseCurrent(lease);
++#endif
+@@ -2356 +2441,5 @@
+-                             ignore_osd, &subpicture_count);
++                             ignore_osd, &subpicture_count
++#if ORVEX_ASS_SPU_PROVENANCE
++                             , owner.decoder ? &healthy_empty : NULL
++#endif
++                             );
+@@ -2358,0 +2448,4 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++        if (gap)
++            *gap = OrvexCaptureAssGap(lease, owner, healthy_empty);
++#endif
+@@ -2414,0 +2508,11 @@
++
++#if ORVEX_ASS_SPU_PROVENANCE
++vlc_render_subpicture *spu_Render(spu_t *spu, const vlc_fourcc_t *chroma_list,
++        const video_format_t *fmt_dst, const video_format_t *fmt_src,
++        bool spu_in_full_window, const vout_display_place_t *video_position,
++        vlc_tick_t system_now, vlc_tick_t render_subtitle_date, bool ignore_osd)
++{
++    return spu_RenderWithAssGap(spu, chroma_list, fmt_dst, fmt_src, spu_in_full_window,
++                               video_position, system_now, render_subtitle_date, ignore_osd, NULL);
++}
++#endif
+@@ -2485,2 +2588,0 @@
+-    struct orvex_ass_owner expected = {0};
+-    bool has_clocked = false;
+@@ -2488,13 +2590 @@
+-    for (size_t i = 0; i < sys->channels.size; ++i)
+-    {
+-        const struct spu_channel *channel = &sys->channels.data[i];
+-        if (!channel->clock)
+-            continue;
+-        if (has_clocked || channel->order != VLC_VOUT_ORDER_PRIMARY)
+-        {
+-            expected = (struct orvex_ass_owner){0};
+-            break;
+-        }
+-        has_clocked = true;
+-        expected = orvex_AssLeaseCurrent(channel->orvex_lease);
+-    }
++    const struct orvex_ass_owner expected = orvex_AssLeaseCurrent(SpuSelectedAssLeaseLocked(sys));
+--- a/src/video_output/video_output.c
++++ b/src/video_output/video_output.c
+@@ -380,0 +381,31 @@
++/* This borrow exists solely on the thread and dynamic extent of the exact
++ * prepare callback below, never on the renderer's queued/main lane. */
++struct orvex_ass_prepare {
++    vout_thread_t *vout;
++    vout_display_t *display;
++    const picture_t *picture;
++    struct orvex_ass_gap gap;
++};
++static _Thread_local const struct orvex_ass_prepare *orvex_ass_prepare;
++
++static void OrvexPrepareWithAssGap(vout_thread_t *vout, vout_display_t *display,
++        picture_t *picture, const vlc_render_subpicture *subpicture, vlc_tick_t date,
++        struct orvex_ass_gap gap)
++{
++    const struct orvex_ass_prepare prepare = {vout, display, picture, gap};
++    const struct orvex_ass_prepare *previous = orvex_ass_prepare;
++    orvex_ass_prepare = &prepare;
++    display->ops->prepare(display, picture, subpicture, date);
++    orvex_ass_prepare = previous;
++}
++
++struct orvex_ass_gap vout_AssGap(vout_thread_t *vout, vout_display_t *display,
++                                const picture_t *picture)
++{
++    const struct orvex_ass_prepare *prepare = orvex_ass_prepare;
++    if (!prepare || !picture || prepare->vout != vout || prepare->display != display ||
++        prepare->picture != picture || !orvex_AssProofMatches(prepare->gap.lease, prepare->gap.owner))
++        return (struct orvex_ass_gap){0};
++    return (struct orvex_ass_gap){orvex_AssLeaseHold(prepare->gap.lease), prepare->gap.owner};
++}
++
+@@ -1267 +1298,5 @@
+-                            vlc_render_subpicture **out_subpic)
++                            vlc_render_subpicture **out_subpic
++#if ORVEX_ASS_SPU_PROVENANCE
++                            , struct orvex_ass_gap *gap
++#endif
++                            )
+@@ -1269,0 +1305,4 @@
++#if ORVEX_ASS_SPU_PROVENANCE
++    if (filtered->b_force || filtered->date <= VLC_TICK_0)
++        gap = NULL;
++#endif
+@@ -1419,3 +1458,12 @@
+-        *out_subpic = RenderSPUs(sys, vd->info.subpicture_chromas, &fmt_spu_rot,
+-                                 system_now, render_subtitle_date,
+-                                 false, spu_in_full_window, video_place);
++    {
++#if ORVEX_ASS_SPU_PROVENANCE
++        if (gap && sys->spu && !sys->pause.is_on && !todisplay->b_force && todisplay->date > VLC_TICK_0)
++            *out_subpic = spu_RenderWithAssGap(sys->spu, vd->info.subpicture_chromas,
++                    &fmt_spu_rot, vd->source, spu_in_full_window, video_place,
++                    system_now, render_subtitle_date, false, gap);
++        else
++#endif
++            *out_subpic = RenderSPUs(sys, vd->info.subpicture_chromas, &fmt_spu_rot,
++                                     system_now, render_subtitle_date,
++                                     false, spu_in_full_window, video_place);
++    }
+@@ -1453 +1501,8 @@
+-    int ret = PrerenderPicture(sys, filtered, &todisplay, &subpic);
++#if ORVEX_ASS_SPU_PROVENANCE
++    struct orvex_ass_gap gap = {0};
++#endif
++    int ret = PrerenderPicture(sys, filtered, &todisplay, &subpic
++#if ORVEX_ASS_SPU_PROVENANCE
++                               , render_type == RENDER_PICTURE_NORMAL ? &gap : NULL
++#endif
++                               );
+@@ -1479,0 +1535,4 @@
++    {
++#if ORVEX_ASS_SPU_PROVENANCE
++        OrvexPrepareWithAssGap(&sys->obj, vd, todisplay, subpic, system_pts, gap);
++#else
+@@ -1480,0 +1540,5 @@
++#endif
++    }
++#if ORVEX_ASS_SPU_PROVENANCE
++    orvex_AssLeaseRelease(gap.lease);
++#endif
+--- a/src/video_output/vout_wrapper.c
++++ b/src/video_output/vout_wrapper.c
+@@ -56,0 +57,8 @@
++struct orvex_ass_gap orvex_AssGapForDisplay(vout_display_t *display,
++                                          const picture_t *picture)
++{
++    if (!display || display->owner.viewpoint_moved != VoutViewpointMoved || !display->owner.sys)
++        return (struct orvex_ass_gap){0};
++    return vout_AssGap(display->owner.sys, display, picture);
++}
++

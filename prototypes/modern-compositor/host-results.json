@@ -1,0 +1,59 @@
+{
+  "results": [
+    {
+      "backend": "software",
+      "benchmarks": [
+        {
+          "height": 360,
+          "contextCreations": 1,
+          "p50ms": 0.4480000352486968,
+          "width": 640,
+          "p95ms": 0.5813749739900231,
+          "measuredFrames": 30,
+          "maxms": 3.2998333917930722
+        },
+        {
+          "height": 1080,
+          "contextCreations": 1,
+          "p50ms": 1.2712916359305382,
+          "width": 1920,
+          "p95ms": 2.5566249387338758,
+          "measuredFrames": 30,
+          "maxms": 4.295874969102442
+        }
+      ],
+      "outputPoolLimit": 3
+    },
+    {
+      "backend": "Metal",
+      "benchmarks": [
+        {
+          "height": 360,
+          "contextCreations": 1,
+          "p50ms": 0.48420834355056286,
+          "width": 640,
+          "p95ms": 0.8959999540820718,
+          "measuredFrames": 30,
+          "maxms": 0.975083326920867
+        },
+        {
+          "height": 1080,
+          "contextCreations": 1,
+          "p50ms": 1.4387499541044235,
+          "width": 1920,
+          "p95ms": 1.974874990992248,
+          "measuredFrames": 30,
+          "maxms": 4.388374974951148
+        }
+      ],
+      "outputPoolLimit": 3
+    }
+  ],
+  "deviceTest": false,
+  "assertions": 496,
+  "syntheticOnly": true,
+  "sourceSHA256": {
+    "prototypes/modern-compositor/OrvexFixedCompositor.mm": "16c593a17a3e788bf6ccbf88fad007cdae2f4d4ded342fa2f954c0361ec1d737",
+    "prototypes/modern-compositor/CompositorHost.mm": "cd2dc7a447c5625b66f5156dfa428f53087ec9ff42268b2bec2b52af6266c133"
+  }
+}
