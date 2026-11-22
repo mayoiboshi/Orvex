@@ -95,9 +95,9 @@ import {
   type FolderRootV1,
 } from './src/media/folderLibrary';
 import {folderAccess} from './src/media/folderAccess';
-import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, resolveFolderMediaId} from './src/media/referenceCatalog';
+import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, removeReferenceSource, resolveFolderMediaId} from './src/media/referenceCatalog';
 import {attachReferenceAccess, folderCanonicalHint, mediaForFolderEntry, uniqueCanonicalQueue} from './src/media/referenceAccess';
-import {loadFileReferenceGrants, saveFileReferenceGrant, type FileReferenceGrant} from './src/media/fileReferenceStore';
+import {loadFileReferenceGrants, removeFileReferenceGrant, saveFileReferenceGrant, type FileReferenceGrant} from './src/media/fileReferenceStore';
 import { AnimeMetadataSheet } from './src/metadata/AnimeMetadataSheet';
 import { MetadataController, type MetadataControllerSnapshot } from './src/metadata/metadataController';
 import { MetadataSettingsControls } from './src/metadata/MetadataSettingsControls';
@@ -878,6 +878,57 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     }
   }
 
+  async function removeDeadReferenceMedia(mediaId: string, sourceId?: string) {
+    if (catalogResetLock.current) return;
+    const operationEpoch = catalogEpochRef.current;
+    await serializeCatalog(async () => {
+      if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+      if (sourceId) {
+        await removeFileReferenceGrant(sourceId).catch(() => undefined);
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+        if (sourceId in referenceGrantsRef.current) {
+          const rest = {...referenceGrantsRef.current};
+          delete rest[sourceId];
+          referenceGrantsRef.current = rest;
+          setReferenceGrants(rest);
+        }
+      }
+      const nextLibrary = removeReferenceSource(libraryRef.current, mediaId, sourceId);
+      await publishCatalog(nextLibrary, operationEpoch);
+    });
+  }
+
+  async function removeFolderRoot(root: FolderRootV1) {
+    if (catalogResetLock.current || folderBusy) return;
+    const operation = ++folderOperationRef.current;
+    const operationEpoch = catalogEpochRef.current;
+    setFolderBusy(true);
+    setFolderIssue('');
+    try {
+      await revokeSubtitleDirectoryRootTrust(root.id);
+      await serializeCatalog(async () => {
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== operation) return;
+        const nextIndex: FolderLibraryV1 = {
+          schemaVersion: 1,
+          roots: folderIndexRef.current.roots.filter(item => item.id !== root.id),
+          entries: folderIndexRef.current.entries.filter(item => item.rootId !== root.id),
+        };
+        await saveFolderLibrary(nextIndex);
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== operation) return;
+        folderIndexRef.current = nextIndex;
+        setFolderIndex(nextIndex);
+        const nextLibrary = pruneRemovedFolderEntries(libraryRef.current, root.id, new Set());
+        await publishCatalog(nextLibrary, operationEpoch);
+      });
+    } catch (error) {
+      if (folderOperationRef.current === operation) {
+        setFolderIssue(error instanceof Error ? error.message : '移除文件夹失败');
+      }
+    } finally {
+      if (folderOperationRef.current === operation) setFolderBusy(false);
+    }
+  }
+
   const handlePlaybackEventRef = useRef<(event: PlaybackEvent) => void>(() => {});
   handlePlaybackEventRef.current = event => {
     if (catalogResetLock.current) return;
@@ -1026,7 +1077,12 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           if (attempt !== referenceOpenSequence.current || epoch !== catalogEpochRef.current || catalogResetLock.current) return;
           if (resolved.folderGrant && resolved.folderPath) {
             openPlayer({...resolved, fileGrant: undefined}, positionMs, queue, queueIndex, queueMove, queueKind, true);
-          } else Alert.alert('视频引用暂不可用', '请重新选择原视频授权；现有记录和进度保留。');
+          } else {
+            Alert.alert('视频引用暂不可用', '原文件可能已被移动或删除。你可以从媒体库移除此条目，或保留记录后重新授权原文件。', [
+              {text: '保留', style: 'cancel'},
+              {text: '从媒体库移除', style: 'destructive', onPress: () => { removeDeadReferenceMedia(resolved.id, sourceId).catch(() => undefined); }},
+            ]);
+          }
         });
         return;
       }
@@ -1341,6 +1397,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             onCancelFolderScan={cancelFolderScan}
             onScanFolderRoot={scanFolderRoot}
             onReauthorizeFolderRoot={reauthorizeFolderRoot}
+            onRemoveFolderRoot={removeFolderRoot}
             media={availableLibraryMedia}
             works={currentWorks}
             history={library.history}
@@ -1804,6 +1861,7 @@ function LibraryPage({
   onCancelFolderScan,
   onScanFolderRoot,
   onReauthorizeFolderRoot,
+  onRemoveFolderRoot,
 }: {
   dark: boolean;
   foreground: string;
@@ -1838,12 +1896,13 @@ function LibraryPage({
   onCancelFolderScan: () => void;
   onScanFolderRoot: (root: FolderRootV1) => void;
   onReauthorizeFolderRoot: (root: FolderRootV1) => void;
+  onRemoveFolderRoot?: (root: FolderRootV1) => void;
 }) {
   const [browsingRootId, setBrowsingRootId] = useState<string | null>(null);
   const [browsingPath, setBrowsingPath] = useState('');
   const [librarySearchRowSize, setLibrarySearchRowSize] = useState(librarySearchMenuMinSize);
-  const folderActionsRef = useRef({roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot});
-  folderActionsRef.current = {roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot};
+  const folderActionsRef = useRef({roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot});
+  folderActionsRef.current = {roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot};
   const filteredMedia = sortLibraryMedia(
     filterAnimeLibraryMedia(media, history, query, onlyUnplayed, metadataRecords),
     sortField,
@@ -1907,13 +1966,28 @@ function LibraryPage({
           compactLibrary={compactLibrary} onCompactLibraryChange={onCompactLibraryChange}
           sortField={sortField} onSortFieldChange={onSortFieldChange}
           sortDescending={sortDescending} onSortDirectionChange={onSortDirectionChange}
-          folders={folderRoots.map(root => ({id: root.id, name: root.name,
-            count: folderEntries.filter(entry => entry.rootId === root.id && !entry.directory).length,
-            issue: root.issue, active: browsingRootId === root.id}))}
+          folders={folderRoots.map((root, index) => {
+            const rootEntries = folderEntries.filter(entry => entry.rootId === root.id);
+            const duplicateName = folderRoots.filter(item => item.name === root.name).length > 1;
+            const hintEntry = duplicateName
+              ? (rootEntries.find(entry => entry.directory) ?? rootEntries[0])
+              : undefined;
+            const hint = duplicateName
+              ? (hintEntry ? hintEntry.path.split('/')[0] : `#${index + 1}`)
+              : '';
+            return {
+              id: root.id,
+              name: hint ? `${root.name} · ${hint}` : root.name,
+              count: rootEntries.filter(entry => !entry.directory).length,
+              issue: root.issue,
+              active: browsingRootId === root.id,
+            };
+          })}
           folderBusy={folderBusy}
           onBrowseFolder={(id: string) => {const current = folderActionsRef.current; if (!current.libraryReady || !current.roots.some(root => root.id === id)) return; setBrowsingRootId(id); setBrowsingPath('');}}
           onScanFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy) current.scan(root);}}
           onReauthorizeFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy) current.reauthorize(root);}}
+          onRemoveFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy && current.remove) { if (browsingRootId === id) { setBrowsingRootId(null); setBrowsingPath(''); } current.remove(root); }}}
         />
       </View>
       {folderBusy && folderScanProgress ? (

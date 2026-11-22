@@ -31,4 +31,5 @@ export type LibraryOptionsMenuProps = {
   onBrowseFolder: (id: string) => void;
   onScanFolder: (id: string) => void;
   onReauthorizeFolder: (id: string) => void;
+  onRemoveFolder?: (id: string) => void;
 };

@@ -89,3 +89,24 @@ export function pruneRemovedFolderEntries(
     catalogSources: remainingSources,
   });
 }
+
+/** Remove a dead single-file reference source and its media row unless another source backs it. */
+export function removeReferenceSource(
+  state: LibraryStateV1,
+  mediaId: string,
+  sourceId?: string,
+): LibraryStateV1 {
+  const remainingSources = (state.catalogSources ?? []).filter(
+    source => !(source.kind === 'reference' && (sourceId ? source.sourceId === sourceId : source.mediaId === mediaId)),
+  );
+  const referencedMediaIds = new Set(remainingSources.map(source => source.mediaId));
+  const nextMedia = state.media.filter(row => row.id !== mediaId || referencedMediaIds.has(row.id));
+  if (nextMedia.length === state.media.length && remainingSources.length === (state.catalogSources ?? []).length) {
+    return state;
+  }
+  return parseLibraryState({
+    ...state,
+    media: nextMedia,
+    catalogSources: remainingSources,
+  });
+}

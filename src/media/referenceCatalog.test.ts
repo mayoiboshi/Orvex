@@ -1,5 +1,5 @@
 import {checkpointPlayback, emptyLibraryState, parseLibraryState} from './libraryState';
-import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, resolveFolderMediaId} from './referenceCatalog';
+import {canonicalCandidates, ingestReference, pruneRemovedFolderEntries, reconcileFolderMedia, removeReferenceSource, resolveFolderMediaId} from './referenceCatalog';
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const identity = 'v1:document:volume-A:42';
 const reference = {sourceId: id(3), proposedMediaId: id(1), name: 'episode.mkv', importedAtMs: 1, canonicalIdentity: identity};
@@ -78,4 +78,11 @@ test('pruneRemovedFolderEntries removes deleted folder media unless backed by an
   const withTwoSources = reconcileFolderMedia(sharedRef.state, {...folder, entryId: '00000000-0000-4000-8000-000000000009', path: 'other.mkv'});
   const prunedShared = pruneRemovedFolderEntries(withTwoSources.state, folder.rootId, new Set());
   expect(prunedShared.media.map(row => row.id)).toEqual([sharedRef.mediaId]);
+});
+
+test('removeReferenceSource removes dead single-file reference unless another source backs it', () => {
+  const added = ingestReference(emptyLibraryState(), reference);
+  const removed = removeReferenceSource(added.state, added.mediaId, reference.sourceId);
+  expect(removed.media).toEqual([]);
+  expect(removed.catalogSources).toBeUndefined();
 });

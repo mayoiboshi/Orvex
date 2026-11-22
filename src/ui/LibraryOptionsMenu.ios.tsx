@@ -54,14 +54,16 @@ export function LibraryOptionsMenu(p: LibraryOptionsMenuProps) {
       </Section>
       <Section title="已授权文件夹">
         {p.folders.length === 0 ? <Button label="暂无已授权文件夹" systemImage="folder" modifiers={[disabled(true)]} /> : p.folders.map(folder => (
-          <Menu key={folder.id} label={`${folder.name}${folder.active ? ' · 当前' : ''}`} systemImage="folder" modifiers={[menuOrder('fixed')]}>
-            <Button label={`${folder.count} 个视频${folder.issue ? ' · 需要检查授权' : ''}`} modifiers={[disabled(true)]} />
+          <Menu key={folder.id} label={`${folder.name}（${folder.count} 个视频）${folder.issue ? ' · 需处理' : ''}${folder.active ? ' · 当前' : ''}`} systemImage="folder" modifiers={[menuOrder('fixed')]}>
+            <Button label={`${folder.count} 个视频${folder.issue ? ` · ${folder.issue}` : ''}`} modifiers={[disabled(true)]} />
             <Button label="浏览文件夹" systemImage="folder" modifiers={[disabled(!p.libraryReady)]}
               onPress={() => { if (p.libraryReady) p.onBrowseFolder(folder.id); }} />
             <Button label="重新扫描" systemImage="arrow.clockwise" modifiers={[disabled(!p.libraryReady || p.folderBusy)]}
               onPress={() => { if (p.libraryReady && !p.folderBusy) p.onScanFolder(folder.id); }} />
             <Button label="重新授权" systemImage="key" modifiers={[disabled(!p.libraryReady || p.folderBusy)]}
               onPress={() => { if (p.libraryReady && !p.folderBusy) p.onReauthorizeFolder(folder.id); }} />
+            {p.onRemoveFolder ? <Button label="移除文件夹" systemImage="trash" role="destructive" modifiers={[disabled(!p.libraryReady || p.folderBusy)]}
+              onPress={() => { if (p.libraryReady && !p.folderBusy) p.onRemoveFolder?.(folder.id); }} /> : null}
           </Menu>
         ))}
       </Section>
