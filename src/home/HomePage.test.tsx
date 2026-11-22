@@ -6,7 +6,7 @@ import {homeStyles} from './homeStyles';
 import type {AnimeMetadataRecord} from '../metadata/animeModels';
 import {MediaCover} from '../ui/mediaComponents';
 
-const media = Array.from({length: 4}, (_, index) => ({
+const media = Array.from({length: 8}, (_, index) => ({
   id: `fixture-${index}`, relativePath: `Imports/fixture-${index}.mp4`,
   name: `Fixture ${index}.mp4`, importedAtMs: index,
 }));
@@ -14,7 +14,7 @@ const history = media.map((item, index) => ({
   mediaId: item.id, positionMs: 50_000, durationMs: 100_000, updatedAtMs: 10 - index,
 }));
 
-test('homepage presents one hero and two compact resumes while preserving callbacks', async () => {
+test('homepage presents one hero and up to six horizontal compact resumes while preserving callbacks', async () => {
   const onResume = jest.fn();
   const onPlayMedia = jest.fn();
   const onOpenLibrary = jest.fn();
@@ -31,13 +31,13 @@ test('homepage presents one hero and two compact resumes while preserving callba
   try {
     expect(renderer.root.findAllByProps({testID: 'home-storage-issue'}).length).toBeGreaterThan(0);
     const covers = renderer.root.findAllByType(MediaCover);
-    expect(covers.filter(cover => cover.props.backdrop)).toHaveLength(3);
+    expect(covers.filter(cover => cover.props.backdrop)).toHaveLength(7);
     expect(JSON.stringify(renderer.toJSON())).not.toContain('CONTINUE WATCHING');
     expect(renderer.root.findByProps({testID: 'home-hero-title'}).props.children).toBe('Fixture 0');
     expect(renderer.root.findByProps({testID: 'home-hero-timing'}).props.children).toBe('已观看 0:50 · 剩余 0:50');
     expect(renderer.root.findByProps({testID: 'home-hero-cta'}).findAll(node => typeof node.props.children === 'string' && node.props.children.includes('已观看'))).toHaveLength(0);
     expect(renderer.root.findAllByProps({testID: 'home-hero-gradient'}).length).toBeGreaterThan(0);
-    expect(covers.filter(cover => cover.props.poster)).toHaveLength(8);
+    expect(covers.filter(cover => cover.props.poster)).toHaveLength(16);
     const press = async (label: string) => {
       const button = renderer.root.findAllByProps({accessibilityLabel: label}).find(node => typeof node.props.onPress === 'function');
       expect(button).toBeDefined();
@@ -47,9 +47,11 @@ test('homepage presents one hero and two compact resumes while preserving callba
     expect(onResume).toHaveBeenLastCalledWith(media[0]);
     await press(`继续播放 ${media[1].name}`);
     expect(onResume).toHaveBeenLastCalledWith(media[1]);
-    expect(renderer.root.findAllByProps({accessibilityLabel: `继续播放 ${media[3].name}`})).toHaveLength(0);
-    await press(`播放 ${media[3].name}`);
-    expect(onPlayMedia).toHaveBeenLastCalledWith(media[3]);
+    await press(`继续播放 ${media[6].name}`);
+    expect(onResume).toHaveBeenLastCalledWith(media[6]);
+    expect(renderer.root.findAllByProps({accessibilityLabel: `继续播放 ${media[7].name}`})).toHaveLength(0);
+    await press(`播放 ${media[7].name}`);
+    expect(onPlayMedia).toHaveBeenLastCalledWith(media[7]);
     await press('打开本地媒体库');
     expect(onOpenLibrary).toHaveBeenCalledTimes(1);
   } finally {
@@ -103,12 +105,10 @@ test('continue work title separates episode without trusting stale matches or st
   expect(homeWatchedCaption(0, NaN)).toBe('');
 });
 
-test('continue artwork cards use shared side-by-side columns with bounded iPad width', () => {
-  expect((homeStyles.resumeCards as ViewStyle).flexDirection).toBe('row');
-  expect((homeStyles.resumeCards as ViewStyle).flexWrap).toBeUndefined();
+test('continue artwork cards use horizontal 16:9 rail with hero inline progress row', () => {
+  expect((homeStyles.continueRailContent as ViewStyle).flexDirection).toBe('row');
+  expect((homeStyles.heroPlayRow as ViewStyle).flexDirection).toBe('row');
+  expect((homeStyles.heroPlayRow as ViewStyle).alignItems).toBe('center');
   expect((homeStyles.resumeCard as ViewStyle).flexDirection).toBeUndefined();
-  expect((homeStyles.resumeCardSlot as ViewStyle).maxWidth).toBe(210);
-  expect((homeStyles.resumeCardSlot as ViewStyle).width).toBe('46%');
-  expect((homeStyles.resumeArtwork as ViewStyle).aspectRatio).toBe(1.68);
-  expect((homeStyles.heroPlayRow as ViewStyle).flexDirection).toBeUndefined();
+  expect((homeStyles.resumeArtwork as ViewStyle).aspectRatio).toBeCloseTo(16 / 9);
 });

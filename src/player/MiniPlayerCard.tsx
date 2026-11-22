@@ -61,7 +61,7 @@ export function MiniPlayerCard({
             accessibilityElementsHidden
             importantForAccessibility="no"
             symbolName="play.fill"
-            pointSize={18}
+            pointSize={16}
             weight={2}
             tintHex={accent}
             style={styles.miniPlayerArtworkGlyph}
@@ -85,9 +85,6 @@ export function MiniPlayerCard({
           <Text testID="mini-player-status" numberOfLines={1} style={[styles.miniPlayerStatus, {color: secondary}]}>
             {status} · {formatTime(positionMs)}{durationMs > 0 ? ` / ${formatTime(durationMs)}` : ''}
           </Text>
-          <View style={styles.miniPlayerProgressTrack}>
-            <View style={[styles.miniPlayerProgressFill, {width: `${progress * 100}%`, backgroundColor: accent}]} />
-          </View>
         </View>
       </Pressable>
       <Pressable
@@ -102,15 +99,18 @@ export function MiniPlayerCard({
           accessibilityElementsHidden
           importantForAccessibility="no"
           symbolName={playing ? 'pause.fill' : 'play.fill'}
-          pointSize={20}
+          pointSize={19}
           weight={2}
-          tintHex={accent}
+          tintHex={foreground}
           style={styles.miniPlayerTransportGlyph}
         />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="关闭迷你播放器" onPress={onClose} style={styles.miniPlayerTransport}>
-        <OrvexSymbol accessibilityElementsHidden importantForAccessibility="no" symbolName="xmark" pointSize={18} weight={2} tintHex={secondary} style={styles.miniPlayerTransportGlyph} />
+        <OrvexSymbol accessibilityElementsHidden importantForAccessibility="no" symbolName="xmark" pointSize={17} weight={2} tintHex={secondary} style={styles.miniPlayerTransportGlyph} />
       </Pressable>
+      <View style={styles.miniPlayerProgressTrack}>
+        <View style={[styles.miniPlayerProgressFill, {width: `${progress * 100}%`, backgroundColor: accent}]} />
+      </View>
     </GlassCard>
   );
 }

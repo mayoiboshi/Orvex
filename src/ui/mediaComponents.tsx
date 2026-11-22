@@ -67,6 +67,7 @@ export function SectionHeading({
   action,
   foreground,
   secondary,
+  accent,
   onAction,
   compactHome = false,
 }: {
@@ -74,6 +75,7 @@ export function SectionHeading({
   action: string;
   foreground: string;
   secondary: string;
+  accent?: string;
   onAction?: () => void;
   compactHome?: boolean;
 }) {
@@ -82,7 +84,7 @@ export function SectionHeading({
       <Text accessibilityRole="header" style={[styles.sectionTitle, compactHome && styles.sectionTitleHomeWide, { color: foreground }]}>{title}</Text>
       {onAction ? (
         <Pressable accessibilityRole="button" onPress={onAction} style={styles.sectionActionHitArea}>
-          <Text style={[styles.sectionAction, compactHome && styles.sectionActionHomeWide, { color: '#91B5FF' }]}>
+          <Text style={[styles.sectionAction, compactHome && styles.sectionActionHomeWide, { color: accent ?? '#2F6BFF' }]}>
             {action}
           </Text>
         </Pressable>
@@ -128,19 +130,24 @@ export function PrimaryButton({
   label,
   symbolName,
   accent,
+  labelColor,
+  style,
   onPress,
 }: {
   label: string;
   symbolName?: string;
   accent: string;
+  labelColor?: string;
+  style?: object;
   onPress: () => void;
 }) {
+  const foreground = labelColor ?? '#FFFFFF';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => onPress()}
-      style={[styles.primaryButton, { backgroundColor: accent }]}
+      style={[styles.primaryButton, { backgroundColor: accent }, style]}
     >
       {symbolName ? (
         <OrvexSymbol
@@ -149,11 +156,11 @@ export function PrimaryButton({
           symbolName={symbolName}
           pointSize={17}
           weight={2}
-          tintHex="#10192A"
+          tintHex={foreground}
           style={styles.primaryButtonSymbol}
         />
       ) : null}
-      <Text style={styles.primaryButtonLabel}>{label}</Text>
+      <Text style={[styles.primaryButtonLabel, { color: foreground }]}>{label}</Text>
     </Pressable>
   );
 }

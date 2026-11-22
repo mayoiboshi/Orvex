@@ -10,7 +10,6 @@ import {CatalogResetRecoveryError, loadCatalogRecords, resetCatalogRecords} from
 import {OrvexEdgeBackView} from './src/native/OrvexEdgeBackView';
 import {LibraryOptionsMenu} from './src/ui/LibraryOptionsMenu';
 import {librarySearchMenuMinSize} from './src/ui/libraryGeometry';
-import {HomeGlassButton} from './src/ui/HomeGlassButton';
 import {allocateProjectionInstance} from './src/media/projectionRevision';
 import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
 import {buildHomeViewModel} from './src/home/homeViewModel';
@@ -22,7 +21,15 @@ import {formatTime, localMediaCaption} from './src/media/displayFormat';
 import {styles} from './src/ui/styles';
 import {LibraryImportMenu} from './src/ui/LibraryImportMenu';
 import {ImportToast, type ImportCounts} from './src/ui/ImportToast';
-import {BrandHeading} from './src/ui/BrandHeading';
+import {
+  FilterChipV2,
+  GroupedListV2,
+  GroupedRowDivider,
+  GroupedRowIcon,
+  PageHeaderV2,
+  SegmentedControlV2,
+  TopActionCapsule,
+} from './src/ui/V2Chrome';
 import {playbackHistoryCaption} from './src/media/playbackDisplay';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Slider from '@react-native-community/slider';
@@ -156,6 +163,12 @@ function libraryPageInset(width: number): number {
   return width < 600 ? 20 : 36;
 }
 
+const HOME_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
+
+function formatHomeDateSubtitle(date: Date = new Date()): string {
+  return `${HOME_WEEKDAYS[date.getDay()]} · ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+}
+
 function App() {
   const systemScheme = useColorScheme();
   const dark = systemScheme === 'dark';
@@ -177,8 +190,8 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const systemTabs = Platform.OS === 'ios' && !Platform.isPad;
   const [settingsDepth, setSettingsDepth] = useState(0);
   const [nativeTabInset, setNativeTabInset] = useState(0);
-  const [tabBarHeight, setTabBarHeight] = useState(wide ? 56 : 72);
-  const [miniPlayerHeight, setMiniPlayerHeight] = useState(80);
+  const [tabBarHeight, setTabBarHeight] = useState(wide ? 48 : 72);
+  const [miniPlayerHeight, setMiniPlayerHeight] = useState(56);
   const recentGridLayout = homeRecentGridLayout(width, fontScale);
   const recentCardWidth = recentGridLayout.cardWidth;
   const [tab, setTab] = useState<Tab>('home');
@@ -1230,7 +1243,6 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       playing: observedPlayingRef.current !== true,
     });
   }
-  const tabTitle = tabs.find(item => item.id === tab)?.label ?? '首页';
   const homeModel = useMemo(() => buildHomeViewModel(availableLibraryMedia, library.history, metadataSnapshot.state.records, showContinue), [availableLibraryMedia, library.history, metadataSnapshot.state.records, showContinue]);
   const floatingPlayerVisible = Boolean(miniPlayerEnabled && activePlayerMedia && !playerOpen);
   const tabOccupiedInset = systemTabs ? (nativeTabInset || insets.bottom + 64) : Math.max(insets.bottom, 12) + tabBarHeight;
@@ -1307,13 +1319,17 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       [{text:'取消',style:'cancel'}, {text:'清空记录',style:'destructive',onPress:()=>{if (confirmedEpoch === catalogEpochRef.current) {clearCatalogRecords();}}}]);
   }
 
-  // Align only the brand with home; preserve each page's content/grid insets.
-  const brandInsetStyle = {marginLeft: Math.min(48, Math.max(16, width * 0.04)) - pageInset};
-  const brandHeader = (
-    <View testID="orvex-brand-wrapper" style={[styles.header, brandInsetStyle, tab === 'home' && !wide && styles.headerHome]}>
-      <BrandHeading accent={accent} color={secondary} />
-    </View>
-  );
+  function confirmClearHistory() {
+    if (!libraryReady || libraryRef.current.history.length === 0) return;
+    Alert.alert(
+      '清空播放记录？',
+      '将移除播放历史列表与各视频已记录的观看进度，已导入的视频文件、文件夹与 Bangumi 资料均保留。',
+      [
+        {text: '取消', style: 'cancel'},
+        {text: '清空', style: 'destructive', onPress: () => updateLibrary({...libraryRef.current, history: []})},
+      ],
+    );
+  }
 
   return (
     <OrvexGlassSurfaceProvider
@@ -1342,10 +1358,10 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           {
             paddingTop:
               wide && !sourceHiddenForPlayer
-                ? Math.max(insets.top, 64)
+                ? Math.max(insets.top, 44)
                 : !sourceHiddenForPlayer
-                  ? Math.max(insets.top, 18) + 20
-                : Math.max(insets.top, 18),
+                  ? Math.max(insets.top, 18) + 8
+                  : Math.max(insets.top, 18),
             paddingBottom: sourceHiddenForPlayer
               ? Math.max(insets.bottom, 28)
               : rootSourceBottomInset + 24,
@@ -1355,27 +1371,95 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {!(systemTabs && tab === 'settings') ? <View style={[styles.pageHeading, styles.homePageHeading, styles.compactRootHeading, brandInsetStyle]}>
-          <View testID={`${tab}-heading-copy`} style={styles.homePageHeadingCopy}>
-            <BrandHeading pageTitle={tabTitle} titleTestID={`${tab}-page-title`} accent={accent} color={foreground} />
-          </View>
-          {tab === 'home' ? (
-            <View style={styles.homeActions}>
-              <HomeGlassButton
-                iconOnly
-                label="自定义首页"
-                dark={dark}
-                tintColor={secondary}
-                onPress={() => setHomeCustomizeVisible(true)}
-              />
-            </View>
-          ) : tab === 'library' && !sourceHiddenForPlayer ? (
-            <View testID="library-import-menu" style={styles.homeActions}>
-              <LibraryImportMenu dark={dark} tintColor={secondary}
-                onImportVideo={() => {pickVideoReference();}} onImportFolder={addFolderRoot} />
-            </View>
-          ) : null}
-        </View> : null}
+        {!(systemTabs && tab === 'settings') ? (
+          tab === 'home' ? (
+            <PageHeaderV2
+              title="Orvex"
+              titleTestID="home-page-title"
+              subtitle={formatHomeDateSubtitle()}
+              dark={dark}
+              right={
+                <TopActionCapsule
+                  dark={dark}
+                  items={[
+                    {
+                      key: 'search',
+                      label: '搜索媒体库',
+                      symbolName: 'magnifyingglass',
+                      tintHex: foreground,
+                      onPress: () => setTab('library'),
+                    },
+                    {
+                      key: 'customize',
+                      label: '自定义首页',
+                      symbolName: 'slider.horizontal.3',
+                      tintHex: foreground,
+                      onPress: () => setHomeCustomizeVisible(true),
+                    },
+                    {
+                      key: 'import',
+                      label: '导入媒体',
+                      customSlot: (
+                        <View testID="home-import-menu">
+                          <LibraryImportMenu
+                            embedded
+                            dark={dark}
+                            tintColor={foreground}
+                            onImportVideo={() => {pickVideoReference();}}
+                            onImportFolder={addFolderRoot}
+                          />
+                        </View>
+                      ),
+                    },
+                  ]}
+                />
+              }
+            />
+          ) : tab === 'library' ? (
+            <PageHeaderV2
+              title="媒体库"
+              titleTestID="library-page-title"
+              subtitle={libraryReady ? `${currentWorks.length} 部作品 · ${availableLibraryMedia.length} 个视频` : '正在读取媒体库…'}
+              dark={dark}
+              right={
+                !sourceHiddenForPlayer ? (
+                  <View testID="library-import-menu" style={styles.homeActions}>
+                    <LibraryImportMenu
+                      dark={dark}
+                      tintColor={foreground}
+                      onImportVideo={() => {pickVideoReference();}}
+                      onImportFolder={addFolderRoot}
+                    />
+                  </View>
+                ) : null
+              }
+            />
+          ) : tab === 'history' ? (
+            <PageHeaderV2
+              title="播放记录"
+              titleTestID="history-page-title"
+              subtitle={`${library.history.length} 条记录`}
+              dark={dark}
+              right={
+                <TopActionCapsule
+                  dark={dark}
+                  items={[
+                    {
+                      key: 'clear-history',
+                      label: '清空播放记录',
+                      symbolName: 'trash',
+                      tintHex: foreground,
+                      disabled: !libraryReady || library.history.length === 0,
+                      onPress: confirmClearHistory,
+                    },
+                  ]}
+                />
+              }
+            />
+          ) : (
+            <PageHeaderV2 title="设置" titleTestID="settings-page-title" dark={dark} />
+          )
+        ) : null}
 
         {tab === 'home' ? (
           <HomePage
@@ -1396,6 +1480,9 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             media={availableLibraryMedia}
             libraryReady={libraryReady}
             showContinue={showContinue}
+            folderRoots={folderIndex.roots}
+            folderEntries={joinedFolderEntries}
+            onReauthorizeFolderRoot={reauthorizeFolderRoot}
             onResume={item => {
               if (
                 activePlayerMedia?.id === item.id &&
@@ -1467,6 +1554,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             secondary={secondary}
             accent={accent}
             width={width}
+            wide={wide}
             onOpenLibrary={() => setTab('library')}
             media={libraryMediaWithFolderGrants}
             history={library.history}
@@ -1534,30 +1622,52 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           <ThumbnailVisibilityViewport scrollable
             style={styles.tabContentLayer}
             contentContainerStyle={[styles.content, {
-              paddingTop: tab === 'home' && !sourceHiddenForPlayer
-                ? wide ? Math.max(insets.top, 64) : Math.max(insets.top, 18) + 20
-                : Math.max(insets.top, 18),
+              paddingTop: 0,
               paddingBottom: sourceHiddenForPlayer ? Math.max(insets.bottom, 28) : sourceBottomInset + 24,
-              paddingHorizontal: pageInset,
+              paddingHorizontal: 0,
             }]}
             showsVerticalScrollIndicator={false}>
-            {brandHeader}
-            <View style={styles.pageHeading}>
-              <Pressable accessibilityRole="button" accessibilityLabel={playerOpen ? '返回作品列表' : '返回'}
-                onPress={() => returnFromWork()} style={styles.backButton}>
-                <Text style={[styles.backLabel, {color: accent}]}>‹ 返回</Text>
-              </Pressable>
-              <View>
-                <Text accessibilityRole="header" style={[styles.title, {color: foreground}]}>{selectedWork.title}</Text>
-                <Text style={[styles.subtitle, {color: secondary}]}>
-                  {`${selectedWork.files.length} 个文件${selectedWork.seasons.length > 1 ? ` · ${selectedWork.seasons.length} 季` : selectedWork.seasons[0] > 1 ? ` · 第 ${selectedWork.seasons[0]} 季` : ''}${selectedWork.subject?.date ? ` · ${selectedWork.subject.date.slice(0, 4)}` : ''}`}
-                </Text>
-              </View>
-            </View>
             <WorkDetailPage work={selectedWork} dark={dark} foreground={foreground} secondary={secondary} accent={accent}
+              wide={wide} pageInset={pageInset} history={library.history} folderRoots={folderIndex.roots}
               onPlayMedia={(item, queue) => openPlayer(item, undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
               onOpenMetadata={items => openMetadata(items)} metadataRecords={metadataSnapshot.state.records} />
           </ThumbnailVisibilityViewport>
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.workDetailFloatingBar,
+              {
+                top: wide ? 26 : Math.max(insets.top + 8, 54),
+                left: pageInset,
+                right: pageInset,
+              },
+            ]}
+          >
+            <TopActionCapsule
+              dark={dark}
+              clearOnMedia
+              items={[
+                {
+                  key: 'back',
+                  label: playerOpen ? '返回作品列表' : '返回',
+                  symbolName: 'chevron.left',
+                  onPress: () => returnFromWork(),
+                },
+              ]}
+            />
+            <TopActionCapsule
+              dark={dark}
+              clearOnMedia
+              items={[
+                {
+                  key: 'metadata',
+                  label: `查看或更正 ${selectedWork.title} 番剧资料`,
+                  symbolName: 'sparkles',
+                  onPress: () => openMetadata(selectedWork.files),
+                },
+              ]}
+            />
+          </View>
         </OrvexEdgeBackView>
       ) : null}
 
@@ -1682,7 +1792,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             styles.tabBarPosition,
             {
               bottom: Math.max(insets.bottom, 12),
-              width: Math.min(width - 32, wide ? 500 : 620),
+              width: Math.min(width - 32, wide ? 460 : 620),
             },
           ]}
         >
@@ -1693,6 +1803,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
                 key={item.id}
                 item={item}
                 selected={tab === item.id}
+                dark={dark}
                 foreground={foreground}
                 accent={accent}
                 wide={wide}
@@ -1712,10 +1823,18 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           onLayout={event => setMiniPlayerHeight(event.nativeEvent.layout.height)}
           style={[
             styles.miniPlayerPosition,
-            {
-              bottom: tabOccupiedInset + 10,
-              width: Math.min(width - 32, wide ? 500 : 620),
-            },
+            wide
+              ? [
+                  styles.miniPlayerPositionWide,
+                  {
+                    bottom: width >= 1280 ? Math.max(insets.bottom, 16) : tabOccupiedInset + 10,
+                    width: Math.min(width - 64, 380),
+                  },
+                ]
+              : {
+                  bottom: tabOccupiedInset + 10,
+                  width: Math.min(width - 32, 620),
+                },
           ]}
         >
           <MiniPlayerCard
@@ -1842,7 +1961,10 @@ function LibraryPage({
 }) {
   const [browsingRootId, setBrowsingRootId] = useState<string | null>(null);
   const [browsingPath, setBrowsingPath] = useState('');
+  const [folderTabActive, setFolderTabActive] = useState(false);
   const [librarySearchRowSize, setLibrarySearchRowSize] = useState(librarySearchMenuMinSize);
+  const theme = getOrvexTheme(dark);
+  const historyById = useMemo(() => new Map(history.map(record => [record.mediaId, record])), [history]);
   const folderActionsRef = useRef({roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot});
   folderActionsRef.current = {roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot};
   const filteredMedia = sortLibraryMedia(
@@ -1860,8 +1982,8 @@ function LibraryPage({
   );
   const resultCount = workView ? filteredWorks.length : filteredMedia.length;
   const availableWidth = Math.max(0, width - libraryPageInset(width) * 2);
-  const columns = Math.max(2, Math.min(6, Math.floor(availableWidth / 174)));
-  const itemWidth = (availableWidth - 16 * (columns - 1)) / columns;
+  const columns = width >= 768 ? 6 : 3;
+  const itemWidth = (availableWidth - 12 * (columns - 1)) / columns;
 
   return (
     <View style={styles.pageBody}>
@@ -1903,7 +2025,7 @@ function LibraryPage({
 
         <LibraryOptionsMenu dark={dark} foreground={foreground} secondary={secondary} accent={accent} size={librarySearchRowSize}
           libraryReady={libraryReady} hasMedia={media.length > 0}
-          workView={workView} onWorkViewChange={onWorkViewChange}
+          workView={workView} onWorkViewChange={next => {setFolderTabActive(false); onWorkViewChange(next);}}
           onlyUnplayed={onlyUnplayed} onOnlyUnplayedChange={onOnlyUnplayedChange}
           compactLibrary={compactLibrary} onCompactLibraryChange={onCompactLibraryChange}
           sortField={sortField} onSortFieldChange={onSortFieldChange}
@@ -1930,6 +2052,30 @@ function LibraryPage({
           onScanFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy) current.scan(root);}}
           onReauthorizeFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy) current.reauthorize(root);}}
           onRemoveFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy && current.remove) { if (browsingRootId === id) { setBrowsingRootId(null); setBrowsingPath(''); } current.remove(root); }}}
+        />
+      </View>
+      <View style={styles.libraryControlsRow}>
+        <SegmentedControlV2
+          options={[
+            {value: 'works', label: '作品'},
+            {value: 'folders', label: '文件夹'},
+          ]}
+          value={folderTabActive ? 'folders' : 'works'}
+          dark={dark}
+          onChange={next => {
+            if (next === 'folders') {
+              setFolderTabActive(true);
+            } else {
+              setFolderTabActive(false);
+              onWorkViewChange(true);
+            }
+          }}
+        />
+        <FilterChipV2
+          label="仅未看完"
+          selected={onlyUnplayed}
+          dark={dark}
+          onPress={() => onOnlyUnplayedChange(!onlyUnplayed)}
         />
       </View>
       {folderBusy && folderScanProgress ? (
@@ -2000,6 +2146,59 @@ function LibraryPage({
         </View>;
       })}
 
+      {folderTabActive && !query.trim() ? (
+        <>
+          <SectionHeading
+            title="本地文件夹"
+            action={`${folderRoots.length} 个来源`}
+            foreground={foreground}
+            secondary={secondary}
+          />
+          {folderRoots.length > 0 ? (
+            <GroupedListV2 dark={dark}>
+              {folderRoots.map((root, index) => {
+                const count = folderEntries.filter(entry => entry.rootId === root.id && !entry.directory).length;
+                const issue = Boolean(root.issue);
+                return (
+                  <React.Fragment key={root.id}>
+                    {index > 0 ? <GroupedRowDivider dark={dark} hasIcon /> : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={issue ? `重新授权文件夹 ${root.name}` : `浏览文件夹 ${root.name}`}
+                      onPress={() => {
+                        if (issue) {
+                          onReauthorizeFolderRoot(root);
+                        } else {
+                          setBrowsingRootId(root.id);
+                          setBrowsingPath('');
+                        }
+                      }}
+                      style={{minHeight: 54, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12}}
+                    >
+                      <GroupedRowIcon symbolName="folder" dark={dark} destructive={issue} />
+                      <View style={{flex: 1, minWidth: 0, gap: 2}}>
+                        <Text numberOfLines={1} style={[styles.settingLabel, {color: foreground}]}>{root.name}</Text>
+                        <Text numberOfLines={1} style={[styles.bodyText, {color: issue ? theme.danger : secondary}]}>
+                          {issue ? root.issue : `${count} 个视频`}
+                        </Text>
+                      </View>
+                      <Text style={[styles.bodyText, {color: issue ? theme.danger : secondary}]}>
+                        {issue ? '重新授权' : '打开 ›'}
+                      </Text>
+                    </Pressable>
+                  </React.Fragment>
+                );
+              })}
+            </GroupedListV2>
+          ) : (
+            <SurfaceCard dark={dark} contentStyle={styles.emptyCard}>
+              <Text style={[styles.cardTitle, styles.cardTitleCentered, {color: foreground}]}>尚未授权文件夹</Text>
+              <Text style={[styles.bodyText, styles.centerText, {color: secondary}]}>点右上角＋导入文件夹，集中浏览目录与剧集。</Text>
+            </SurfaceCard>
+          )}
+        </>
+      ) : (
+      <>
       <SectionHeading
         title={query.trim() || onlyUnplayed ? '当前结果' : workView ? '全部作品' : '全部视频'}
         action={libraryReady ? `${resultCount} ${workView ? '项' : '部'}` : '读取中'}
@@ -2038,6 +2237,24 @@ function LibraryPage({
             <ThumbnailVisibilityViewport testID="library-work-grid" style={styles.libraryGrid}>
               {filteredWorks.map(work => {
                 const item = work.representative;
+                const totalFraction = work.files.reduce((sum, file) => {
+                  const rec = historyById.get(file.id);
+                  if (!rec || rec.durationMs <= 0 || !Number.isFinite(rec.positionMs)) return sum;
+                  return sum + Math.max(0, Math.min(1, rec.positionMs / rec.durationMs));
+                }, 0);
+                const workProgressRatio = work.files.length > 0 ? totalFraction / work.files.length : 0;
+                const completedFiles = work.files.filter(file => {
+                  const rec = historyById.get(file.id);
+                  return Boolean(rec && rec.durationMs > 0 && Number.isFinite(rec.positionMs) && rec.positionMs / rec.durationMs >= 0.9);
+                }).length;
+                const showProgressBar = workProgressRatio > 0.01 && completedFiles < work.files.length;
+                const subtitle = !work.subject
+                  ? (work.episodeBased ? `${work.files.length} 集 · 未匹配` : '单文件 · 未匹配')
+                  : completedFiles >= work.files.length && work.files.length > 0
+                    ? '已看完'
+                    : totalFraction > 0.01
+                      ? `已看 ${completedFiles}/${work.files.length} 集`
+                      : `${work.subject.date?.slice(0, 4) || 'Bangumi'} · ${work.files.length} 集`;
                 return (
                   <ThumbnailVisibilityItem
                     key={work.key}
@@ -2045,21 +2262,28 @@ function LibraryPage({
                     itemKey={item.id}
                   >
                     {thumbnailVisible => (
-                      <View>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={work.episodeBased ? `打开作品 ${work.title}` : `播放 ${item.name}`}
-                          onPress={() => work.episodeBased ? onOpenWork(work) : onPlayMedia(item)}
-                          style={styles.thumbnailItemPressable}
-                        >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={work.episodeBased ? `打开作品 ${work.title}` : `播放 ${item.name}`}
+                        onPress={() => work.episodeBased ? onOpenWork(work) : onPlayMedia(item)}
+                        style={styles.thumbnailItemPressable}
+                      >
+                        <View style={styles.libraryPosterWrap}>
                           <MediaCover media={item} dark={dark} compact={false} poster posterWidth={itemWidth} showFilename={false} thumbnailVisible={thumbnailVisible} posterUri={allowedBangumiPosterUrl(work.subject?.posterUrl ?? null) ?? undefined} defaultWorkCover={!work.subject} workCoverKey={work.key} />
-                          <Text numberOfLines={2} style={[styles.recentGridName, {color: foreground}]}>{work.title}</Text>
-                          <Text style={[styles.recentGridDate, {color: secondary}]}>{work.subject ? `${work.subject.date?.slice(0, 4) || '年份未知'} · ${work.subject.score?.toFixed(1) ?? '评分未知'} · Bangumi` : work.episodeBased ? `${work.files.length} 集 · 未匹配` : '单文件 · 未匹配'}</Text>
-                        </Pressable>
-                        <Pressable accessibilityRole="button" accessibilityLabel={`查看 ${work.title} 番剧资料`} onPress={() => onOpenMetadata(work.subject ? work.files : [item])} style={styles.metadataGridAction}>
-                          <Text style={[styles.metadataGridActionText, {color: accent}]}>番剧资料</Text>
-                        </Pressable>
-                      </View>
+                          {showProgressBar ? (
+                            <View style={styles.libraryPosterProgressWrap}>
+                              <View style={[styles.libraryPosterProgressFill, {width: `${Math.max(4, Math.min(100, Math.round(workProgressRatio * 100)))}%`}]} />
+                            </View>
+                          ) : null}
+                          {!work.subject ? (
+                            <View style={styles.libraryPosterBadge}>
+                              <Text style={styles.libraryPosterBadgeText}>未匹配</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text numberOfLines={1} style={[styles.recentGridName, {color: foreground}]}>{work.title}</Text>
+                        <Text numberOfLines={1} style={[styles.recentGridDate, {color: secondary}]}>{subtitle}</Text>
+                      </Pressable>
                     )}
                   </ThumbnailVisibilityItem>
                 );
@@ -2092,6 +2316,8 @@ function LibraryPage({
             {filteredMedia.map(item => {
               const subject = getConfirmedAnimeSubject(item, metadataRecords);
               const title = libraryFileTitle(item, subject);
+              const rec = historyById.get(item.id);
+              const ratio = rec && rec.durationMs > 0 && Number.isFinite(rec.positionMs) ? Math.max(0, Math.min(1, rec.positionMs / rec.durationMs)) : 0;
               return (
               <ThumbnailVisibilityItem
                 key={item.id}
@@ -2099,16 +2325,18 @@ function LibraryPage({
                 itemKey={item.id}
               >
                 {thumbnailVisible => (
-                  <View>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`播放 ${item.name}`} onPress={() => onPlayMedia(item)} style={styles.thumbnailItemPressable}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`播放 ${item.name}`} onPress={() => onPlayMedia(item)} style={styles.thumbnailItemPressable}>
+                    <View style={styles.libraryPosterWrap}>
                       <MediaCover media={item} dark={dark} compact={false} poster posterWidth={itemWidth} showFilename={false} thumbnailVisible={thumbnailVisible} />
-                      <Text numberOfLines={2} style={[styles.recentGridName, {color: foreground}]}>{title}</Text>
-                      <Text numberOfLines={1} style={[styles.recentGridDate, {color: secondary}]}>{subject ? `Bangumi · ${subject.date?.slice(0, 4) || '年份未知'} · ${subject.score?.toFixed(1) ?? '评分未知'} · ${subject.platform || '动画'}` : localMediaCaption(item.name)}</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`查看 ${title} 番剧资料`} onPress={() => onOpenMetadata([item])} style={styles.metadataGridAction}>
-                      <Text style={[styles.metadataGridActionText, {color: accent}]}>番剧资料</Text>
-                    </Pressable>
-                  </View>
+                      {ratio > 0.01 && ratio < 0.95 ? (
+                        <View style={styles.libraryPosterProgressWrap}>
+                          <View style={[styles.libraryPosterProgressFill, {width: `${Math.round(ratio * 100)}%`}]} />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text numberOfLines={1} style={[styles.recentGridName, {color: foreground}]}>{title}</Text>
+                    <Text numberOfLines={1} style={[styles.recentGridDate, {color: secondary}]}>{subject ? `${subject.date?.slice(0, 4) || 'Bangumi'} · ${subject.platform || '动画'}` : localMediaCaption(item.name)}</Text>
+                  </Pressable>
                 )}
               </ThumbnailVisibilityItem>
             );})}
@@ -2159,6 +2387,8 @@ function LibraryPage({
             </Text>
           ) : null}
         </SurfaceCard>
+      )}
+      </>
       )}
     </View>
   );
@@ -3731,6 +3961,7 @@ function PlayerOption({
 function TabButton({
   item,
   selected,
+  dark,
   foreground,
   accent,
   wide,
@@ -3739,12 +3970,14 @@ function TabButton({
 }: {
   item: (typeof tabs)[number];
   selected: boolean;
+  dark: boolean;
   foreground: string;
   accent: string;
   wide: boolean;
   largeText: boolean;
   onPress: () => void;
 }) {
+  const fillColor = getOrvexTheme(dark).fill;
   return (
     <Pressable
       testID={`tab-${item.id}`}
@@ -3752,13 +3985,13 @@ function TabButton({
       accessibilityLabel={item.label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.tabButton, wide && styles.tabButtonWide, {overflow: 'hidden'}, selected && { backgroundColor: `${accent}20`, borderRadius: 28, borderWidth: StyleSheet.hairlineWidth, borderColor: `${accent}50` }]}
+      style={[styles.tabButton, wide && styles.tabButtonWide, {overflow: 'hidden'}, selected && { backgroundColor: fillColor, borderRadius: wide ? 20 : 28 }]}
     >
       <OrvexSymbol
         accessibilityElementsHidden
         importantForAccessibility="no"
         symbolName={selected ? item.selectedIcon : item.icon}
-        pointSize={wide ? 23 : 21}
+        pointSize={wide ? 18 : 21}
         weight={selected ? 3 : 1}
         tintHex={selected ? accent : foreground}
         style={wide ? styles.tabIconWide : styles.tabIcon}

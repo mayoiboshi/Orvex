@@ -34,6 +34,32 @@ static BOOL OrvexValidSettingsCategories(id value)
   return YES;
 }
 
+static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
+{
+  if (symbolName.length == 0) return nil;
+  UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightMedium];
+  UIImage *symbol = [UIImage systemImageNamed:symbolName withConfiguration:config];
+  if (symbol == nil) return nil;
+  UIColor *tintColor = destructive ? UIColor.systemRedColor : UIColor.systemBlueColor;
+  UIColor *badgeColor = [tintColor colorWithAlphaComponent:0.15];
+  CGSize size = CGSizeMake(30, 30);
+  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+  return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    UIBezierPath *bg = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height) cornerRadius:9];
+    [badgeColor setFill];
+    [bg fill];
+    UIImage *tinted = [symbol imageWithTintColor:tintColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    CGSize symSize = tinted.size;
+    CGFloat maxDim = 18;
+    CGFloat scale = (symSize.width > maxDim || symSize.height > maxDim)
+        ? MIN(maxDim / MAX(symSize.width, 1), maxDim / MAX(symSize.height, 1))
+        : 1;
+    CGSize drawSize = CGSizeMake(symSize.width * scale, symSize.height * scale);
+    CGRect drawRect = CGRectMake((size.width - drawSize.width) / 2, (size.height - drawSize.height) / 2, drawSize.width, drawSize.height);
+    [tinted drawInRect:drawRect];
+  }];
+}
+
 @interface OrvexSettingsTable : UITableViewController
 @property(nonatomic, copy) NSArray<NSDictionary *> *categories;
 @property(nonatomic, copy) NSString *categoryID;
@@ -107,10 +133,15 @@ static BOOL OrvexValidSettingsCategories(id value)
   content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
   content.secondaryTextProperties.adjustsFontForContentSizeCategory = YES;
   content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
-  BOOL enabled = !OrvexSettingsBool(row[@"disabled"]);
-  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : OrvexSettingsBool(row[@"destructive"]) ? UIColor.systemRedColor : UIColor.labelColor;
-  cell.contentConfiguration = content;
   NSString *identifier = OrvexSettingsString(row[@"id"]) ?: @"";
+  BOOL enabled = !OrvexSettingsBool(row[@"disabled"]);
+  BOOL destructive = OrvexSettingsBool(row[@"destructive"]);
+  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : destructive ? UIColor.systemRedColor : UIColor.labelColor;
+  UIImage *iconImage = OrvexSettingsIconImage(OrvexSettingsString(row[@"icon"]), destructive || [identifier isEqual:@"records"]);
+  if (iconImage != nil) {
+    content.image = iconImage;
+  }
+  cell.contentConfiguration = content;
   cell.accessibilityIdentifier = [@"settings-row-" stringByAppendingString:identifier];
   NSString *kind = OrvexSettingsString(row[@"kind"]);
   BOOL toggle = [kind isEqual:@"toggle"];

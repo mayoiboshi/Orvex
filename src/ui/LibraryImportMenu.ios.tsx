@@ -5,12 +5,12 @@ import {accessibilityLabel, buttonStyle, contentShape, shapes, frame, menuIndica
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import type {LibraryImportMenuProps} from './LibraryImportMenu.types';
 
-export function LibraryImportMenu({dark, tintColor, onImportVideo, onImportFolder}: LibraryImportMenuProps) {
+export function LibraryImportMenu({dark, tintColor, embedded = false, onImportVideo, onImportFolder}: LibraryImportMenuProps) {
   return (
-    <View style={styles.trigger}>
-      <OrvexGlassSurface testID="library-import-glass" style={styles.glass} />
-      <Host matchContents colorScheme={dark ? 'dark' : 'light'} ignoreSafeArea="container" style={styles.host}>
-        <Menu label={<Image systemName="plus" size={19} color={tintColor} modifiers={[frame({width: 44, height: 44}), contentShape(shapes.rectangle())]} />} modifiers={[
+    <View style={[styles.trigger, embedded && styles.triggerEmbedded]}>
+      {!embedded ? <OrvexGlassSurface testID="library-import-glass" style={styles.glass} /> : null}
+      <Host matchContents colorScheme={dark ? 'dark' : 'light'} ignoreSafeArea="container" style={[styles.host, embedded && styles.hostEmbedded]}>
+        <Menu label={<Image systemName="plus" size={19} color={tintColor} modifiers={[frame({width: embedded ? 40 : 44, height: embedded ? 40 : 44}), contentShape(shapes.rectangle())]} />} modifiers={[
           menuStyle('button'), buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed'), accessibilityLabel('导入媒体'),
         ]}>
           <Button label="导入视频" systemImage="film" onPress={onImportVideo} />
@@ -22,6 +22,8 @@ export function LibraryImportMenu({dark, tintColor, onImportVideo, onImportFolde
 }
 const styles = StyleSheet.create({
   trigger: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  triggerEmbedded: {width: 40, height: 40},
   glass: {position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden'},
   host: {width: 44, height: 44},
+  hostEmbedded: {width: 40, height: 40},
 });
