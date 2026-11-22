@@ -5,8 +5,8 @@
 - 当前阶段：Acceptance
 - 工作树/分支/基线：原型保留于 `prototype/design-language-v2`（`cf37d3e`）；实现分支 `implementation/design-language-v2`（基于 `803cf5e`，含 P0–P3 独立提交）。
 - 负责人及并发占用：当前会话；未触碰主分支及既有工作树。
-- 阻碍：本机新克隆尚未安装 `ios/Pods` 与 MobileVLCKit 缓存，iOS 模拟器构建与真机验收尚未执行。
-- 下一步：在准备完 `make ios-deps` 后运行 `make build-ios-simulator` / `make build-ios-production` 并在 iPhone/iPad 真机验收浅/深色、Liquid Glass 材质与降低透明度回退。
+- 阻碍：iPad Pro 2022 已安装 `OrvexRN-Test` 待用户打开验收；iPhone 17 Pro Max 当前未连接（`unavailable`）。
+- 下一步：用户在 iPad Pro 2022 打开 **OrvexRN** 验收设计语言（浅/深色、Liquid Glass、降低透明度、迷你播放器与保留的播放器布局）；如需同时装到 iPhone，连接解锁后可再安装。
 
 ## 需求与验收标准
 
@@ -114,5 +114,6 @@
 | TypeScript 类型检查 | Node 26.13.1 / TS 6.0.3 | `npm run typecheck` | 通过（0 errors） | — |
 | ESLint 检查 | ESLint 8.57.1 | `npm run lint` | 通过（0 errors） | — |
 | 全量 Jest 单元与组件回归 | Jest 29.6.3 | `npm test -- --runInBand --forceExit` | 78/83 通过（463/471）；新增与全部 JS/UI 套件 100% 通过，5 个失败为基线 `803cf5e` 既有原生契约失败 | — |
-| iOS 26 模拟器构建（Test / Production） | 新克隆未装 `ios/Pods` | `make build-ios-simulator` / `make build-ios-production` | 未验证（待执行 `make ios-deps`） | — |
-| 真机 Liquid Glass 观感、触控与降透明 | iPhone / iPad 真机 | 用户安装验收 | 未验证（待用户真机验收） | — |
+| MobileVLCKit 源码构建 | Mac / Xcode 27.2 | `bash scripts/build-mobilevlckit-ass-fallback.sh` | 通过（arm64 XCFramework，SHA256 `9957596f...`） | — |
+| iOS 真机构建与安装（Test） | iPad Pro 2022 (`00008112-001E68A9112A201E`) | `xcodebuild ... -scheme OrvexRN-Test -configuration Test` + `xcrun devicectl device install app` | 已构建并安装（`dev.orvex.orvex.rn`） | — |
+| 真机 Liquid Glass 观感、触控与降透明 | iPad Pro 2022 / iPhone 17 Pro Max | 用户打开应用验收（iPhone 当前未连接） | 未验证（待用户真机打开验收） | — |
