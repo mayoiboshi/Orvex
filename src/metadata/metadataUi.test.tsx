@@ -110,4 +110,33 @@ describe('Bangumi metadata UI', () => {
     expect(tree.root.findAllByProps({accessibilityLabel: '正在读取 Bangumi 资料'})).toHaveLength(0);
     act(() => tree.unmount());
   });
+
+  it('supports loading more paginated Bangumi search results', async () => {
+    const secondPageItem: AnimeSubject = {...candidate, id: 43, name: 'Conan Movie', nameCn: '柯南剧场版'};
+    const thirdPageItem: AnimeSubject = {...candidate, id: 44, name: 'Conan Special', nameCn: '柯南特别篇'};
+    const controller = {
+      searchSubjects: jest.fn(),
+      searchSubjectsPage: jest.fn(async (_query: string, page: {limit?: number; offset?: number}) => (
+        page.offset === 0
+          ? {total: 3, limit: 2, offset: 0, data: [candidate, secondPageItem]}
+          : {total: 3, limit: 2, offset: 2, data: [secondPageItem, thirdPageItem]}
+      )),
+      getSubject: jest.fn(async () => thirdPageItem),
+      confirmMany: jest.fn(),
+      ignoreMany: jest.fn(),
+    };
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(<AnimeMetadataSheet visible media={[first]} records={{}} controller={controller as never} dark={false} foreground="#111" secondary="#555" accent="#36C" onClose={jest.fn()} />);
+    });
+    await act(async () => { await tree.root.findByProps({accessibilityLabel: '搜索 Bangumi'}).props.onPress(); });
+    const loadMoreButton = () => tree.root.findAllByProps({accessibilityLabel: '加载更多搜索结果'}).find(node => typeof node.props.onPress === 'function');
+    expect(loadMoreButton()).toBeDefined();
+    await act(async () => { await loadMoreButton()!.props.onPress(); });
+    expect(controller.searchSubjectsPage).toHaveBeenLastCalledWith('Show', {limit: 20, offset: 2}, expect.any(AbortSignal));
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南特别篇'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南剧场版'}).some(node => typeof node.props.onPress === 'function')).toBe(true);
+    expect(tree.root.findAllByProps({accessibilityLabel: '加载更多搜索结果'})).toHaveLength(0);
+    act(() => tree.unmount());
+  });
 });

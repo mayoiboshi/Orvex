@@ -30,7 +30,8 @@ export function TopActionCapsule({
 }) {
   const theme = getOrvexTheme(dark);
   const iconColor = clearOnMedia ? '#FFFFFF' : theme.label;
-  const surfaceStyle = clearOnMedia ? v2Styles.clearGlass : undefined;
+  const surfaceStyle = clearOnMedia ? v2Styles.clearGlass : !dark ? v2Styles.lightGlass : undefined;
+  const glassDark = clearOnMedia ? true : undefined;
   if (items.length === 0) return null;
   if (items.length === 1) {
     const item = items[0];
@@ -47,7 +48,7 @@ export function TopActionCapsule({
         onPress={item.onPress}
         style={[v2Styles.circle, surfaceStyle, item.disabled && v2Styles.disabled, style]}
       >
-        <OrvexGlassSurface style={StyleSheet.absoluteFill} />
+        <OrvexGlassSurface dark={glassDark} style={StyleSheet.absoluteFill} />
         {item.symbolName ? (
           <OrvexSymbol
             accessibilityElementsHidden
@@ -64,7 +65,7 @@ export function TopActionCapsule({
   }
   return (
     <View style={[v2Styles.capsule, surfaceStyle, style]}>
-      <OrvexGlassSurface style={StyleSheet.absoluteFill} />
+      <OrvexGlassSurface dark={glassDark} style={StyleSheet.absoluteFill} />
       {items.map((item, index) => (
         <React.Fragment key={item.key}>
           {index > 0 ? <View style={[v2Styles.divider, {backgroundColor: theme.separator}]} /> : null}
@@ -313,6 +314,11 @@ const v2Styles = StyleSheet.create({
   },
   clearGlass: {
     backgroundColor: 'rgba(20, 26, 38, 0.34)',
+  },
+  lightGlass: {
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(20, 30, 60, 0.08)',
   },
   capsuleItem: {
     height: 44,

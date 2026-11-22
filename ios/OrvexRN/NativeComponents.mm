@@ -242,20 +242,65 @@ static UIImage *OrvexClearVolumeImage(void)
   return image;
 }
 
+static UIColor *OrvexParseColor(NSString *raw, UIColor *fallback)
+{
+  if (raw == nil) return fallback;
+  NSString *trimmed = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (trimmed.length == 0) return fallback;
+
+  if ([trimmed hasPrefix:@"#"]) {
+    NSString *hex = [trimmed substringFromIndex:1];
+    NSCharacterSet *nonHex = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"] invertedSet];
+    if ([hex rangeOfCharacterFromSet:nonHex].location == NSNotFound && (hex.length == 6 || hex.length == 8)) {
+      unsigned int value = 0;
+      NSScanner *scanner = [NSScanner scannerWithString:hex];
+      if ([scanner scanHexInt:&value] && scanner.isAtEnd) {
+        if (hex.length == 6) {
+          return [UIColor colorWithRed:((value >> 16) & 0xFF) / 255.0
+                                 green:((value >> 8) & 0xFF) / 255.0
+                                  blue:(value & 0xFF) / 255.0
+                                 alpha:1.0];
+        }
+        return [UIColor colorWithRed:((value >> 24) & 0xFF) / 255.0
+                               green:((value >> 16) & 0xFF) / 255.0
+                                blue:((value >> 8) & 0xFF) / 255.0
+                               alpha:(value & 0xFF) / 255.0];
+      }
+    }
+    return fallback;
+  }
+
+  NSString *lower = trimmed.lowercaseString;
+  BOOL isRgba = [lower hasPrefix:@"rgba("];
+  BOOL isRgb = !isRgba && [lower hasPrefix:@"rgb("];
+  if ((isRgba || isRgb) && [lower hasSuffix:@")"]) {
+    NSUInteger prefixLen = isRgba ? 5 : 4;
+    NSString *inner = [lower substringWithRange:NSMakeRange(prefixLen, lower.length - prefixLen - 1)];
+    NSScanner *scanner = [NSScanner scannerWithString:inner];
+    double r = 0, g = 0, b = 0, a = 1.0;
+    BOOL parsed = [scanner scanDouble:&r] &&
+        [scanner scanString:@"," intoString:nil] &&
+        [scanner scanDouble:&g] &&
+        [scanner scanString:@"," intoString:nil] &&
+        [scanner scanDouble:&b];
+    if (parsed && isRgba) {
+      parsed = [scanner scanString:@"," intoString:nil] && [scanner scanDouble:&a];
+    }
+    if (parsed && scanner.isAtEnd) {
+      auto clampUnit = [](double v) { return fmin(1.0, fmax(0.0, v)); };
+      return [UIColor colorWithRed:clampUnit(r / 255.0)
+                             green:clampUnit(g / 255.0)
+                              blue:clampUnit(b / 255.0)
+                             alpha:clampUnit(a)];
+    }
+  }
+
+  return fallback;
+}
+
 static UIColor *OrvexColorFromHex(NSString *hex)
 {
-  if (hex.length != 7 || ![hex hasPrefix:@"#"]) {
-    return UIColor.whiteColor;
-  }
-  unsigned int value = 0;
-  NSScanner *scanner = [NSScanner scannerWithString:[hex substringFromIndex:1]];
-  if (![scanner scanHexInt:&value]) {
-    return UIColor.whiteColor;
-  }
-  return [UIColor colorWithRed:((value >> 16) & 0xFF) / 255.0
-                         green:((value >> 8) & 0xFF) / 255.0
-                          blue:(value & 0xFF) / 255.0
-                         alpha:1.0];
+  return OrvexParseColor(hex, UIColor.whiteColor);
 }
 
 static UIInterfaceOrientationMask OrvexMaskForOrientation(UIInterfaceOrientation orientation)
@@ -1601,8 +1646,10 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
     _props = defaultProps;
     self.backgroundColor = UIColor.clearColor;
     self.clipsToBounds = YES;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
 
     _glassView = [OrvexMountedGlassView new];
+    _glassView.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
     [_glassView setRegularGlassEnabled:YES];
     _glassView.userInteractionEnabled = NO;
     [self addSubview:_glassView];
@@ -1614,6 +1661,9 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
 {
   [super updateProps:props oldProps:oldProps];
   const auto &newProps = static_cast<const OrvexGlassSurfaceProps &>(*props);
+  UIUserInterfaceStyle interfaceStyle = newProps.dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+  self.overrideUserInterfaceStyle = interfaceStyle;
+  _glassView.overrideUserInterfaceStyle = interfaceStyle;
 #if ORVEX_TEST_DIAGNOSTICS
   OrvexGlassTraceRole traceRole = OrvexGlassTraceNone;
   if ([self.nativeId isEqualToString:@"orvex-glass-playlist-search"]) traceRole = OrvexGlassTraceSearch;
@@ -1818,17 +1868,11 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
   }
   _glyphLabel.font = materialIcons;
 
-  NSString *digits = [tintHex hasPrefix:@"#"] ? [tintHex substringFromIndex:1] : tintHex;
-  unsigned int colorValue = 0;
-  NSScanner *scanner = [NSScanner scannerWithString:digits];
-  if ([scanner scanHexInt:&colorValue] && scanner.isAtEnd && digits.length == 6) {
-    _glyphLabel.textColor = [UIColor colorWithRed:((colorValue >> 16) & 0xFF) / 255.0
-                                            green:((colorValue >> 8) & 0xFF) / 255.0
-                                             blue:(colorValue & 0xFF) / 255.0
-                                            alpha:1.0];
-  } else {
-    _glyphLabel.textColor = UIColor.labelColor;
+  UIColor *parsed = OrvexParseColor(tintHex, nil);
+  if (parsed == nil && tintHex.length == 6 && ![tintHex hasPrefix:@"#"]) {
+    parsed = OrvexParseColor([@"#" stringByAppendingString:tintHex], nil);
   }
+  _glyphLabel.textColor = parsed != nil ? parsed : UIColor.labelColor;
 }
 
 - (void)layoutSubviews
@@ -2017,6 +2061,24 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     gradient.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
                         (id)[UIColor colorWithWhite:0 alpha:0.7].CGColor];
     self.userInteractionEnabled = NO;
+  }
+  return self;
+}
+@end
+
+@interface OrvexPlayerScrimView : UIView
+- (instancetype)initWithTopAlpha:(CGFloat)topAlpha bottomAlpha:(CGFloat)bottomAlpha;
+@end
+@implementation OrvexPlayerScrimView
++ (Class)layerClass { return CAGradientLayer.class; }
+- (instancetype)initWithTopAlpha:(CGFloat)topAlpha bottomAlpha:(CGFloat)bottomAlpha
+{
+  if (self = [super initWithFrame:CGRectZero]) {
+    CAGradientLayer *gradient = (CAGradientLayer *)self.layer;
+    gradient.colors = @[(id)[UIColor colorWithWhite:0 alpha:topAlpha].CGColor,
+                        (id)[UIColor colorWithWhite:0 alpha:bottomAlpha].CGColor];
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
   }
   return self;
 }
@@ -2299,6 +2361,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   UIButton *_episodesButton;
   UIVisualEffectView *_episodesGlass;
   UIView *_controlsContainer;
+  UIView *_topScrimView;
+  UIView *_bottomScrimView;
   UILabel *_durationLabel;
   UILabel *_seekTargetLabel;
   NSNumber *_pausedSeekTargetMs;
@@ -3757,6 +3821,10 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _controlsContainer = [[OrvexFullscreenControlsContainer alloc] initWithFrame:self.bounds];
   _controlsContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   [self addSubview:_controlsContainer];
+  _topScrimView = [[OrvexPlayerScrimView alloc] initWithTopAlpha:0.46 bottomAlpha:0.0];
+  _bottomScrimView = [[OrvexPlayerScrimView alloc] initWithTopAlpha:0.0 bottomAlpha:0.58];
+  [_controlsContainer addSubview:_topScrimView];
+  [_controlsContainer addSubview:_bottomScrimView];
   _titleLabel = [UILabel new];
   _titleLabel.text = @"选择视频开始播放";
   _titleLabel.textColor = UIColor.whiteColor;
@@ -3818,6 +3886,22 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _overlayGlasses = @[_lockGlass, _pickGlass, _playGlass, _fullscreenGlass, _episodesGlass, _previousGlass, _nextGlass,
     _backGlass, _forwardGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
     _portraitReturnGlass, _portraitMoreGlass];
+  UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
+  UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+  UIImageSymbolConfiguration *utilityConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+  for (UIVisualEffectView *glass in @[_lockGlass, _pickGlass, _fullscreenGlass, _fitGlass, _portraitReturnGlass, _portraitMoreGlass]) {
+    UIButton *btn = (UIButton *)glass.contentView.subviews.firstObject;
+    if ([btn isKindOfClass:UIButton.class]) [btn setPreferredSymbolConfiguration:coreConfig forImageInState:UIControlStateNormal];
+  }
+  [_playButton setPreferredSymbolConfiguration:playConfig forImageInState:UIControlStateNormal];
+  for (UIVisualEffectView *glass in @[_episodesGlass, _previousGlass, _nextGlass, _backGlass, _forwardGlass, _subtitleGlass, _audioGlass, _settingsGlass]) {
+    UIButton *btn = (UIButton *)glass.contentView.subviews.firstObject;
+    if ([btn isKindOfClass:UIButton.class]) [btn setPreferredSymbolConfiguration:utilityConfig forImageInState:UIControlStateNormal];
+  }
+#if ORVEX_CANONICAL_ASS_MANUAL
+  [_canonicalPiPButton setPreferredSymbolConfiguration:coreConfig forImageInState:UIControlStateNormal];
+#endif
+  _speedButton.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
   _timeline = [UISlider new];
   _timeline.minimumValue = 0; _timeline.maximumValue = 1;
   _timeline.accessibilityLabel = @"播放进度";
@@ -3839,6 +3923,10 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     label.text = @"00:00"; label.textColor = UIColor.whiteColor;
     label.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
     label.textAlignment = NSTextAlignmentCenter;
+    label.layer.shadowColor = UIColor.blackColor.CGColor;
+    label.layer.shadowOpacity = 0.65;
+    label.layer.shadowRadius = 4;
+    label.layer.shadowOffset = CGSizeMake(0, 1);
     [_controlsContainer addSubview:label];
   }
   _seekTargetLabel = [UILabel new];
@@ -3944,6 +4032,10 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   for (UIView *view in _controlsContainer.subviews) {
     if (view != _gestureFeedbackLabel && view != _seekTargetLabel) view.hidden = _controlsLocked;
   }
+  _topScrimView.frame = CGRectMake(0, 0, w, portrait ? 72 : 88);
+  _bottomScrimView.frame = CGRectMake(0, MAX(0, h - (portrait ? 76 : 124)), w, portrait ? 76 : 124);
+  [_controlsContainer sendSubviewToBack:_bottomScrimView];
+  [_controlsContainer sendSubviewToBack:_topScrimView];
   _portraitReturnGlass.hidden = YES;
   _portraitMoreGlass.hidden = YES;
   _lockGlass.hidden = !_isFullscreen;
@@ -4024,13 +4116,14 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       _titleLabel.frame = CGRectMake(16, MAX(56, h / 2 - 32), MAX(0, w - 32), 28);
       _pickGlass.hidden = NO;
       _pickGlass.frame = CGRectMake(MAX(8, w / 2 - 22), MAX(88, h / 2 + 4), 44, 44);
-      for (UIView *view in @[_playGlass, _timeLabel, _timeline, _durationLabel, _fullscreenGlass, _portraitMoreGlass]) view.hidden = YES;
+      for (UIView *view in @[_playGlass, _timeLabel, _timeline, _durationLabel, _fullscreenGlass, _portraitMoreGlass, _bottomScrimView]) view.hidden = YES;
     }
   }
   [self updatePlaybackIcon];
   if (_episodePickerOverlay != nil) {
     for (UIView *view in @[_timeline, _timeLabel, _durationLabel, _previousGlass, _nextGlass, _backGlass, _forwardGlass,
-        _playGlass, _episodesGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass]) view.hidden = YES;
+        _playGlass, _episodesGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass,
+        _topScrimView, _bottomScrimView]) view.hidden = YES;
   }
 #if ORVEX_CANONICAL_ASS_MANUAL
   UIEdgeInsets safe = _controlsContainer.safeAreaInsets;
@@ -4970,6 +5063,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
 
   OrvexMountedGlassView *glass = [OrvexMountedGlassView new];
+  glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
   [glass setRegularGlassEnabled:YES];
   glass.translatesAutoresizingMaskIntoConstraints = NO;
   glass.layer.cornerRadius = 20;
@@ -5021,7 +5115,19 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   if (flatUtility) {
     glass.effect = nil;
     glass.backgroundColor = UIColor.clearColor;
+    glass.clipsToBounds = NO;
+    for (UIView *subview in glass.contentView.subviews) {
+      subview.layer.shadowColor = UIColor.blackColor.CGColor;
+      subview.layer.shadowOpacity = 0.65;
+      subview.layer.shadowRadius = 4;
+      subview.layer.shadowOffset = CGSizeMake(0, 1);
+    }
     return;
+  }
+  glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+  glass.clipsToBounds = YES;
+  for (UIView *subview in glass.contentView.subviews) {
+    subview.layer.shadowOpacity = 0;
   }
   if (_reduceTransparency) {
     glass.effect = nil;

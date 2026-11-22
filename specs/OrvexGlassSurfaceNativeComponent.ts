@@ -4,6 +4,7 @@ import {codegenNativeComponent} from 'react-native';
 export interface NativeProps extends ViewProps {
   reduceTransparency?: boolean;
   opaqueColor?: string;
+  dark?: boolean;
 }
 
 export default codegenNativeComponent<NativeProps>(

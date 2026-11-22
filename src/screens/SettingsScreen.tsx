@@ -1,7 +1,5 @@
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {
-  ActionSheetIOS,
-  findNodeHandle,
   Modal,
   Pressable,
   ScrollView,
@@ -26,6 +24,7 @@ import {
 import {usePlayerPreferencesEditor} from '../settings/usePlayerPreferencesEditor';
 import {orvexType} from '../ui/designTokens';
 import {styles} from '../ui/styles';
+import {SettingsOptionMenu} from '../ui/SettingsOptionMenu';
 import {GroupedListV2, GroupedRowDivider, GroupedRowIcon} from '../ui/V2Chrome';
 
 type OpenSourceLicenseEntry = {
@@ -108,7 +107,6 @@ export function SettingsPage({
   resetCatalogDisabled: boolean;
   resetCatalogMessage: string;
 }) {
-  const appearanceAnchor = useRef<React.ComponentRef<typeof View>>(null);
   const [licenseVisible, setLicenseVisible] = useState(false);
   const [selectedLicense, setSelectedLicense] = useState<OpenSourceLicenseEntry | null>(null);
   const licenseEntries: OpenSourceLicenseEntry[] = [
@@ -120,29 +118,6 @@ export function SettingsPage({
     light: '浅色',
     dark: '深色',
   };
-
-  function chooseAppearance() {
-    const modes: Appearance[] = ['system', 'light', 'dark'];
-    const options = [
-      ...modes.map(mode => `${mode === appearance ? '✓ ' : ''}${appearanceLabels[mode]}`),
-      '取消',
-    ];
-    const anchor = findNodeHandle(appearanceAnchor.current);
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: '主题',
-        options,
-        cancelButtonIndex: options.length - 1,
-        anchor: anchor ?? undefined,
-        userInterfaceStyle: dark ? 'dark' : 'light',
-        tintColor: accent,
-      },
-      index => {
-        const selectedAppearance = modes[index];
-        if (selectedAppearance !== undefined) onAppearanceChange(selectedAppearance);
-      },
-    );
-  }
 
   return (
     <View style={nativeSettings ? styles.nativeSettingsPage : styles.pageBody}>
@@ -188,21 +163,23 @@ export function SettingsPage({
       ) : (
         <>
           <SettingsGroup title="外观" dark={dark} secondary={secondary}>
-            <View ref={appearanceAnchor} collapsable={false}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`主题，${appearanceLabels[appearance]}`}
-                onPress={chooseAppearance}
-                style={settingsV2Styles.row}
-              >
-                <GroupedRowIcon symbolName="paintbrush" dark={dark} />
-                <View style={styles.settingCopy}>
-                  <Text style={[styles.settingLabel, {color: foreground}]}>主题</Text>
-                </View>
-                <Text style={[styles.preferenceSettingValue, {color: secondary}]}>
-                  {appearanceLabels[appearance]}  ›
-                </Text>
-              </Pressable>
+            <View style={settingsV2Styles.row}>
+              <GroupedRowIcon symbolName="paintbrush" dark={dark} />
+              <View style={styles.settingCopy}>
+                <Text style={[styles.settingLabel, {color: foreground}]}>主题</Text>
+              </View>
+              <SettingsOptionMenu
+                title="主题"
+                value={appearanceLabels[appearance]}
+                options={(['system', 'light', 'dark'] as const).map(mode => ({
+                  value: mode,
+                  label: appearanceLabels[mode],
+                  selected: appearance === mode,
+                }))}
+                dark={dark}
+                tintColor={secondary}
+                onSelect={next => onAppearanceChange(next as Appearance)}
+              />
             </View>
             <GroupedRowDivider dark={dark} hasIcon />
             <View style={settingsV2Styles.row}>
@@ -498,110 +475,35 @@ function PlaybackDefaultsSettings({
   onMiniPlayerEnabledChange: (enabled: boolean) => void;
 }) {
   const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
-  const reopenAnchor = useRef<React.ComponentRef<typeof View>>(null);
-  const rateAnchor = useRef<React.ComponentRef<typeof View>>(null);
-  const fitAnchor = useRef<React.ComponentRef<typeof View>>(null);
-
-  function chooseRate() {
-    const rates: PlaybackRate[] = [...PLAYBACK_RATES];
-    const options = [
-      ...rates.map(rate => `${rate === preferences.rate ? '✓ ' : ''}${rate}×`),
-      '取消',
-    ];
-    const anchor = findNodeHandle(rateAnchor.current);
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: '默认播放速度',
-        options,
-        cancelButtonIndex: options.length - 1,
-        anchor: anchor ?? undefined,
-        userInterfaceStyle: dark ? 'dark' : 'light',
-        tintColor: accent,
-      },
-      index => {
-        const selectedRate = rates[index];
-        if (selectedRate !== undefined) update({rate: selectedRate});
-      },
-    );
-  }
-
-  function chooseReopenBehavior() {
-    const behaviors: {value: ReopenBehavior; label: string}[] = [
-      {value: 'resume', label: '继续上次进度'},
-      {value: 'ask', label: '每次询问'},
-      {value: 'restart', label: '从头开始'},
-    ];
-    const options = [
-      ...behaviors.map(behavior => `${behavior.value === (preferences.reopen ?? 'resume') ? '✓ ' : ''}${behavior.label}`),
-      '取消',
-    ];
-    const anchor = findNodeHandle(reopenAnchor.current);
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: '重新打开视频',
-        options,
-        cancelButtonIndex: options.length - 1,
-        anchor: anchor ?? undefined,
-        userInterfaceStyle: dark ? 'dark' : 'light',
-        tintColor: accent,
-      },
-      index => {
-        const selectedBehavior = behaviors[index]?.value;
-        if (selectedBehavior !== undefined) {
-          onReopenBehaviorChange(selectedBehavior);
-          update({reopen: selectedBehavior});
-        }
-      },
-    );
-  }
-
-  function chooseFit() {
-    const fits: {value: VideoFit; label: string}[] = [
-      {value: 'full', label: '完整显示'},
-      {value: 'fill', label: '填满画面'},
-    ];
-    const options = [
-      ...fits.map(option => `${option.value === preferences.fit ? '✓ ' : ''}${option.label}`),
-      '取消',
-    ];
-    const anchor = findNodeHandle(fitAnchor.current);
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: '默认画面适配',
-        options,
-        cancelButtonIndex: options.length - 1,
-        anchor: anchor ?? undefined,
-        userInterfaceStyle: dark ? 'dark' : 'light',
-        tintColor: accent,
-      },
-      index => {
-        const selectedFit = fits[index]?.value;
-        if (selectedFit !== undefined) update({fit: selectedFit});
-      },
-    );
-  }
 
   return (
     <>
-      <View ref={reopenAnchor} collapsable={false}>
-        <PreferenceSettingRow
-          dark={dark}
-          icon="clock"
-          title="重新打开视频"
-          value={ready
-            ? preferences.reopen === 'ask'
-              ? '每次询问'
-              : preferences.reopen === 'restart'
-                ? '从头开始'
-                : '继续上次进度'
-            : '读取中…'}
-          detail="再次打开时决定是否恢复上次进度。"
-          foreground={foreground}
-          secondary={secondary}
-          onPress={chooseReopenBehavior}
-          disabled={!ready}
-        />
-      </View>
+      <PreferenceMenuRow
+        dark={dark}
+        icon="clock"
+        title="重新打开视频"
+        value={ready
+          ? preferences.reopen === 'ask'
+            ? '每次询问'
+            : preferences.reopen === 'restart'
+              ? '从头开始'
+              : '继续上次进度'
+          : '读取中…'}
+        detail="再次打开时决定是否恢复上次进度。"
+        foreground={foreground}
+        secondary={secondary}
+        options={[
+          {value: 'resume', label: '继续上次进度', selected: (preferences.reopen ?? 'resume') === 'resume'},
+          {value: 'ask', label: '每次询问', selected: preferences.reopen === 'ask'},
+          {value: 'restart', label: '从头开始', selected: preferences.reopen === 'restart'},
+        ]}
+        onSelect={next => {
+          const behavior = next as ReopenBehavior;
+          onReopenBehaviorChange(behavior);
+          update({reopen: behavior});
+        }}
+        disabled={!ready}
+      />
       <GroupedRowDivider dark={dark} hasIcon />
       <View style={settingsV2Styles.row}>
         <GroupedRowIcon symbolName="play.rectangle.on.rectangle" dark={dark} />
@@ -652,38 +554,46 @@ function PlaybackDefaultsSettings({
         />
       </View>
       <GroupedRowDivider dark={dark} hasIcon />
-      <View ref={rateAnchor} collapsable={false}>
-        <PreferenceSettingRow
-          dark={dark}
-          icon="speedometer"
-          title="默认播放速度"
-          value={ready ? `${preferences.rate}×` : '读取中…'}
-          detail={issue}
-          foreground={foreground}
-          secondary={secondary}
-          onPress={chooseRate}
-          disabled={!ready}
-        />
-      </View>
+      <PreferenceMenuRow
+        dark={dark}
+        icon="speedometer"
+        title="默认播放速度"
+        value={ready ? `${preferences.rate}×` : '读取中…'}
+        detail={issue}
+        foreground={foreground}
+        secondary={secondary}
+        options={PLAYBACK_RATES.map(rate => ({
+          value: String(rate),
+          label: `${rate}×`,
+          selected: preferences.rate === rate,
+        }))}
+        onSelect={next => {
+          const rate = PLAYBACK_RATES.find(item => String(item) === next);
+          if (rate !== undefined) update({rate: rate as PlaybackRate});
+        }}
+        disabled={!ready}
+      />
       <GroupedRowDivider dark={dark} hasIcon />
-      <View ref={fitAnchor} collapsable={false}>
-        <PreferenceSettingRow
-          dark={dark}
-          icon="aspectratio"
-          title="默认画面适配"
-          value={ready ? (preferences.fit === 'fill' ? '填满画面' : '完整显示') : '读取中…'}
-          detail={ready && preferences.fit === 'fill' ? '填满画面可能裁切边缘。' : ''}
-          foreground={foreground}
-          secondary={secondary}
-          onPress={chooseFit}
-          disabled={!ready}
-        />
-      </View>
+      <PreferenceMenuRow
+        dark={dark}
+        icon="aspectratio"
+        title="默认画面适配"
+        value={ready ? (preferences.fit === 'fill' ? '填满画面' : '完整显示') : '读取中…'}
+        detail={ready && preferences.fit === 'fill' ? '填满画面可能裁切边缘。' : ''}
+        foreground={foreground}
+        secondary={secondary}
+        options={[
+          {value: 'full', label: '完整显示', selected: preferences.fit === 'full'},
+          {value: 'fill', label: '填满画面', selected: preferences.fit === 'fill'},
+        ]}
+        onSelect={next => update({fit: next as VideoFit})}
+        disabled={!ready}
+      />
     </>
   );
 }
 
-function PreferenceSettingRow({
+function PreferenceMenuRow({
   dark,
   icon,
   title,
@@ -691,7 +601,8 @@ function PreferenceSettingRow({
   detail,
   foreground,
   secondary,
-  onPress,
+  options,
+  onSelect,
   disabled,
 }: {
   dark: boolean;
@@ -701,24 +612,27 @@ function PreferenceSettingRow({
   detail: string;
   foreground: string;
   secondary: string;
-  onPress: () => void;
+  options: Array<{value: string; label: string; selected: boolean}>;
+  onSelect: (value: string) => void;
   disabled: boolean;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}，${value}`}
-      disabled={disabled}
-      onPress={onPress}
-      style={settingsV2Styles.row}
-    >
+    <View style={settingsV2Styles.row}>
       <GroupedRowIcon symbolName={icon} dark={dark} />
       <View style={styles.settingCopy}>
         <Text style={[styles.settingLabel, {color: foreground}]}>{title}</Text>
         {detail ? <Text style={[styles.settingDetail, {color: secondary}]}>{detail}</Text> : null}
       </View>
-      <Text style={[styles.preferenceSettingValue, {color: secondary}]}>{value}  ›</Text>
-    </Pressable>
+      <SettingsOptionMenu
+        title={title}
+        value={value}
+        options={options}
+        dark={dark}
+        tintColor={secondary}
+        disabled={disabled}
+        onSelect={onSelect}
+      />
+    </View>
   );
 }
 

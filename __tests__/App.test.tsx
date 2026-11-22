@@ -680,7 +680,7 @@ test('content tabs use V2 page headers and iPhone settings uses its native title
     expect(titleNode.props.accessibilityRole).toBe('header');
     expect(titleNode.props.children).toBe(title);
     expect(style(`${tab}-page-title`)).toMatchObject({fontSize: 34, fontWeight: '700'});
-    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).some(node => typeof node.props.onPress === 'function')).toBe(tab === 'home');
+    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).length > 0).toBe(tab === 'home');
   }
   await ReactTestRenderer.act(() => renderer.unmount());
 });
@@ -2076,9 +2076,14 @@ test('home keeps customization and the library has one header import menu', asyn
   };
   try {
     expect(renderer.root.findAllByProps({accessibilityLabel: '搜索媒体'})).toHaveLength(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).some(node => typeof node.props.onPress === 'function')).toBe(true);
+    expect(renderer.root.findAllByProps({accessibilityLabel: '自定义首页'}).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({testID: 'home-section-rated'}).length).toBeGreaterThan(0);
+    await press('最受好评');
+    expect(renderer.root.findAllByProps({testID: 'home-section-rated'})).toHaveLength(0);
+    await press('最受好评');
+    expect(renderer.root.findAllByProps({testID: 'home-section-rated'}).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByType(HomeGlassButton).map(node => node.props.label)).toEqual([]);
-    await press('自定义首页');
+    await press('排序与智能分类…');
     expect(renderer.root.findAllByType(HomeGlassButton).map(node => node.props.label)).toEqual(['取消', '保存首页']);
     expect(renderer.root.findAll(node => node.props.children === '最受好评').length).toBeGreaterThan(0);
     await press('保存首页');

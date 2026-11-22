@@ -9,7 +9,7 @@ import {revokeSubtitleDirectoryRootTrust, onSubtitleDirectoryAuthorizationRevoke
 import {CatalogResetRecoveryError, loadCatalogRecords, resetCatalogRecords} from './src/media/catalogReset';
 import {OrvexEdgeBackView} from './src/native/OrvexEdgeBackView';
 import {LibraryOptionsMenu} from './src/ui/LibraryOptionsMenu';
-import {librarySearchMenuMinSize} from './src/ui/libraryGeometry';
+import {libraryPosterGridMetrics, librarySearchMenuMinSize} from './src/ui/libraryGeometry';
 import {allocateProjectionInstance} from './src/media/projectionRevision';
 import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
 import {buildHomeViewModel} from './src/home/homeViewModel';
@@ -19,7 +19,9 @@ import {getOrvexTheme} from './src/ui/designTokens';
 import {SurfaceCard} from './src/ui/surfaces';
 import {formatTime, localMediaCaption} from './src/media/displayFormat';
 import {styles} from './src/ui/styles';
+import {HomeCustomizeMenu} from './src/ui/HomeCustomizeMenu';
 import {LibraryImportMenu} from './src/ui/LibraryImportMenu';
+import {useHomeModulePreferences} from './src/homepage/homeModulePreferences';
 import {ImportToast, type ImportCounts} from './src/ui/ImportToast';
 import {
   FilterChipV2,
@@ -209,6 +211,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const [appearanceIssue, setAppearanceIssue] = useState('');
   const [showContinue, setShowContinue] = useState(true);
   const [homeCustomizeVisible, setHomeCustomizeVisible] = useState(false);
+  const homeModulePreferences = useHomeModulePreferences();
   const sharedPreferences = useSyncExternalStore(
     subscribePlayerPreferences,
     getPlayerPreferencesSnapshot,
@@ -260,10 +263,8 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     [libraryMediaWithFolderGrants],
   );
   const currentWorks = useMemo(
-    () => tab === 'library'
-      ? buildAnimeLibraryWorks(availableLibraryMedia, metadataSnapshot.state.records, {groupLocalEpisodes: true})
-      : buildAnimeLibraryWorks(library.media, metadataSnapshot.state.records),
-    [tab, availableLibraryMedia, library.media, metadataSnapshot.state.records],
+    () => buildAnimeLibraryWorks(availableLibraryMedia, metadataSnapshot.state.records, {groupLocalEpisodes: true}),
+    [availableLibraryMedia, metadataSnapshot.state.records],
   );
   const selectedWork = selectedWorkKey
     ? currentWorks.find(work => work.key === selectedWorkKey) ?? null
@@ -1392,9 +1393,22 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
                     {
                       key: 'customize',
                       label: '自定义首页',
-                      symbolName: 'slider.horizontal.3',
-                      tintHex: foreground,
-                      onPress: () => setHomeCustomizeVisible(true),
+                      customSlot: (
+                        <HomeCustomizeMenu
+                          embedded
+                          dark={dark}
+                          tintColor={foreground}
+                          modules={homeModulePreferences.modules}
+                          loaded={homeModulePreferences.loaded}
+                          onToggleModule={id => {
+                            const next = homeModulePreferences.modules.map(item =>
+                              item.id === id ? {...item, visible: !item.visible} : item,
+                            );
+                            homeModulePreferences.update(next);
+                          }}
+                          onOpenSheet={() => setHomeCustomizeVisible(true)}
+                        />
+                      ),
                     },
                     {
                       key: 'import',
@@ -1465,6 +1479,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           <HomePage
             customizeVisible={homeCustomizeVisible}
             onCloseCustomize={() => setHomeCustomizeVisible(false)}
+            modulePreferences={homeModulePreferences}
             viewModel={homeModel}
             dark={dark}
             foreground={foreground}
@@ -1823,6 +1838,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           onLayout={event => setMiniPlayerHeight(event.nativeEvent.layout.height)}
           style={[
             styles.miniPlayerPosition,
+            !dark && styles.miniPlayerShadowLight,
             wide
               ? [
                   styles.miniPlayerPositionWide,
@@ -1981,9 +1997,7 @@ function LibraryPage({
     sortDescending,
   );
   const resultCount = workView ? filteredWorks.length : filteredMedia.length;
-  const availableWidth = Math.max(0, width - libraryPageInset(width) * 2);
-  const columns = width >= 768 ? 6 : 3;
-  const itemWidth = (availableWidth - 12 * (columns - 1)) / columns;
+  const {itemWidth} = libraryPosterGridMetrics(width);
 
   return (
     <View style={styles.pageBody}>

@@ -182,4 +182,16 @@ describe('opt-in conservative local episode works', () => {
     expect(works.find(work => work.subject?.id === 77)?.files).toEqual([files[0]]);
     expect(works.find(work => work.origin === 'local')?.files).toEqual(files.slice(1));
   });
+
+  it('groups unmatched local episodes in recent works when opted in, including underscore releases', () => {
+    const ep1 = media('671', '[Group]_Detective_Conan_-_0722.mkv', 10);
+    const ep2 = media('672', 'Detective Conan 0723.mkv', 20);
+    const single = media('673', 'Standalone.mkv', 30);
+    expect(buildRecentWorks([ep1, ep2, single], {}, 8)).toHaveLength(3);
+    const recent = buildRecentWorks([ep1, ep2, single], {}, 8, {groupLocalEpisodes: true});
+    expect(recent).toHaveLength(2);
+    const conan = recent.find(row => row.kind === 'local');
+    expect(conan).toMatchObject({title: 'Detective Conan', subject: null, latestImportedAtMs: 20, representative: ep2});
+    expect(conan?.files.map(item => item.id)).toEqual([ep1.id, ep2.id]);
+  });
 });

@@ -17,10 +17,7 @@ import {
 } from '../metadata/metadataLibrary';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {OrvexSymbol} from '../native/OrvexSymbol';
-import {
-  ThumbnailVisibilityItem,
-  ThumbnailVisibilityViewport,
-} from '../native/thumbnailVisibility';
+import {ThumbnailVisibilityItem} from '../native/thumbnailVisibility';
 import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
 import {MediaCover, PrimaryButton, SectionHeading} from '../ui/mediaComponents';
 import {GroupedListV2, GroupedRowDivider, GroupedRowIcon} from '../ui/V2Chrome';
@@ -171,7 +168,7 @@ export function WorkDetailPage({
               accessibilityRole="button"
               accessibilityLabel="匹配或更正番剧资料"
               onPress={() => onOpenMetadata(work.files)}
-              style={detailStyles.actionCircle}
+              style={[detailStyles.actionCircle, !dark && detailStyles.actionCircleLight]}
             >
               <OrvexGlassSurface style={StyleSheet.absoluteFill} />
               <OrvexSymbol
@@ -210,7 +207,7 @@ export function WorkDetailPage({
                 secondary={secondary}
               />
             ) : null}
-            <ThumbnailVisibilityViewport testID="work-episode-list" style={detailStyles.episodeGrid}>
+            <View testID="work-episode-list" style={detailStyles.episodeGrid}>
               {items.map(item => {
                 const parsed = parseAnimeFilename(item.name);
                 const episode = parsed.episode === undefined ? '' : `第 ${parsed.episode} 集`;
@@ -279,7 +276,7 @@ export function WorkDetailPage({
                   </ThumbnailVisibilityItem>
                 );
               })}
-            </ThumbnailVisibilityViewport>
+            </View>
           </View>
         ))}
 
@@ -344,6 +341,11 @@ const detailStyles = StyleSheet.create({
   actionRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
   primaryCta: {flex: 1, justifyContent: 'center'},
   actionCircle: {width: 44, height: 44, borderRadius: orvexRadius.capsule, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  actionCircleLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(20, 30, 60, 0.08)',
+  },
   actionCircleGlyph: {width: 19, height: 19},
   summary: {...orvexType.subhead, lineHeight: 22},
   seasonSection: {gap: 12},

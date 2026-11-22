@@ -27,7 +27,7 @@ export function MediaCover({media, dark, compact, backdrop = false, feature = fa
   const thumbnailReady = !defaultWorkCover && thumbnailVisible && readyMediaId === media.id;
   const remotePosterVisible = Boolean(thumbnailVisible && allowedPoster && failedPosterUri !== allowedPoster);
   return (
-    <View testID={rowPoster ? 'library-row-poster' : undefined} style={[styles.mediaCover, compact ? styles.mediaCoverCompact : undefined, feature ? styles.mediaCoverFeature : undefined, feature && featurePosterWidth ? {width: featurePosterWidth, height: featurePosterWidth * 1.5} : undefined, poster ? styles.mediaCoverPoster : undefined, posterWidth ? {width: posterWidth, height: posterWidth * 1.5} : undefined, rowPoster ? styles.mediaCoverRowPoster : undefined, landscapeWidth ? [styles.mediaCoverLandscape, {width: landscapeWidth, height: landscapeWidth * 9 / 16}] : undefined, {backgroundColor}, backdrop && styles.mediaCoverBackdrop]}>
+    <View testID={rowPoster ? 'library-row-poster' : undefined} style={[styles.mediaCover, compact ? styles.mediaCoverCompact : undefined, feature ? styles.mediaCoverFeature : undefined, feature && featurePosterWidth ? {width: featurePosterWidth, height: Math.round(featurePosterWidth * 1.5)} : undefined, poster ? styles.mediaCoverPoster : undefined, posterWidth ? {width: posterWidth, height: Math.round(posterWidth * 1.5)} : undefined, rowPoster ? styles.mediaCoverRowPoster : undefined, landscapeWidth ? [styles.mediaCoverLandscape, {width: landscapeWidth, height: landscapeWidth * 9 / 16}] : undefined, {backgroundColor}, backdrop && styles.mediaCoverBackdrop]}>
       {defaultWorkCover ? <LibraryWorkArtwork workKey={workCoverKey ?? media.id} compact={compact} /> : null}
       {!defaultWorkCover ? <OrvexThumbnail
         pointerEvents="none"
@@ -115,7 +115,10 @@ export function GlassCard({
         {
           backgroundColor: dark
             ? 'rgba(28, 36, 51, 0.58)'
-            : 'rgba(255,255,255,0.56)',
+            : 'rgba(255, 255, 255, 0.74)',
+          borderColor: dark
+            ? 'rgba(255, 255, 255, 0.12)'
+            : 'rgba(255, 255, 255, 0.85)',
         },
         style,
       ]}

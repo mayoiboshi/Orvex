@@ -39,31 +39,7 @@ export function homeWatchedCaption(positionMs: number, durationMs: number): stri
   return `已观看 ${formatTime(Math.min(positionMs, durationMs))} · 剩余 ${formatTime(Math.max(0, durationMs - positionMs))}`;
 }
 
-export function HomePage({
-  dark,
-  foreground,
-  secondary,
-  accent,
-  wide,
-  onOpenPlayer,
-  onOpenLibrary,
-  history,
-  media,
-  libraryReady,
-  showContinue,
-  onResume,
-  onPlayMedia,
-  metadataRecords,
-  onOpenAnimeWork,
-  onOpenMetadata,
-  storageIssue,
-  viewModel,
-  folderRoots = [],
-  folderEntries = [],
-  onReauthorizeFolderRoot,
-  customizeVisible = false,
-  onCloseCustomize = () => {},
-}: {
+export type HomePageProps = {
   dark: boolean;
   foreground: string;
   secondary: string;
@@ -90,7 +66,47 @@ export function HomePage({
   onReauthorizeFolderRoot?: (root: FolderRootV1) => void;
   customizeVisible?: boolean;
   onCloseCustomize?: () => void;
-}) {
+  modulePreferences?: ReturnType<typeof useHomeModulePreferences>;
+};
+
+export function HomePage(props: HomePageProps) {
+  if (props.modulePreferences) {
+    return <HomePageContent {...props} preferences={props.modulePreferences} />;
+  }
+  return <HomePageWithPreferences {...props} />;
+}
+
+function HomePageWithPreferences(props: HomePageProps) {
+  const preferences = useHomeModulePreferences();
+  return <HomePageContent {...props} preferences={preferences} />;
+}
+
+function HomePageContent({
+  dark,
+  foreground,
+  secondary,
+  accent,
+  wide,
+  onOpenPlayer,
+  onOpenLibrary,
+  history,
+  media,
+  libraryReady,
+  showContinue,
+  onResume,
+  onPlayMedia,
+  metadataRecords,
+  onOpenAnimeWork,
+  onOpenMetadata,
+  storageIssue,
+  viewModel,
+  folderRoots = [],
+  folderEntries = [],
+  onReauthorizeFolderRoot,
+  customizeVisible = false,
+  onCloseCustomize = () => {},
+  preferences,
+}: HomePageProps & {preferences: ReturnType<typeof useHomeModulePreferences>}) {
   const theme = getOrvexTheme(dark);
   const surfaceColor = theme.surface;
   const heroColor = theme.heroFallback;
@@ -101,8 +117,10 @@ export function HomePage({
   const resumeMedia = model.featured?.media;
   const resumeEpisode = resumeMedia ? parseAnimeFilename(resumeMedia.name).episode : undefined;
   const recentHistory = model.compactContinues;
-  const preferences = useHomeModulePreferences();
-  const sections = useMemo(() => projectHomeModules(media, history, metadataRecords, preferences.modules), [media, history, metadataRecords, preferences.modules]);
+  const sections = useMemo(
+    () => projectHomeModules(media, history, metadataRecords, preferences.modules, 8, {groupLocalEpisodes: true}),
+    [media, history, metadataRecords, preferences.modules],
+  );
   const status = !libraryReady ? 'loading' : storageIssue ? 'error' : model.fileCount === 0 ? 'empty' : 'ready';
   const heroTitle = status === 'loading' ? '正在读取媒体库…' : status === 'error' ? '媒体库需要注意' : status === 'empty' ? '从这里开始观看' : '选择一部开始观看';
   const heroRatioPct = resumeRecord && resumeRecord.durationMs > 0
@@ -123,7 +141,7 @@ export function HomePage({
             </ThumbnailVisibilityItem>
           ) : null}
           {resumeMedia ? <View testID="home-hero-gradient" pointerEvents="none" accessible={false} accessibilityElementsHidden style={[StyleSheet.absoluteFill, homeStyles.heroGradient]} /> : null}
-          {resumeMedia ? <View style={homeStyles.heroBadge}><Text style={homeStyles.heroBadgeText}>继续观看</Text></View> : null}
+          {resumeMedia ? <View style={homeStyles.heroBadge}><Text style={homeStyles.heroBadgeText}>上次观看</Text></View> : null}
           <View style={[homeStyles.heroContent, !resumeMedia && homeStyles.emptyContent]}>
             <Text accessibilityLabel={resumeMedia?.name} testID="home-hero-title" numberOfLines={2} style={[homeStyles.heroTitle, resumeMedia ? homeStyles.heroForeground : {color: foreground}]}>
               {resumeMedia ? homeContinueTitle(resumeMedia, metadataRecords) : heroTitle}
@@ -215,40 +233,48 @@ export function HomePage({
               >
                 {thumbnailVisible => (
                   <View style={styles.homeRecentItem}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={work.kind === 'bangumi' ? `打开作品 ${work.title}` : `播放 ${work.representative.name}`}
-                      accessibilityHint={`长按查看或更正 ${work.title} 番剧资料`}
-                      accessibilityActions={[{name: 'metadata', label: `查看或更正 ${work.title} 番剧资料`}]}
-                      onAccessibilityAction={event => {
-                        if (event.nativeEvent.actionName === 'metadata') {
-                          onOpenMetadata(work.kind === 'bangumi' ? work.files : [work.representative]);
-                        }
-                      }}
-                      delayLongPress={350}
-                      onLongPress={() => onOpenMetadata(work.kind === 'bangumi' ? work.files : [work.representative])}
-                      onPress={() => work.kind === 'bangumi' ? onOpenAnimeWork(work.key) : onPlayMedia(work.representative)}
-                      style={styles.thumbnailItemPressable}
-                    >
-                      <View>
-                        {work.subject ? (
-                          <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} posterUri={work.posterUrl ?? undefined} showFilename={false} />
-                        ) : (
-                          <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} showFilename={false} />
-                        )}
-                        {work.subject ? (
-                          <View style={homeStyles.posterBadge}>
-                            <Text style={homeStyles.posterBadgeText}>{work.subject.platform || 'TV'}</Text>
+                    {(() => {
+                      const isGroupedWork = work.kind === 'bangumi' || work.kind === 'local';
+                      const targetFiles = isGroupedWork ? work.files : [work.representative];
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={isGroupedWork ? `打开作品 ${work.title}` : `播放 ${work.representative.name}`}
+                          accessibilityHint={`长按查看或更正 ${work.title} 番剧资料`}
+                          accessibilityActions={[{name: 'metadata', label: `查看或更正 ${work.title} 番剧资料`}]}
+                          onAccessibilityAction={event => {
+                            if (event.nativeEvent.actionName === 'metadata') {
+                              onOpenMetadata(targetFiles);
+                            }
+                          }}
+                          delayLongPress={350}
+                          onLongPress={() => onOpenMetadata(targetFiles)}
+                          onPress={() => isGroupedWork ? onOpenAnimeWork(work.key) : onPlayMedia(work.representative)}
+                          style={styles.thumbnailItemPressable}
+                        >
+                          <View>
+                            {work.subject ? (
+                              <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} posterUri={work.posterUrl ?? undefined} showFilename={false} />
+                            ) : (
+                              <MediaCover media={work.representative} dark={dark} compact={false} poster posterWidth={posterCardWidth} thumbnailVisible={thumbnailVisible} showFilename={false} />
+                            )}
+                            {work.subject ? (
+                              <View style={homeStyles.posterBadge}>
+                                <Text style={homeStyles.posterBadgeText}>{work.subject.platform || 'TV'}</Text>
+                              </View>
+                            ) : null}
                           </View>
-                        ) : null}
-                      </View>
-                      <Text numberOfLines={1} style={[styles.recentGridName, {color: foreground}]}>{work.title}</Text>
-                      <Text numberOfLines={1} style={[styles.recentGridDate, {color: secondary}]}>
-                        {work.subject
-                          ? `${work.subject.totalEpisodes ? `${work.subject.totalEpisodes} 集` : work.subject.date?.slice(0, 4) || 'Bangumi'}${Number.isFinite(work.subject.score) && (work.subject.score ?? 0) > 0 && (work.subject.score ?? 0) <= 10 ? ` · ★ ${work.subject.score!.toFixed(1)}` : ''}`
-                          : localMediaCaption(work.representative.name)}
-                      </Text>
-                    </Pressable>
+                          <Text numberOfLines={1} style={[styles.recentGridName, {color: foreground}]}>{work.title}</Text>
+                          <Text numberOfLines={1} style={[styles.recentGridDate, {color: secondary}]}>
+                            {work.subject
+                              ? `${work.subject.totalEpisodes ? `${work.subject.totalEpisodes} 集` : work.subject.date?.slice(0, 4) || 'Bangumi'}${Number.isFinite(work.subject.score) && (work.subject.score ?? 0) > 0 && (work.subject.score ?? 0) <= 10 ? ` · ★ ${work.subject.score!.toFixed(1)}` : ''}`
+                              : work.kind === 'local'
+                                ? `${work.files.length} 集 · 未匹配`
+                                : localMediaCaption(work.representative.name)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })()}
                   </View>
                 )}
               </ThumbnailVisibilityItem>
