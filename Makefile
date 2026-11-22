@@ -7,19 +7,23 @@ IOS_SCHEME := OrvexRN
 BUNDLE_ID := dev.orvex.orvex.rn
 DERIVED_DATA := build/DerivedData
 
-.PHONY: help install-deps mobilevlc ios-deps lint typecheck build-ios-simulator build-ios-production test-ios-ui install-device
+.PHONY: help install-deps mobilevlc ios-deps lint typecheck test check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast
 
 help:
 	@printf '%s\n' \
 	  'make install-deps          Install locked JavaScript dependencies' \
-	  'make mobilevlc             Download and verify MobileVLCKit 3.7.5' \
+	  'make mobilevlc             Prepare and verify local MobileVLCKit 3.7.5 xcframework' \
 	  'make ios-deps              Prepare VLC and install iOS pods/codegen' \
 	  'make lint                  Run ESLint' \
 	  'make typecheck             Run the TypeScript compiler' \
+	  'make test                  Run full Jest suite (--runInBand --forceExit)' \
+	  'make check                 Run typecheck, lint, full Jest suite, and git diff --check' \
+	  'make disk-check            Check free disk space against BUILD_ARTIFACTS.md thresholds (45G warn / 35G block)' \
 	  'make build-ios-simulator   Build Test configuration for the installed iOS Simulator SDK' \
 	  'make build-ios-production Build Production configuration for the installed iOS Simulator SDK' \
 	  'make test-ios-ui           Run simulator UI tests in Test configuration' \
-	  'make install-device DEVICE=<udid>  Development-sign and install Test without launching'
+	  'make install-device DEVICE=<udid>       Prepare pods, sign, and install Test without launching' \
+	  'make install-device-fast [DEVICE=<udid>]  Fast build & overwrite-install to specified or connected physical devices'
 
 install-deps:
 	npm ci
@@ -36,22 +40,38 @@ lint:
 typecheck:
 	npm run typecheck
 
-build-ios-simulator: ios-deps
+test:
+	npm test -- --runInBand --forceExit
+
+check: typecheck lint test
+	git diff --check
+
+disk-check:
+	@avail_kb=$$(df -k . | awk 'NR==2 {print $$4}'); \
+	avail_gb=$$((avail_kb / 1024 / 1024)); \
+	printf 'Free disk space: %s GiB\n' "$$avail_gb"; \
+	if [ "$$avail_gb" -lt 35 ]; then \
+	  echo 'Error: Free disk space below 35 GiB block threshold (see docs/BUILD_ARTIFACTS.md).' >&2; exit 2; \
+	elif [ "$$avail_gb" -lt 45 ]; then \
+	  echo 'Warning: Free disk space below 45 GiB warning threshold (see docs/BUILD_ARTIFACTS.md).' >&2; \
+	fi
+
+build-ios-simulator: disk-check ios-deps
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination 'generic/platform=iOS Simulator' -derivedDataPath $(DERIVED_DATA) \
 	  CODE_SIGNING_ALLOWED=NO build
 
-build-ios-production: ios-deps
+build-ios-production: disk-check ios-deps
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Production -configuration Release \
 	  -destination 'generic/platform=iOS Simulator' -derivedDataPath $(DERIVED_DATA) \
 	  CODE_SIGNING_ALLOWED=NO build
 
-test-ios-ui: ios-deps
+test-ios-ui: disk-check ios-deps
 	xcodebuild test -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath $(DERIVED_DATA) \
 	  CODE_SIGNING_ALLOWED=NO
 
-install-device: ios-deps
+install-device: disk-check ios-deps
 	@test -n "$(DEVICE)" || (echo 'Set DEVICE to a paired iPhone/iPad UDID (see xcrun devicectl list devices).' >&2; exit 2)
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination 'id=$(DEVICE)' -derivedDataPath $(DERIVED_DATA) \
@@ -59,3 +79,21 @@ install-device: ios-deps
 	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build
 	xcrun devicectl device install app --device '$(DEVICE)' \
 	  $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app
+
+install-device-fast: disk-check
+	@test -d ios/Pods -a -d local_pods/MobileVLCKit/MobileVLCKit.xcframework || $(MAKE) ios-deps
+	@targets="$(DEVICE)"; \
+	if [ -z "$$targets" ]; then \
+	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
+	fi; \
+	test -n "$$targets" || (echo 'No connected/available physical iOS device found and DEVICE is unset.' >&2; exit 2); \
+	primary=$$(printf '%s\n' "$$targets" | head -n 1); \
+	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
+	  -destination "id=$$primary" -derivedDataPath $(DERIVED_DATA) \
+	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build; \
+	for udid in $$targets; do \
+	  printf 'Installing OrvexRN-Test to %s...\n' "$$udid"; \
+	  xcrun devicectl device install app --device "$$udid" \
+	    $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app || true; \
+	done

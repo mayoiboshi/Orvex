@@ -1,29 +1,27 @@
-# Orvex RN 设计原则
+# Orvex RN 设计规范（Orvex Glass V2）
 
-更新日期：2026-11-13。此文为 RN 版的视觉和交互原则；Flutter 原设计系统仅作产品历史参考，组件代码和实际效果不可直接视为迁移完成。
+更新日期：2026-11-22。本规范已随 `design-language-v2` 合入 `main` 并完成双真机验收，现行视觉令牌单一真源位于 [designTokens.ts](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/src/ui/designTokens.ts)，基础容器位于 [surfaces.tsx](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/src/ui/surfaces.tsx)。
 
-## Liquid Glass 原则
+## Liquid Glass 分层铁律
 
-- iOS/iPadOS 26+ 使用 UIKit/SwiftUI 系统组件和 `UIGlassEffect` / SwiftUI `glassEffect` 等原生 API。
-- 优先使用系统导航、工具栏、标签/侧栏、菜单和弹层，使系统负责材质与交互细节；自定义玻璃只用于明确的操作层级。
-- 避免父子重复叠加玻璃，不给长篇内容卡片和视频画面无差别添加玻璃背景。
-- 视频、海报和文本必须有足够对比度。播放时控件提供清晰触控目标、显隐反馈和无障碍标签。
-- 无障碍、减少动态效果、对比度及不同系统外观需要实际检查。OS 限制在 iOS/iPadOS 26+，故首版不提供旧系统仿制材质。
+- iOS/iPadOS 26+ 使用 UIKit/SwiftUI 系统组件和 `UIGlassEffect` / SwiftUI `glassEffect`（`@expo/ui/swift-ui`、`OrvexGlassSurface`、`OrvexSystemTabs`、`OrvexSettings`）。
+- **导航与操作浮层才用玻璃**：系统底部/顶部标签栏、迷你播放器配件、顶栏操作胶囊（`GlassActionCapsule`）、原生菜单、播放器视频浮控。
+- **内容层保持实色与高对比**：媒体列表行（`MediaRow`）、作品卡片、空态卡、设置分组使用实色 `SurfaceCard`（`surface`），禁止父子重复叠加玻璃，不给海报和视频画面加玻璃遮罩。
+- **降低透明度无损回退**：`OrvexGlassSurfaceProvider` 同步 `surfaceElevated` 到原生 `opaqueColor`；开启「降低透明度」或系统辅助功能时，所有玻璃层回退为高对比不透明抬升面与极细边框。
+
+## 设计令牌基准（`src/ui/designTokens.ts`）
+
+- **语义色板**：
+  - Light：`canvas #F2F4F8` · `surface #FFFFFF` · `surfaceElevated #FFFFFF` · `label #0D1220` · `accent #2F6BFF` · `danger #E5484D`
+  - Dark：`canvas #07090E` · `surface #13161D` · `surfaceElevated #1E222C` · `label #F3F5FA` · `accent #6E9BFF` · `danger #FF6369`
+- **6 级同心圆角**：`xs: 8` · `s: 12` · `m: 16` · `l: 22` · `xl: 28` · `capsule: 999`（内圆角 = 外圆角 - 内边距）。
+- **字阶与间距**：对齐 iOS Dynamic Type（`largeTitle 34` ~ `caption2 11`，保留 `allowFontScaling`）；间距采用 4pt 网格（`4/8/12/16/20/24/32`），页边距 compact `20` / wide `32`。
 
 ## iPhone 与 iPad
 
-- iPhone 优先单手触控、简洁导航、竖屏信息层级和横屏播放控制。
-- iPad 使用更宽松的导航与媒体布局，兼顾横竖屏、分屏/多任务与安全区；布局以实际窗口宽度变化适配，不假设固定全屏尺寸。
-- 播放控制、字幕选择与元数据面板不遮挡关键画面；玻璃仅在前景操作界面出现。
-
-## RN 与原生组件
-
-- RN 控制页面内容和应用流；原生 Liquid Glass 组件处理需要系统材质/系统交互的边界。
-- 原生组件维护清楚的 props、事件和生命周期；视觉封装不拥有播放器状态，播放器也不决定页面导航样式。
-- 首版不建立与首个播放链路无关的通用主题/动画框架。
+- iPhone 优先单手触控、底部浮动原生标签栏、标签栏上方胶囊迷你播放器；播放器保留既有竖屏 V1（贴边 16:9 舞台 + 下方目录队列）与横屏 V2（Clear 玻璃控条 + 底部缩略图选集栏）。
+- iPad 使用顶部悬浮标签栏、宽松的多列网格与左右分栏播放页，按实际窗口宽度适配而不写死固定尺寸。
 
 ## 视觉验收
 
-- iOS 26 iPhone 与 iPad 模拟器检查浅/深系统外观、窗口宽度、横竖屏与可读性。
-- 玻璃要展示实际系统效果；截图、屏幕录制或设备观察写入本仓库验证记录。
-- Flutter 旧截图仅供对照产品信息层级，不可作 RN 视觉验收证据。
+- 在 iOS 26 iPhone 与 iPad 上检查浅/深系统外观、降低透明度、大字体、横竖屏与可读性；网页原型（`prototypes/design-language-v2/`）仅作交互演示，不替代真机原生玻璃验收。

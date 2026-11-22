@@ -2,6 +2,11 @@
 
 本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。
 
+## 2026-11-22：当前主线基线与全量回归清单
+
+- **基线状态**：已合入 Orvex Glass V2 设计语言与原型（保留既有 `PlayerPage` 排版），并完成 `MobileVLCKit` 3.7.5（libVLC 3.0.24 + ASS 字体回退补丁）源码构建挂载于本地 `local_pods/MobileVLCKit/MobileVLCKit.xcframework`；当前正依次推进稳定性修复、流程与文档同步、性能安全与模块化清理四批重构，全部本地门禁汇总见 [TESTING.md](../TESTING.md)。
+- **真机安装**：测试配置为 `OrvexRN-Test`（Bundle ID `dev.orvex.orvex.rn`），支持对已连接物理 iPhone/iPad 原位覆盖安装（不清空用户数据、不主动拉起 App）。待全部修复批次合并后再向用户汇报真机装机结果并等待验收；验收前不执行 `git push origin main`。
+
 ## 2026-11-22：画中画候选与稳定对照
 
 - **稳定对照：RN Test 50。** 画中画使用独立候选，不覆盖 Test 50；最近一次真机安装核对仍保留 Test 50。

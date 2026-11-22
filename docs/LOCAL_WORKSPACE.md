@@ -1,12 +1,14 @@
 # OrvexRN 本地工作区
 
-推荐只保留一个工作目录（可命名为 `OrvexRN`），用 Git 分支区分日常测试与开发候选。不需要为每个 Build 建一个常驻源码副本。
+使用单个主工作目录 `orvex_rn`，通过 Git 分支区分协作流程，不再长期维护多份冗余克隆：
 
-| 版本 | 源码标识 | 状态 |
+| 分支 | 用途 | 状态 |
 | --- | --- | --- |
-| Test 50 | `9310f64`，本地稳定分支 `stable/test50` | 已用于设备测试；不是系统画中画候选。 |
-| 画中画候选 | `feature/system-pip-integration`，Build 4 应用代码基线 `085b896` | Build 3 有过真机测试；Build 4 只在 Mac 构建和检查，未装机。详见 [验证状态](verification/STATUS.md)。 |
+| `main` | 稳定集成主线 | 含已验收合入的 Orvex Glass V2、目录重扫清理与 P0–P3 阶段成果，与 `origin/main` 同步 |
+| `feature/<slug>` | 新功能开发与同分支原型（`prototypes/<slug>/`） | 按需求从 `main` 切出，验收后合回 `main` |
+| `bugfix/<slug>` | 缺陷与稳定性修复 | 按需求从 `main` 切出，验收后合回 `main` |
+| `chores/<slug>` | 流程、文档、工具链、重构 | 按需求从 `main` 切出，验收后合回 `main` |
 
-- `build/support/` 用于可复用的本机依赖、构建输入与本地验证脚本；`build/retained/` 用于需要保留的包、匹配的符号和证据。它们不属于源码提交，远程克隆时也不会带出。
+- `build/`（含 `VLCKitASSFallback/` 与 `DerivedData/`）及 `local_pods/MobileVLCKit/MobileVLCKit.xcframework/` 均已在 `.gitignore` 中忽略，切换分支不会删除已编好的 MobileVLCKit 产物。
 - 不提交下载缓存、Pods、`node_modules`、绝对路径配置、签名材料、安装包、设备回执或私人媒体。产物与空间规则见 [BUILD_ARTIFACTS](BUILD_ARTIFACTS.md)。
-- 已退出工作区的旧视觉原型和独立探针不影响应用源码。仍在 `prototypes/modern-*` 下的补丁和用例用于候选引擎构建、回放或回归检查，不等于生产应用已接入。
+- `prototypes/modern-*` 下的补丁与探针用于独立系统画中画候选研究，不代表默认版已启用系统 PiP。
