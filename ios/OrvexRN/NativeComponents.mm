@@ -4513,6 +4513,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [_controlPopover addSubview:_controlPopoverGlass]; [self updateControlGlass:_controlPopoverGlass];
     [host addSubview:_controlPopover];
   }
+  BOOL openingPopover = (_subtitlePanelPage == nil);
   if ([_subtitlePanelPage isEqualToString:@"directory"] && ![page isEqualToString:@"directory"]) {
     [self settleAppliedManualSubtitleBeforeDismiss];
     [self invalidateSubtitleDirectoryContext:YES];
@@ -4527,6 +4528,14 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   NSString *previousPage = _subtitlePanelPage;
   _subtitlePanelPage = page;
   [self renderSubtitlePanel];
+  if (openingPopover && !UIAccessibilityIsReduceMotionEnabled()) {
+    _controlPopoverGlass.alpha = 0;
+    _controlPopoverGlass.transform = CGAffineTransformMakeScale(0.96, 0.96);
+    [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+      self->_controlPopoverGlass.alpha = 1;
+      self->_controlPopoverGlass.transform = CGAffineTransformIdentity;
+    } completion:nil];
+  }
   if (![previousPage isEqual:page]) {
     NSArray *pages = @[@"settings", @"directory", @"import", @"ai"];
     NSUInteger index = [pages indexOfObject:previousPage ?: @""];
@@ -4587,6 +4596,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   NSString *aiBannerText = aiGenerating
       ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成 AI 字幕…")
       : (_aiSubtitleStatusNotice.length ? _aiSubtitleStatusNotice : aiLastError);
+  NSDictionary *cachedAI = _player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url] : nil;
+  NSURL *cachedAIURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   UIScrollView *parentScroll = (UIScrollView *)[_controlPopoverGlass.contentView viewWithTag:90];
   if (!parentScroll) {
@@ -4617,7 +4628,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     config.image = [UIImage systemImageNamed:symbols[i]]; config.imagePadding = 12;
     config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:20];
     config.title = titles[i];
-    config.subtitle = i == 0 ? active : (i == 1 && _subtitleSmartMatching ? @"智能匹配已开启" : (i == 3 ? (aiGenerating ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成中…") : [OrvexAISubtitleBridge selectedModelTitle]) : nil));
+    NSString *aiMenuSubtitle = aiGenerating
+        ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成中…")
+        : (cachedAIURL != nil
+            ? [NSString stringWithFormat:@"%@ · 本地已保存", [OrvexAISubtitleBridge selectedModelTitle]]
+            : [OrvexAISubtitleBridge selectedModelTitle]);
+    config.subtitle = i == 0 ? active : (i == 1 && _subtitleSmartMatching ? @"智能匹配已开启" : (i == 3 ? aiMenuSubtitle : nil));
     config.baseForegroundColor = OrvexSubtitleForeground(NO);
     config.subtitleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
       NSMutableDictionary *attrs = [incoming mutableCopy]; attrs[NSForegroundColorAttributeName] = OrvexSubtitleForeground(YES); return attrs;
@@ -4650,10 +4666,21 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   for (UIView *child in _subtitleChildGlass.contentView.subviews) [child removeFromSuperview];
   UIView *content = _subtitleChildGlass.contentView;
   NSUInteger aiSettingsCount = 0;
+  BOOL cachedAIMounted = NO;
+  BOOL cachedAIActive = NO;
   for (NSNumber *token in _subtitleTrackFiles) {
-    if ([_subtitleTrackFiles[token][@"route"] isEqual:@"ai"]) aiSettingsCount += 1;
+    NSDictionary *tracked = _subtitleTrackFiles[token];
+    if ([tracked[@"route"] isEqual:@"ai"]) {
+      aiSettingsCount += 1;
+      if (token.intValue == selected) cachedAIActive = YES;
+      NSURL *trackedURL = [tracked[@"url"] isKindOfClass:NSURL.class] ? tracked[@"url"] : nil;
+      if (cachedAIURL && trackedURL && [trackedURL.URLByStandardizingPath isEqual:cachedAIURL.URLByStandardizingPath]) {
+        cachedAIMounted = YES;
+      }
+    }
   }
-  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + 5;
+  if (cachedAIURL && !cachedAIMounted) aiSettingsCount += 1;
+  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + (cachedAIURL != nil ? 1 : 0) + 5;
   // Content-sized short panes; long directory lists alone scroll inside the safe area.
   NSUInteger rowCount = [_subtitlePanelPage isEqual:@"directory"] ? 4 + MAX((NSUInteger)1, _subtitleDirectoryItems.count) : ([_subtitlePanelPage isEqual:@"ai"] ? aiRowCount : 1 + ([_subtitlePanelPage isEqual:@"settings"] ? _embeddedSubtitleTracks.count + aiSettingsCount : 0));
   CGFloat candidateExtraHeight = [_subtitlePanelPage isEqual:@"directory"] ? _subtitleDirectoryItems.count * 28 : 0;
@@ -4702,6 +4729,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
         [rows addObject:@{@"title":file[@"name"] ?: @"AI 字幕", @"track":token, @"selected":@(token.intValue == selected)}];
       }
     }
+    if (cachedAIURL && !cachedAIMounted) {
+      [rows addObject:@{
+        @"title":[NSString stringWithFormat:@"%@（本地已缓存）", cachedAI[@"displayName"] ?: @"AI 字幕"],
+        @"action":@"aiAttachCached",
+        @"selected":@NO,
+      }];
+    }
   } else if ([_subtitlePanelPage isEqualToString:@"import"]) {
     [rows addObject:@{@"title":@"从文件选择", @"action":@"import"}];
   } else if ([_subtitlePanelPage isEqualToString:@"ai"]) {
@@ -4716,7 +4750,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [rows addObject:@{@"title":[NSString stringWithFormat:@"翻译引擎：%@", transTitle], @"action":@"aiCycleTranslationModel", @"disabled":@(aiGenerating)}];
     [rows addObject:@{@"title":[NSString stringWithFormat:@"识别语言：%@", langTitle], @"action":@"aiCycleLanguage", @"disabled":@(aiGenerating)}];
     [rows addObject:@{@"title":[NSString stringWithFormat:@"输出格式：%@", modeTitle], @"action":@"aiCycleOutputMode", @"disabled":@(aiGenerating)}];
-    [rows addObject:@{@"title":aiGenerating ? @"取消生成" : @"开始生成 AI 字幕", @"action":aiGenerating ? @"aiCancel" : @"aiGenerate"}];
+    if (cachedAIURL != nil) {
+      NSString *cachedLabel = cachedAIActive
+          ? [NSString stringWithFormat:@"已启用本地 AI 字幕（%@）", cachedAI[@"displayName"] ?: @"AI 字幕"]
+          : [NSString stringWithFormat:@"启用已保存的 AI 字幕（%@）", cachedAI[@"displayName"] ?: @"AI 字幕"];
+      [rows addObject:@{@"title":cachedLabel, @"action":@"aiAttachCached", @"selected":@(cachedAIActive), @"disabled":@(aiGenerating)}];
+    }
+    [rows addObject:@{@"title":aiGenerating ? @"取消生成" : (cachedAIURL != nil ? @"重新生成 AI 字幕" : @"开始生成 AI 字幕"), @"action":aiGenerating ? @"aiCancel" : @"aiGenerate"}];
   } else {
     [rows addObject:@{@"title":@"重新扫描", @"action":@"scan"}];
     [rows addObject:@{@"title":@"智能匹配", @"action":@"smart"}];
@@ -4811,6 +4851,22 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
         [owner startAISubtitleGenerationForRequestId:nil];
       } else if ([row[@"action"] isEqualToString:@"aiCancel"]) {
         [OrvexAISubtitleBridge cancelCurrentGeneration];
+      } else if ([row[@"action"] isEqualToString:@"aiAttachCached"]) {
+        NSDictionary *cached = owner->_player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:owner->_player.media.url] : nil;
+        NSURL *cachedURL = [cached[@"url"] isKindOfClass:NSURL.class] ? cached[@"url"] : nil;
+        if (cachedURL) {
+          [owner invalidateSubtitleDirectoryContext:YES];
+          owner->_subtitleManualIntent = YES;
+          owner->_subtitleIntentRevision += 1;
+          owner->_aiSubtitleStatusNotice = @"正在启用本地已保存的 AI 字幕…";
+          [owner renderSubtitlePanel];
+          [owner attachGeneratedAISubtitleAtURL:cachedURL
+                                     displayName:cached[@"displayName"] ?: @"AI 字幕"
+                                        remember:YES];
+        } else {
+          owner->_aiSubtitleStatusNotice = @"未找到本地缓存的 AI 字幕";
+          [owner renderSubtitlePanel];
+        }
       } else if (row[@"candidate"]) [owner loadDirectorySubtitle:row[@"candidate"] automatic:NO];
     }] forControlEvents:UIControlEventTouchUpInside]; [scroll addSubview:button];
   }];
@@ -5200,33 +5256,69 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [rows addObject:@{@"title":@"填满画面", @"type":@"fit", @"value":@"fill", @"selected":@([_currentFit isEqualToString:@"fill"])}];
     [rows addObject:@{@"title":@"选择视频", @"type":@"pickVideo", @"value":@""}];
   }
-  CGFloat width = MIN(320, CGRectGetWidth(host.bounds) - 24);
-  CGFloat height = MIN(52 + rows.count * 46, MAX(100, CGRectGetHeight(host.bounds) - host.safeAreaInsets.top - host.safeAreaInsets.bottom - 90));
-  CGFloat x = [kind isEqualToString:@"rate"] ? MAX(12, host.safeAreaInsets.left) : CGRectGetWidth(host.bounds) - host.safeAreaInsets.right - width - 12;
-  CGFloat y = MAX(host.safeAreaInsets.top + 8, CGRectGetHeight(host.bounds) - host.safeAreaInsets.bottom - height - 68);
+  UIView *anchorView = _settingsGlass;
+  NSString *symbolName = @"gearshape";
+  if ([kind isEqualToString:@"rate"]) {
+    anchorView = _speedGlass;
+    symbolName = @"speedometer";
+  } else if ([kind isEqualToString:@"delay"]) {
+    anchorView = _subtitleGlass;
+    symbolName = @"clock.arrow.circlepath";
+  } else if ([kind isEqualToString:@"audio"]) {
+    anchorView = _audioGlass;
+    symbolName = @"waveform";
+  } else if ([kind isEqualToString:@"subtitle"]) {
+    anchorView = _subtitleGlass;
+    symbolName = @"captions.bubble";
+  }
+  CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets), 10, 10);
+  CGFloat width = MIN(286, CGRectGetWidth(safe));
+  CGFloat rowHeight = 50;
+  CGFloat height = MIN(50 + rows.count * rowHeight + 8, CGRectGetHeight(safe));
+  CGRect anchor = (anchorView && !anchorView.hidden && CGRectGetWidth(anchorView.bounds) > 0)
+      ? [anchorView convertRect:anchorView.bounds toView:host]
+      : CGRectMake(CGRectGetMaxX(safe) - 44, CGRectGetMaxY(safe) - 44, 44, 44);
+  CGFloat x = MIN(MAX(CGRectGetMidX(anchor) - width * 0.5, CGRectGetMinX(safe)), CGRectGetMaxX(safe) - width);
+  CGFloat y = MIN(MAX(CGRectGetMinY(anchor) - height - 8, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - height);
   _controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexRegularGlassEffect()];
   _controlPopoverGlass.frame = CGRectMake(x, y, width, height);
-  _controlPopoverGlass.layer.cornerRadius = 26; _controlPopoverGlass.clipsToBounds = YES;
+  _controlPopoverGlass.layer.cornerRadius = 24; _controlPopoverGlass.clipsToBounds = YES;
   [self updateControlGlass:_controlPopoverGlass];
   [_controlPopover addSubview:_controlPopoverGlass];
-  UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(16, 8, width - 32, 36)];
-  heading.text = title; heading.textAlignment = NSTextAlignmentCenter;
-  heading.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline]; heading.textColor = UIColor.whiteColor;
+  UIImageView *headerIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbolName]];
+  headerIcon.frame = CGRectMake(16, 14, 20, 20);
+  headerIcon.contentMode = UIViewContentModeScaleAspectFit;
+  headerIcon.tintColor = OrvexSubtitleForeground(NO);
+  [_controlPopoverGlass.contentView addSubview:headerIcon];
+  UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(44, 6, width - 60, 36)];
+  heading.text = title; heading.textAlignment = NSTextAlignmentLeft;
+  heading.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]; heading.textColor = OrvexSubtitleForeground(NO);
   [_controlPopoverGlass.contentView addSubview:heading];
-  UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 48, width - 16, height - 52)];
-  scroll.contentSize = CGSizeMake(width - 16, rows.count * 46);
+  UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(16, 48, width - 32, 0.5)];
+  separator.backgroundColor = UIColor.separatorColor;
+  [_controlPopoverGlass.contentView addSubview:separator];
+  UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 50, width - 16, height - 50)];
+  scroll.contentSize = CGSizeMake(width - 16, rows.count * rowHeight);
   [_controlPopoverGlass.contentView addSubview:scroll];
   NSString *session = [_sessionId copy]; NSUInteger generation = _viewGeneration;
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.frame = CGRectMake(4, index * 46, width - 24, 44);
-    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    button.frame = CGRectMake(4, index * rowHeight, width - 24, 48);
     NSString *label = row[@"title"];
-    [button setTitle:[NSString stringWithFormat:@"%@  %@", [row[@"selected"] boolValue] ? @"✓" : @"　", label] forState:UIControlStateNormal];
-    button.titleLabel.font = [UIFont systemFontOfSize:16];
-    button.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    UIButtonConfiguration *rowConfig = [UIButtonConfiguration plainButtonConfiguration];
+    rowConfig.title = [NSString stringWithFormat:@"%@%@", [row[@"selected"] boolValue] ? @"✓  " : @"", label];
+    rowConfig.baseForegroundColor = OrvexSubtitleForeground(NO);
+    rowConfig.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
+    rowConfig.titleLineBreakMode = NSLineBreakByTruncatingMiddle;
+    rowConfig.contentInsets = NSDirectionalEdgeInsetsMake(4, 10, 4, 10);
+    rowConfig.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
+      NSMutableDictionary *attrs = [incoming mutableCopy];
+      attrs[NSFontAttributeName] = [UIFont systemFontOfSize:15];
+      return attrs;
+    };
+    button.configuration = rowConfig;
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     button.accessibilityLabel = label; button.accessibilityTraits |= [row[@"selected"] boolValue] ? UIAccessibilityTraitSelected : 0;
     [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *strongSelf = weakSelf;
@@ -5241,7 +5333,16 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:button];
   }];
+  OrvexSubtitleGlyphContrast(_controlPopoverGlass.contentView, !(_reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled()));
   [host addSubview:_controlPopover];
+  if (!UIAccessibilityIsReduceMotionEnabled()) {
+    _controlPopoverGlass.alpha = 0;
+    _controlPopoverGlass.transform = CGAffineTransformMakeScale(0.96, 0.96);
+    [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+      self->_controlPopoverGlass.alpha = 1;
+      self->_controlPopoverGlass.transform = CGAffineTransformIdentity;
+    } completion:nil];
+  }
   UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, heading);
 }
 
@@ -6458,6 +6559,16 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 #endif
   _subtitleRestorePending = NO;
   NSString *kind = choice[@"kind"];
+  if ([kind isEqual:@"none"] || (record == nil && ![kind isEqual:@"off"])) {
+    NSDictionary *cachedAI = _player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url] : nil;
+    NSURL *cachedURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
+    if (cachedURL) {
+      [self attachGeneratedAISubtitleAtURL:cachedURL
+                               displayName:cachedAI[@"displayName"] ?: @"AI 字幕"
+                                  remember:YES];
+      return;
+    }
+  }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   if ([kind isEqual:@"off"] || [kind isEqual:@"unavailable"]) {
     [self modernSelectBackgroundSubtitle:@(-1) unavailable:[kind isEqual:@"unavailable"]];
@@ -6482,9 +6593,21 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 #endif
   if (![kind isEqual:@"file"]) return;
   NSURL *url = OrvexSubtitleMemoryFileURL(record);
+  BOOL fellBackToAICache = NO;
+  NSString *fallbackDisplayName = nil;
+  if (!url && [record[@"route"] isEqual:@"ai"] && _player.media.url) {
+    NSDictionary *cachedAI = [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url];
+    if ([cachedAI[@"url"] isKindOfClass:NSURL.class]) {
+      url = cachedAI[@"url"];
+      fallbackDisplayName = cachedAI[@"displayName"];
+      fellBackToAICache = YES;
+    }
+  }
   if (!url) { _subtitleDirectoryStatus = @"上次字幕副本不可用，请重新选择"; return; }
   if ([record[@"route"] isEqual:@"ai"]) {
-    [self attachGeneratedAISubtitleAtURL:url displayName:record[@"name"] ?: @"AI 字幕" remember:NO];
+    [self attachGeneratedAISubtitleAtURL:url
+                             displayName:record[@"name"] ?: fallbackDisplayName ?: @"AI 字幕"
+                                remember:fellBackToAICache];
     return;
   }
   _pendingSubtitleRequestId = [@"restore-" stringByAppendingString:NSUUID.UUID.UUIDString];
@@ -6599,15 +6722,25 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   VLCMedia *media = _player.media;
   NSString *session = [_sessionId copy];
   NSUInteger generation = _viewGeneration;
-#if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+  NSNumber *existingToken = [[self modernProductionTracks] verifiedSubtitleTokenForCopiedURL:srtURL];
+  if (existingToken == nil) {
+    int result = [_player addPlaybackSlave:srtURL type:VLCMediaPlaybackSlaveTypeSubtitle enforce:NO];
+    if (result != 0) {
+      _aiSubtitleStatusNotice = @"VLC 未能挂载生成的 AI 字幕";
+      [self renderSubtitlePanel];
+      return;
+    }
+  }
+#else
   NSArray *baselineTracks = [_player.videoSubTitlesIndexes copy] ?: @[];
-#endif
   int result = [_player addPlaybackSlave:srtURL type:VLCMediaPlaybackSlaveTypeSubtitle enforce:NO];
   if (result != 0) {
     _aiSubtitleStatusNotice = @"VLC 未能挂载生成的 AI 字幕";
     [self renderSubtitlePanel];
     return;
   }
+#endif
   [self observeAISubtitleAttachmentForURL:srtURL
                               displayName:displayName ?: @"AI 字幕"
                                  remember:remember
@@ -6620,7 +6753,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 #endif
                                   applied:NO
                                    target:nil
-                                 attempts:20];
+                                 attempts:40];
 }
 
 - (void)observeAISubtitleAttachmentForURL:(NSURL *)srtURL
@@ -6645,7 +6778,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   if (![self modernTrackWritesAvailable]) {
     if (attempts > 0) {
       __weak RCTOrvexVLCPlayer *weakSelf = self;
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf observeAISubtitleAttachmentForURL:srtURL displayName:displayName remember:remember
                                              player:player media:media session:session
                                          generation:generation applied:applied target:target attempts:attempts - 1];
@@ -6665,7 +6798,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       return;
     }
     __weak RCTOrvexVLCPlayer *weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
       [weakSelf observeAISubtitleAttachmentForURL:srtURL displayName:displayName remember:remember
                                            player:player media:media session:session
                                        generation:generation applied:YES target:identified attempts:attempts - 1];
@@ -6675,6 +6808,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   NSNumber *observed = [tracks observedSelectionForSubtitles:YES];
   if (applied && target && identified && [identified isEqual:target] && [observed isEqual:target]) {
     if (remember) [self rememberSubtitleTrack:observed.intValue];
+    if ([_aiSubtitleStatusNotice isEqualToString:@"正在启用本地已保存的 AI 字幕…"]) {
+      _aiSubtitleStatusNotice = nil;
+    }
     _lastTracksJSON = nil;
     [self emitTrackSnapshot];
     [self renderSubtitlePanel];
@@ -6692,7 +6828,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       _subtitleTrackFiles[picked] = @{@"url":srtURL, @"name":displayName ?: @"AI 字幕", @"route":@"ai"};
       _player.currentVideoSubTitleIndex = picked.intValue;
       __weak RCTOrvexVLCPlayer *weakSelf = self;
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf observeAISubtitleAttachmentForURL:srtURL displayName:displayName remember:remember
                                              player:player media:media session:session
                                          generation:generation baseline:baseline applied:YES target:picked attempts:attempts - 1];
@@ -6701,6 +6837,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     }
   } else if (target && _player.currentVideoSubTitleIndex == target.intValue) {
     if (remember) [self rememberSubtitleTrack:target.intValue];
+    if ([_aiSubtitleStatusNotice isEqualToString:@"正在启用本地已保存的 AI 字幕…"]) {
+      _aiSubtitleStatusNotice = nil;
+    }
     _lastTracksJSON = nil;
     [self emitTrackSnapshot];
     [self renderSubtitlePanel];
@@ -6715,7 +6854,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     return;
   }
   __weak RCTOrvexVLCPlayer *weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     [weakSelf observeAISubtitleAttachmentForURL:srtURL displayName:displayName remember:remember
                                          player:player media:media session:session
                                      generation:generation

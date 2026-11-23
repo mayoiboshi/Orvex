@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 @objcMembers
 public final class OrvexAISubtitleService: NSObject {
@@ -136,6 +137,84 @@ public final class OrvexAISubtitleService: NSObject {
     }
   }
 
+  private func mediaFingerprint(for mediaURL: URL) -> String? {
+    guard mediaURL.isFileURL else { return nil }
+    let scoped = mediaURL.startAccessingSecurityScopedResource()
+    defer {
+      if scoped {
+        mediaURL.stopAccessingSecurityScopedResource()
+      }
+    }
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: mediaURL.path),
+          let sizeNum = attrs[.size] as? NSNumber,
+          sizeNum.int64Value > 0 else {
+      return nil
+    }
+    let fileSize = sizeNum.int64Value
+    var hasher = SHA256()
+    var leSize = fileSize.littleEndian
+    withUnsafeBytes(of: &leSize) { hasher.update(bufferPointer: $0) }
+    if let handle = try? FileHandle(forReadingFrom: mediaURL) {
+      defer { try? handle.close() }
+      let chunkSize = 64 * 1024
+      let headData = (try? handle.read(upToCount: chunkSize)) ?? Data()
+      if !headData.isEmpty {
+        hasher.update(data: headData)
+      }
+      if fileSize > Int64(chunkSize) {
+        let tailOffset = UInt64(max(Int64(0), fileSize - Int64(chunkSize)))
+        if (try? handle.seek(toOffset: tailOffset)) != nil,
+           let tailData = try? handle.read(upToCount: chunkSize),
+           !tailData.isEmpty {
+          hasher.update(data: tailData)
+        }
+      }
+    } else if let nameData = mediaURL.lastPathComponent.data(using: .utf8) {
+      hasher.update(data: nameData)
+    }
+    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  @objc(cachedSubtitleForMediaURL:)
+  public func cachedSubtitle(forMediaURL mediaURL: URL) -> NSDictionary? {
+    guard let fp = mediaFingerprint(for: mediaURL),
+          let dir = outputSubtitleDirectoryURL() else {
+      return nil
+    }
+    let metaURL = dir.appendingPathComponent("\(fp).json", isDirectory: false)
+    guard let data = try? Data(contentsOf: metaURL),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let fileName = obj["fileName"] as? String else {
+      return nil
+    }
+    guard !fileName.isEmpty,
+          fileName == (fileName as NSString).lastPathComponent,
+          !fileName.contains("/"),
+          !fileName.contains("\\"),
+          fileName.lowercased().hasSuffix(".srt") else {
+      return nil
+    }
+    let fileURL = dir.appendingPathComponent(fileName, isDirectory: false)
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+          (attrs[.type] as? FileAttributeType) == .typeRegular,
+          let size = (attrs[.size] as? NSNumber)?.int64Value,
+          size > 0 else {
+      return nil
+    }
+    let outputMode = (obj["outputMode"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "bilingual"
+    let displayName = (obj["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? displayLabel(for: outputMode)
+    let modelId = (obj["modelId"] as? String) ?? ""
+    let translationModelId = (obj["translationModelId"] as? String) ?? ""
+    return [
+      "url": fileURL,
+      "displayName": displayName,
+      "outputMode": outputMode,
+      "modelId": modelId,
+      "translationModelId": translationModelId,
+      "fingerprint": fp,
+    ]
+  }
+
   @objc(startGenerationForMediaURL:audioTrackId:sourceLanguage:outputMode:completion:)
   public func startGeneration(
     forMediaURL mediaURL: URL,
@@ -186,6 +265,8 @@ public final class OrvexAISubtitleService: NSObject {
           completion(url, name, warn, err)
         }
       }
+
+      let cachedFingerprint = self.mediaFingerprint(for: mediaURL)
 
       // 1. Prepare selected model & Silero VAD.
       let modelResult = modelManager.ensureModelAndVAD(chosenModelId, isCancelled: checkCancelled) { frac, msg in
@@ -341,7 +422,7 @@ public final class OrvexAISubtitleService: NSObject {
         }
       }
 
-      // 5. Write SRT file for SubtitleMemory + VLC attachment.
+      // 5. Write SRT file for persistent AI cache + SubtitleMemory + VLC attachment.
       self.updateJobState(jobId: jobId, stage: "saving", progress: 1.0, message: "正在保存并挂载字幕…", forceNotify: true)
       let srtText = OrvexAISubtitleFormatting.formatSRT(from: segments, outputMode: effectiveOutputMode)
       guard !srtText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -350,14 +431,51 @@ public final class OrvexAISubtitleService: NSObject {
         return
       }
 
-      let fileURL = dir.appendingPathComponent("\(UUID().uuidString.lowercased()).srt", isDirectory: false)
+      let label = self.displayLabel(for: effectiveOutputMode)
+      let fileName = cachedFingerprint != nil
+        ? "\(cachedFingerprint!)-\(UUID().uuidString.prefix(8).lowercased()).srt"
+        : "\(UUID().uuidString.lowercased()).srt"
+      let fileURL = dir.appendingPathComponent(fileName, isDirectory: false)
       do {
         try srtText.write(to: fileURL, atomically: true, encoding: .utf8)
         var resURL = fileURL
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? resURL.setResourceValues(values)
-        finishOnMain(fileURL, self.displayLabel(for: effectiveOutputMode), warningMessage, nil)
+
+        if let fp = cachedFingerprint {
+          let metaURL = dir.appendingPathComponent("\(fp).json", isDirectory: false)
+          var priorFileName: String?
+          if let existingData = try? Data(contentsOf: metaURL),
+             let existingObj = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any],
+             let existingFile = existingObj["fileName"] as? String {
+            priorFileName = existingFile
+          }
+          let metaPayload: [String: Any] = [
+            "fingerprint": fp,
+            "fileName": fileName,
+            "displayName": label,
+            "outputMode": effectiveOutputMode,
+            "modelId": chosenModelId,
+            "translationModelId": chosenTranslationModelId,
+            "sourceLanguage": normalizedSource,
+            "updatedAt": Date().timeIntervalSince1970,
+          ]
+          if let metaData = try? JSONSerialization.data(withJSONObject: metaPayload, options: [.sortedKeys]) {
+            try? metaData.write(to: metaURL, options: [.atomic])
+            var metaResURL = metaURL
+            try? metaResURL.setResourceValues(values)
+            if let oldFile = priorFileName,
+               !oldFile.isEmpty,
+               oldFile != fileName,
+               oldFile == (oldFile as NSString).lastPathComponent,
+               !oldFile.contains("/"),
+               !oldFile.contains("\\") {
+              try? FileManager.default.removeItem(at: dir.appendingPathComponent(oldFile, isDirectory: false))
+            }
+          }
+        }
+        finishOnMain(fileURL, label, warningMessage, nil)
       } catch {
         finishOnMain(nil, nil, nil, "写入字幕失败：\(error.localizedDescription)")
       }

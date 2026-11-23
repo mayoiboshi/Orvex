@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isGenerating;
 + (NSDictionary<NSString *, id> *)jobStateDictionary;
 + (void)cancelCurrentGeneration;
++ (nullable NSDictionary<NSString *, id> *)cachedSubtitleForMediaURL:(NSURL *)mediaURL;
 + (nullable NSString *)startGenerationForMediaURL:(NSURL *)mediaURL
                                      audioTrackId:(nullable NSString *)audioTrackId
                                    sourceLanguage:(nullable NSString *)sourceLanguage

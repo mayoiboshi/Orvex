@@ -73,6 +73,11 @@
   [OrvexAISubtitleService.shared cancelCurrentGeneration];
 }
 
++ (nullable NSDictionary<NSString *, id> *)cachedSubtitleForMediaURL:(NSURL *)mediaURL
+{
+  return [OrvexAISubtitleService.shared cachedSubtitleForMediaURL:mediaURL];
+}
+
 + (nullable NSString *)startGenerationForMediaURL:(NSURL *)mediaURL
                                      audioTrackId:(nullable NSString *)audioTrackId
                                    sourceLanguage:(nullable NSString *)sourceLanguage
