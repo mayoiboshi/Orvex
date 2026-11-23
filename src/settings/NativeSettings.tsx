@@ -5,6 +5,14 @@ import type {Appearance} from './appearanceStore';
 import type {MetadataControllerSnapshot} from '../metadata/metadataController';
 import {PLAYBACK_RATES, type PlaybackRate, type ReopenBehavior, type VideoFit} from './playerPreferenceStore';
 import {usePlayerPreferencesEditor} from './usePlayerPreferencesEditor';
+import {
+  AI_MIRROR_SOURCE_LABELS,
+  AI_OUTPUT_MODE_LABELS,
+  formatStorageBytes,
+  type AISubtitleMirrorSource,
+  type AISubtitleOutputMode,
+} from '../subtitles/aiSubtitles';
+import {useAISubtitleSettings} from './useAISubtitleSettings';
 
 type RowOption = {id: string; title: string; selected?: boolean};
 type Row = {id: string; title: string; detail?: string; value?: string; icon?: string; kind?: 'toggle' | 'action' | 'info'; on?: boolean; disabled?: boolean; destructive?: boolean; options?: RowOption[]};
@@ -26,6 +34,7 @@ const appearanceLabels = {system: '跟随系统', light: '浅色', dark: '深色
 const reopenLabels = {resume: '继续上次进度', ask: '每次询问', restart: '从头开始'};
 export function NativeSettings(p: NativeSettingsProps) {
   const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
+  const ai = useAISubtitleSettings();
   const categories = useMemo<Category[]>(() => {
     const records = Object.values(p.metadataSnapshot.state.records);
     const retryCount = records.filter(record => record.status === 'failed' || record.status === 'notFound').length;
@@ -53,6 +62,41 @@ export function NativeSettings(p: NativeSettingsProps) {
       {id: 'home', title: '首页', group: '使用偏好', icon: 'sparkles', rows: [
         {id: 'continue', title: '显示继续观看', icon: 'clock', detail: '在首页显示可续播的视频。', kind: 'toggle', on: p.showContinue},
       ], announcement: p.homePreferenceIssue, footer: p.homePreferenceIssue || '首页续播设置会在重启后恢复。'},
+      {id: 'aiSubtitles', title: 'AI 字幕', group: '使用偏好', icon: 'waveform', rows: [
+        {id: 'aiModel', title: '默认识别模型', icon: 'cpu', value: ai.state.selectedModelTitle,
+          detail: ai.state.job.isGenerating ? (ai.state.job.statusMessage || '正在生成字幕…') : '按需下载离线语音识别模型，首次使用后保存在本机。',
+          kind: 'action', disabled: !ai.supported || ai.state.job.isGenerating,
+          options: ai.state.models.map(model => ({id: model.id, title: model.title, selected: model.id === ai.state.selectedModelId}))},
+        {id: 'aiOutputMode', title: '输出字幕格式', icon: 'captions.bubble', value: AI_OUTPUT_MODE_LABELS[ai.state.outputMode],
+          detail: '双语对照或仅中文将使用系统离线翻译转换非中文对话。', kind: 'action', disabled: !ai.supported || ai.state.job.isGenerating,
+          options: (['bilingual', 'chinese', 'original'] as const).map(value => ({id: value, title: AI_OUTPUT_MODE_LABELS[value], selected: ai.state.outputMode === value}))},
+        {id: 'aiMirrorSource', title: '模型下载源', icon: 'globe', value: AI_MIRROR_SOURCE_LABELS[ai.state.mirrorSource],
+          detail: '国内网络推荐 hf-mirror 镜像；需要时可切换为 HuggingFace 官方源。', kind: 'action', disabled: !ai.supported,
+          options: (['hf-mirror', 'huggingface'] as const).map(value => ({id: value, title: AI_MIRROR_SOURCE_LABELS[value], selected: ai.state.mirrorSource === value}))},
+        ...ai.state.models.map(model => {
+          const isDownloading = model.status === 'downloading';
+          const isDownloaded = model.status === 'downloaded';
+          const value = isDownloading
+            ? `${Math.round(model.progress * 100)}%（点击取消）`
+            : isDownloaded
+              ? `${formatStorageBytes(model.downloadedBytes)}${model.selected ? ' · 当前默认' : ' · 点击设为默认'}`
+              : `点击下载（${formatStorageBytes(model.approxSizeBytes)}）`;
+          return {
+            id: `aiModelAction:${model.id}`,
+            title: model.title,
+            icon: isDownloaded ? (model.selected ? 'checkmark.circle.fill' : 'checkmark.circle') : isDownloading ? 'xmark.circle' : 'arrow.down.circle',
+            value,
+            detail: model.error ? `${model.detail}\n${model.error}` : model.detail,
+            kind: 'action' as const,
+            disabled: !ai.supported || (ai.state.job.isGenerating && !isDownloading),
+          };
+        }),
+        {id: 'aiClearModels', title: '清理已下载模型', icon: 'trash',
+          value: ai.state.totalDownloadedBytes > 0 ? `已占用 ${formatStorageBytes(ai.state.totalDownloadedBytes)}` : '未占用空间',
+          detail: '删除本机已下载的 Whisper 语音模型与 Silero VAD 组件（可随时重新下载）。',
+          kind: 'action', destructive: true, disabled: !ai.supported || ai.state.job.isGenerating || ai.state.totalDownloadedBytes <= 0},
+      ], announcement: ai.actionIssue || ai.state.job.lastError || undefined,
+      footer: ai.actionIssue || (!ai.supported ? '当前运行环境暂不支持本地 AI 字幕引擎。' : ai.state.vadDownloaded ? '离线模型与 Silero VAD 语音检测组件已缓存在本机，不会参与 iCloud 备份。' : '模型与 Silero VAD 组件仅在首次下载后保存在本机，不会参与 iCloud 备份。')},
       {id: 'records', title: '媒体记录', group: '媒体与资料', icon: 'trash', rows: [
         {id: 'reset', title: '清空媒体记录（保留视频）', icon: 'trash', detail: '仅清空列表、来源和播放历史；不备份，不删除视频。请先关闭播放器并等待扫描结束。', kind: 'action', destructive: true, disabled: p.resetCatalogDisabled},
       ], announcement: p.resetCatalogMessage, footer: p.resetCatalogMessage || undefined},
@@ -91,10 +135,15 @@ export function NativeSettings(p: NativeSettingsProps) {
     preferences.reopen,
     preferences.touchGestures,
     ready,
+    ai.actionIssue,
+    ai.state,
+    ai.supported,
   ]);
   const modelJson = useMemo(() => JSON.stringify(categories), [categories]);
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
+    ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    aiClearModels: () => { void ai.clearModels(); },
   };
   const selects: Record<string, (optionId: string) => void> = {
     theme: optionId => {
@@ -112,6 +161,19 @@ export function NativeSettings(p: NativeSettingsProps) {
     },
     fit: optionId => {
       if (optionId === 'full' || optionId === 'fill') update({fit: optionId as VideoFit});
+    },
+    aiModel: optionId => {
+      void ai.selectModel(optionId);
+    },
+    aiOutputMode: optionId => {
+      if (optionId === 'bilingual' || optionId === 'chinese' || optionId === 'original') {
+        void ai.selectOutputMode(optionId as AISubtitleOutputMode);
+      }
+    },
+    aiMirrorSource: optionId => {
+      if (optionId === 'hf-mirror' || optionId === 'huggingface') {
+        void ai.selectMirrorSource(optionId as AISubtitleMirrorSource);
+      }
     },
   };
   const toggles: Record<string, (value: boolean) => void> = {

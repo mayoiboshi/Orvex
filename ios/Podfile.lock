@@ -1962,6 +1962,7 @@ PODS:
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
   - VLCKit (4.0.0-alpha)
+  - WhisperCpp (1.0.0)
   - Yoga (0.0.0):
     - React-Core-prebuilt
 
@@ -2068,6 +2069,7 @@ DEPENDENCIES:
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
   - VLCKit (from `../local_pods/VLCKit`)
+  - WhisperCpp (from `../local_pods/WhisperCpp`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
 EXTERNAL SOURCES:
@@ -2274,6 +2276,8 @@ EXTERNAL SOURCES:
     :path: build/rndeps-facades/SocketRocket
   VLCKit:
     :path: "../local_pods/VLCKit"
+  WhisperCpp:
+    :path: "../local_pods/WhisperCpp"
   Yoga:
     :path: build/rncore-facades/Yoga
 
@@ -2379,8 +2383,9 @@ SPEC CHECKSUMS:
   ReactNativeDependencies: a5164c3ebbe90d992022b5d9cbabbf770a6d7d05
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   VLCKit: a44dd8a0da7a36cdd2a752ea6a728cb40775f241
+  WhisperCpp: cd051f6717c1fa83bb599bee09146ad37cb0ee58
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 93f3abac9ac3fc132320a475fed92b757eb9bc11
+PODFILE CHECKSUM: 93eecbade407ab993442aad7e6e2f143ef75d841
 
 COCOAPODS: 1.17.0

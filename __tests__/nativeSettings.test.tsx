@@ -22,12 +22,14 @@ async function mount(p: NativeSettingsProps) {
   const event = async (type: string, id: string, value = false, depth = 1) => act(() => native().props.onSettingsEvent?.({nativeEvent: {type, id, value, depth}} as never));
   return {renderer, native, event};
 }
-test('six categories preserve controlled actions, errors and disabled safety without adding subtitle settings', async () => {
+test('seven categories preserve controlled actions, errors, AI subtitles and disabled safety', async () => {
   const p = props(), {renderer, native, event} = await mount(p);
   const model = JSON.parse(native().props.modelJson!);
-  expect(model.map((c: {title: string}) => c.title)).toEqual(['外观', '播放', '首页', '媒体记录', '资料匹配', '关于']);
-  expect(model.map((c: {group: string}) => c.group)).toEqual(['使用偏好', '使用偏好', '使用偏好', '媒体与资料', '媒体与资料', '应用']);
-  expect(model[4].rows.find((row: {id: string}) => row.id === 'metadataInit').detail).toBe('读取失败');
+  expect(model.map((c: {title: string}) => c.title)).toEqual(['外观', '播放', '首页', 'AI 字幕', '媒体记录', '资料匹配', '关于']);
+  expect(model.map((c: {group: string}) => c.group)).toEqual(['使用偏好', '使用偏好', '使用偏好', '使用偏好', '媒体与资料', '媒体与资料', '应用']);
+  expect(model[3].id).toBe('aiSubtitles');
+  expect(model[3].rows.find((row: {id: string}) => row.id === 'aiModel').disabled).toBe(true);
+  expect(model[5].rows.find((row: {id: string}) => row.id === 'metadataInit').detail).toBe('读取失败');
   expect(model[1].rows.find((row: {id: string}) => row.id === 'externalSubtitleInfo').kind).toBe('info');
   await event('action', 'reset'); expect(p.onResetCatalog).toHaveBeenCalledTimes(1); // existing confirm callback, never direct storage clearing
   await event('toggle', 'automatic', true); expect(p.onAutomaticMetadataChange).not.toHaveBeenCalled();
@@ -70,4 +72,47 @@ test('root and detail keep independently supplied tab and floating-player occupa
   await act(() => renderer.update(<NativeSettings {...p} bottomInset={180} detailBottomInset={180}/>));
   expect(native().props.bottomInset).toBe(180); expect(native().props.detailBottomInset).toBe(180);
   await act(() => renderer.unmount());
+});
+
+test('AI subtitle category forwards preferences, model actions and cleanup when native module exists', async () => {
+  const {NativeModules} = require('react-native');
+  const {defaultAISubtitleRuntimeState} = require('../src/subtitles/aiSubtitles');
+  const mockState = {
+    ...defaultAISubtitleRuntimeState(),
+    totalDownloadedBytes: 190_000_000,
+    models: defaultAISubtitleRuntimeState().models.map((item: {id: string}, idx: number) =>
+      idx === 0 ? {...item, status: 'downloaded', downloadedBytes: 190_000_000} : item,
+    ),
+  };
+  const bridge = {
+    getState: jest.fn().mockResolvedValue(mockState),
+    setPreferences: jest.fn().mockResolvedValue({...mockState, mirrorSource: 'huggingface'}),
+    downloadModel: jest.fn().mockResolvedValue(mockState),
+    cancelDownload: jest.fn().mockResolvedValue(mockState),
+    deleteModel: jest.fn().mockResolvedValue(mockState),
+    clearAllModels: jest.fn().mockResolvedValue(defaultAISubtitleRuntimeState()),
+    cancelGeneration: jest.fn().mockResolvedValue(mockState),
+    addListener: jest.fn(),
+    removeListeners: jest.fn(),
+  };
+  NativeModules.OrvexAISubtitles = bridge;
+  try {
+    const p = props(), {renderer, native, event} = await mount(p);
+    const model = JSON.parse(native().props.modelJson!);
+    const aiCat = model.find((c: {id: string}) => c.id === 'aiSubtitles');
+    expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiModel').disabled).toBe(false);
+    expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiClearModels').destructive).toBe(true);
+
+    await event('select', 'aiMirrorSource:huggingface');
+    expect(bridge.setPreferences).toHaveBeenCalledWith({mirrorSource: 'huggingface'});
+    await event('select', 'aiOutputMode:chinese');
+    expect(bridge.setPreferences).toHaveBeenCalledWith({outputMode: 'chinese'});
+    await event('action', 'aiModelAction:kotoba-v2-q5_0');
+    expect(bridge.downloadModel).toHaveBeenCalledWith('kotoba-v2-q5_0');
+    await event('action', 'aiClearModels');
+    expect(bridge.clearAllModels).toHaveBeenCalledTimes(1);
+    await act(() => renderer.unmount());
+  } finally {
+    delete NativeModules.OrvexAISubtitles;
+  }
 });

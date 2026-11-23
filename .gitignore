@@ -69,6 +69,7 @@ yarn-error.log
 /coverage
 /local_pods/MobileVLCKit/MobileVLCKit.xcframework/
 /local_pods/VLCKit/VLCKit.xcframework/
+/local_pods/WhisperCpp/whisper.xcframework/
 
 # Yarn
 .yarn/*

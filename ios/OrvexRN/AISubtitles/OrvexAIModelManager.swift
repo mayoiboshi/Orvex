@@ -1,0 +1,554 @@
+import Foundation
+
+@objc public enum OrvexAIModelStatus: Int {
+  case notDownloaded = 0
+  case downloading = 1
+  case downloaded = 2
+}
+
+public struct OrvexAIModelDescriptor {
+  public let id: String
+  public let title: String
+  public let detail: String
+  public let fileName: String
+  public let repoPath: String
+  public let approxSizeBytes: Int64
+  public let minValidBytes: Int64
+  public let isInternalVAD: Bool
+}
+
+@objcMembers
+public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
+  public static let shared = OrvexAIModelManager()
+  public static let stateChangedNotification = Notification.Name("OrvexAIModelStateChanged")
+
+  private static let modelIdKey = "orvex.aiSubtitles.selectedModelId"
+  private static let outputModeKey = "orvex.aiSubtitles.outputMode"
+  private static let sourceLanguageKey = "orvex.aiSubtitles.sourceLanguage"
+  private static let mirrorSourceKey = "orvex.aiSubtitles.mirrorSource"
+
+  public static let catalog: [OrvexAIModelDescriptor] = [
+    OrvexAIModelDescriptor(
+      id: "small-q5_1",
+      title: "轻量多语（推荐）",
+      detail: "约 190 MB · 日/英/中均衡 · 速度快",
+      fileName: "ggml-small-q5_1.bin",
+      repoPath: "ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
+      approxSizeBytes: 190_000_000,
+      minValidBytes: 50_000_000,
+      isInternalVAD: false
+    ),
+    OrvexAIModelDescriptor(
+      id: "kotoba-v2-q5_0",
+      title: "日语番剧专精",
+      detail: "约 538 MB · Kotoba v2 · 日语准确率更高",
+      fileName: "ggml-kotoba-whisper-v2.0-q5_0.bin",
+      repoPath: "kotoba-tech/kotoba-whisper-v2.0-ggml/resolve/main/ggml-kotoba-whisper-v2.0-q5_0.bin",
+      approxSizeBytes: 538_000_000,
+      minValidBytes: 100_000_000,
+      isInternalVAD: false
+    ),
+    OrvexAIModelDescriptor(
+      id: "large-v3-turbo-q5_0",
+      title: "高精度多语",
+      detail: "约 574 MB · Turbo · 多语种最高精度",
+      fileName: "ggml-large-v3-turbo-q5_0.bin",
+      repoPath: "ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+      approxSizeBytes: 574_000_000,
+      minValidBytes: 150_000_000,
+      isInternalVAD: false
+    ),
+  ]
+
+  public static let vadDescriptor = OrvexAIModelDescriptor(
+    id: "silero-vad-v5.1.2",
+    title: "Silero VAD 语音检测",
+    detail: "约 0.9 MB · 过滤纯音乐与静音幻觉",
+    fileName: "ggml-silero-v5.1.2.bin",
+    repoPath: "ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin",
+    approxSizeBytes: 885_000,
+    minValidBytes: 100_000,
+    isInternalVAD: true
+  )
+
+  private let lock = NSLock()
+  private var downloadTasks: [String: URLSessionDownloadTask] = [:]
+  private var taskToModelId: [Int: String] = [:]
+  private var downloadProgressMap: [String: Double] = [:]
+  private var downloadErrorMap: [String: String] = [:]
+  private var completionWaiters: [String: [(Bool, String?) -> Void]] = [:]
+  private var lastProgressNotifyAt: CFTimeInterval = 0
+
+  private lazy var session: URLSession = {
+    let config = URLSessionConfiguration.default
+    config.waitsForConnectivity = true
+    config.timeoutIntervalForRequest = 30
+    config.timeoutIntervalForResource = 1800
+    return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+  }()
+
+  private override init() {
+    super.init()
+    _ = ensureModelsDirectory()
+  }
+
+  public var selectedModelId: String {
+    get {
+      let stored = UserDefaults.standard.string(forKey: Self.modelIdKey) ?? ""
+      if Self.catalog.contains(where: { $0.id == stored }) {
+        return stored
+      }
+      return "small-q5_1"
+    }
+    set {
+      guard Self.catalog.contains(where: { $0.id == newValue }) else { return }
+      UserDefaults.standard.set(newValue, forKey: Self.modelIdKey)
+      notifyStateChanged()
+    }
+  }
+
+  public var outputMode: String {
+    get {
+      let stored = UserDefaults.standard.string(forKey: Self.outputModeKey) ?? ""
+      if ["bilingual", "chinese", "original"].contains(stored) {
+        return stored
+      }
+      return "bilingual"
+    }
+    set {
+      guard ["bilingual", "chinese", "original"].contains(newValue) else { return }
+      UserDefaults.standard.set(newValue, forKey: Self.outputModeKey)
+      notifyStateChanged()
+    }
+  }
+
+  public var sourceLanguage: String {
+    get {
+      let stored = UserDefaults.standard.string(forKey: Self.sourceLanguageKey) ?? ""
+      if ["auto", "ja", "en", "zh"].contains(stored) {
+        return stored
+      }
+      return "auto"
+    }
+    set {
+      guard ["auto", "ja", "en", "zh"].contains(newValue) else { return }
+      UserDefaults.standard.set(newValue, forKey: Self.sourceLanguageKey)
+      notifyStateChanged()
+    }
+  }
+
+  public var mirrorSource: String {
+    get {
+      let stored = UserDefaults.standard.string(forKey: Self.mirrorSourceKey) ?? ""
+      if ["hf-mirror", "huggingface"].contains(stored) {
+        return stored
+      }
+      return "hf-mirror"
+    }
+    set {
+      guard ["hf-mirror", "huggingface"].contains(newValue) else { return }
+      UserDefaults.standard.set(newValue, forKey: Self.mirrorSourceKey)
+      notifyStateChanged()
+    }
+  }
+
+  @objc(updatePreferencesModelId:outputMode:sourceLanguage:mirrorSource:)
+  public func updatePreferences(
+    modelId: String?,
+    outputMode: String?,
+    sourceLanguage: String?,
+    mirrorSource: String?
+  ) {
+    if let modelId, Self.catalog.contains(where: { $0.id == modelId }) {
+      UserDefaults.standard.set(modelId, forKey: Self.modelIdKey)
+    }
+    if let outputMode, ["bilingual", "chinese", "original"].contains(outputMode) {
+      UserDefaults.standard.set(outputMode, forKey: Self.outputModeKey)
+    }
+    if let sourceLanguage, ["auto", "ja", "en", "zh"].contains(sourceLanguage) {
+      UserDefaults.standard.set(sourceLanguage, forKey: Self.sourceLanguageKey)
+    }
+    if let mirrorSource, ["hf-mirror", "huggingface"].contains(mirrorSource) {
+      UserDefaults.standard.set(mirrorSource, forKey: Self.mirrorSourceKey)
+    }
+    notifyStateChanged()
+  }
+
+  public func descriptor(for modelId: String) -> OrvexAIModelDescriptor? {
+    if modelId == Self.vadDescriptor.id {
+      return Self.vadDescriptor
+    }
+    return Self.catalog.first(where: { $0.id == modelId })
+  }
+
+  public func modelsDirectoryURL() -> URL? {
+    guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      return nil
+    }
+    return support.appendingPathComponent("Orvex/AIModels", isDirectory: true)
+  }
+
+  @discardableResult
+  private func ensureModelsDirectory() -> URL? {
+    guard let dir = modelsDirectoryURL() else { return nil }
+    let fm = FileManager.default
+    if !fm.fileExists(atPath: dir.path) {
+      try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    var resourceDir = dir
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? resourceDir.setResourceValues(values)
+    return dir
+  }
+
+  public func localFileURL(for modelId: String) -> URL? {
+    guard let desc = descriptor(for: modelId), let dir = modelsDirectoryURL() else { return nil }
+    return dir.appendingPathComponent(desc.fileName, isDirectory: false)
+  }
+
+  public func isModelDownloaded(_ modelId: String) -> Bool {
+    guard let desc = descriptor(for: modelId), let url = localFileURL(for: modelId) else { return false }
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+          let size = attrs[.size] as? NSNumber else {
+      return false
+    }
+    return size.int64Value >= desc.minValidBytes
+  }
+
+  public func downloadedSizeBytes(for modelId: String) -> Int64 {
+    guard let url = localFileURL(for: modelId),
+          let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+          let size = attrs[.size] as? NSNumber else {
+      return 0
+    }
+    return size.int64Value
+  }
+
+  public func selectedModelTitle() -> String {
+    return descriptor(for: selectedModelId)?.title ?? "轻量多语（推荐）"
+  }
+
+  public func downloadURL(for modelId: String) -> URL? {
+    guard let desc = descriptor(for: modelId) else { return nil }
+    let base = mirrorSource == "huggingface" ? "https://huggingface.co" : "https://hf-mirror.com"
+    return URL(string: "\(base)/\(desc.repoPath)")
+  }
+
+  @objc(downloadModel:completion:)
+  public func downloadModel(_ modelId: String, completion: ((Bool, String?) -> Void)? = nil) {
+    guard descriptor(for: modelId) != nil else {
+      completion?(false, "未知模型标识")
+      return
+    }
+    if isModelDownloaded(modelId) {
+      completion?(true, nil)
+      return
+    }
+    guard let remoteURL = downloadURL(for: modelId) else {
+      completion?(false, "下载地址无效")
+      return
+    }
+
+    _ = ensureModelsDirectory()
+
+    lock.lock()
+    if let completion {
+      var list = completionWaiters[modelId] ?? []
+      list.append(completion)
+      completionWaiters[modelId] = list
+    }
+    if downloadTasks[modelId] != nil {
+      lock.unlock()
+      return
+    }
+    downloadProgressMap[modelId] = 0.0
+    downloadErrorMap.removeValue(forKey: modelId)
+    let task = session.downloadTask(with: remoteURL)
+    downloadTasks[modelId] = task
+    taskToModelId[task.taskIdentifier] = modelId
+    lock.unlock()
+
+    task.resume()
+    notifyStateChanged()
+  }
+
+  @objc(cancelDownload:)
+  public func cancelDownload(_ modelId: String) {
+    lock.lock()
+    let task = downloadTasks.removeValue(forKey: modelId)
+    if let task {
+      taskToModelId.removeValue(forKey: task.taskIdentifier)
+    }
+    downloadProgressMap.removeValue(forKey: modelId)
+    let waiters = completionWaiters.removeValue(forKey: modelId) ?? []
+    lock.unlock()
+
+    task?.cancel()
+    for cb in waiters {
+      cb(false, "已取消下载")
+    }
+    notifyStateChanged()
+  }
+
+  @objc(deleteModel:)
+  public func deleteModel(_ modelId: String) {
+    cancelDownload(modelId)
+    if let url = localFileURL(for: modelId) {
+      try? FileManager.default.removeItem(at: url)
+    }
+    lock.lock()
+    downloadErrorMap.removeValue(forKey: modelId)
+    lock.unlock()
+    notifyStateChanged()
+  }
+
+  @objc(clearAllModels)
+  public func clearAllModels() {
+    for desc in Self.catalog {
+      deleteModel(desc.id)
+    }
+    deleteModel(Self.vadDescriptor.id)
+    notifyStateChanged()
+  }
+
+  public func ensureModelAndVAD(
+    _ modelId: String,
+    isCancelled: @escaping () -> Bool,
+    progress: @escaping (Double, String) -> Void
+  ) -> Result<(modelURL: URL, vadURL: URL?), Error> {
+    let vadId = Self.vadDescriptor.id
+    let group = DispatchGroup()
+
+    if !isModelDownloaded(vadId) {
+      var vadError: String?
+      group.enter()
+      downloadModel(vadId) { ok, err in
+        if !ok { vadError = err }
+        group.leave()
+      }
+      while group.wait(timeout: .now() + 0.15) == .timedOut {
+        if isCancelled() {
+          cancelDownload(vadId)
+          return .failure(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: [NSLocalizedDescriptionKey: "已取消生成"]))
+        }
+        progress(0.02, "正在准备语音检测组件…")
+      }
+      if vadError != nil {
+        // VAD is non-fatal fallback if unreachable, Whisper still runs with energy/entropy thresholds.
+      }
+    }
+
+    if !isModelDownloaded(modelId) {
+      var modelOk = false
+      var modelErr: String?
+      let modelTitle = descriptor(for: modelId)?.title ?? modelId
+      group.enter()
+      downloadModel(modelId) { ok, err in
+        modelOk = ok
+        modelErr = err
+        group.leave()
+      }
+      while group.wait(timeout: .now() + 0.2) == .timedOut {
+        if isCancelled() {
+          cancelDownload(modelId)
+          return .failure(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: [NSLocalizedDescriptionKey: "已取消生成"]))
+        }
+        lock.lock()
+        let frac = downloadProgressMap[modelId] ?? 0.0
+        lock.unlock()
+        let pct = Int((frac * 100.0).rounded())
+        progress(frac, "正在下载模型 \(modelTitle) (\(pct)%)…")
+      }
+      if !modelOk {
+        return .failure(NSError(
+          domain: "OrvexAIModelManager",
+          code: 2,
+          userInfo: [NSLocalizedDescriptionKey: modelErr ?? "模型下载失败，请检查网络连接或切换下载源"]
+        ))
+      }
+    }
+
+    guard let modelURL = localFileURL(for: modelId), isModelDownloaded(modelId) else {
+      return .failure(NSError(
+        domain: "OrvexAIModelManager",
+        code: 3,
+        userInfo: [NSLocalizedDescriptionKey: "模型文件校验失败"]
+      ))
+    }
+    let vadURL = isModelDownloaded(vadId) ? localFileURL(for: vadId) : nil
+    return .success((modelURL, vadURL))
+  }
+
+  @objc(stateDictionary)
+  public func stateDictionary() -> [String: Any] {
+    lock.lock()
+    let tasks = downloadTasks
+    let prog = downloadProgressMap
+    let errs = downloadErrorMap
+    lock.unlock()
+
+    var totalBytes: Int64 = 0
+    var models: [[String: Any]] = []
+    for desc in Self.catalog {
+      let downloaded = isModelDownloaded(desc.id)
+      let bytes = downloaded ? downloadedSizeBytes(for: desc.id) : 0
+      totalBytes += bytes
+      let downloading = tasks[desc.id] != nil
+      let status: String = downloading ? "downloading" : (downloaded ? "downloaded" : "notDownloaded")
+      models.append([
+        "id": desc.id,
+        "title": desc.title,
+        "detail": desc.detail,
+        "fileName": desc.fileName,
+        "approxSizeBytes": desc.approxSizeBytes,
+        "downloadedBytes": bytes,
+        "status": status,
+        "progress": prog[desc.id] ?? (downloaded ? 1.0 : 0.0),
+        "error": errs[desc.id] ?? "",
+        "selected": desc.id == selectedModelId,
+      ])
+    }
+    if isModelDownloaded(Self.vadDescriptor.id) {
+      totalBytes += downloadedSizeBytes(for: Self.vadDescriptor.id)
+    }
+
+    return [
+      "selectedModelId": selectedModelId,
+      "selectedModelTitle": selectedModelTitle(),
+      "outputMode": outputMode,
+      "sourceLanguage": sourceLanguage,
+      "mirrorSource": mirrorSource,
+      "vadDownloaded": isModelDownloaded(Self.vadDescriptor.id),
+      "totalDownloadedBytes": totalBytes,
+      "models": models,
+    ]
+  }
+
+  // MARK: - URLSessionDownloadDelegate
+
+  public func urlSession(
+    _ session: URLSession,
+    downloadTask: URLSessionDownloadTask,
+    didWriteData bytesWritten: Int64,
+    totalBytesWritten: Int64,
+    totalBytesExpectedToWrite: Int64
+  ) {
+    lock.lock()
+    guard let modelId = taskToModelId[downloadTask.taskIdentifier] else {
+      lock.unlock()
+      return
+    }
+    let fallbackTotal = descriptor(for: modelId)?.approxSizeBytes ?? 1
+    let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : fallbackTotal
+    let fraction = min(0.99, max(0.0, Double(totalBytesWritten) / Double(max(1, expected))))
+    let prev = downloadProgressMap[modelId] ?? 0.0
+    downloadProgressMap[modelId] = fraction
+    let now = CACurrentMediaTime()
+    let shouldNotify = (fraction - prev >= 0.02) || (now - lastProgressNotifyAt >= 0.25)
+    if shouldNotify {
+      lastProgressNotifyAt = now
+    }
+    lock.unlock()
+
+    if shouldNotify {
+      notifyStateChanged()
+    }
+  }
+
+  public func urlSession(
+    _ session: URLSession,
+    downloadTask: URLSessionDownloadTask,
+    didFinishDownloadingTo location: URL
+  ) {
+    lock.lock()
+    guard let modelId = taskToModelId[downloadTask.taskIdentifier] else {
+      lock.unlock()
+      return
+    }
+    lock.unlock()
+
+    guard let desc = descriptor(for: modelId), let destURL = localFileURL(for: modelId) else {
+      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: "本地路径无效")
+      return
+    }
+
+    if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: "服务器返回错误 (\(http.statusCode))")
+      return
+    }
+
+    let fm = FileManager.default
+    guard let attrs = try? fm.attributesOfItem(atPath: location.path),
+          let size = (attrs[.size] as? NSNumber)?.int64Value,
+          size >= desc.minValidBytes else {
+      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: "下载文件不完整，请重试或切换下载源")
+      return
+    }
+
+    do {
+      _ = ensureModelsDirectory()
+      let tempPart = destURL.appendingPathExtension("part")
+      if fm.fileExists(atPath: tempPart.path) {
+        try? fm.removeItem(at: tempPart)
+      }
+      try fm.copyItem(at: location, to: tempPart)
+      if fm.fileExists(atPath: destURL.path) {
+        _ = try fm.replaceItemAt(destURL, withItemAt: tempPart)
+      } else {
+        try fm.moveItem(at: tempPart, to: destURL)
+      }
+      var resourceDest = destURL
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? resourceDest.setResourceValues(values)
+      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: true, errorMessage: nil)
+    } catch {
+      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: error.localizedDescription)
+    }
+  }
+
+  public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    guard let error else { return }
+    lock.lock()
+    guard let modelId = taskToModelId[task.taskIdentifier] else {
+      lock.unlock()
+      return
+    }
+    lock.unlock()
+    let nsError = error as NSError
+    if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+      finishDownload(modelId: modelId, taskIdentifier: task.taskIdentifier, success: false, errorMessage: "已取消下载")
+    } else {
+      finishDownload(modelId: modelId, taskIdentifier: task.taskIdentifier, success: false, errorMessage: error.localizedDescription)
+    }
+  }
+
+  private func finishDownload(modelId: String, taskIdentifier: Int, success: Bool, errorMessage: String?) {
+    lock.lock()
+    downloadTasks.removeValue(forKey: modelId)
+    taskToModelId.removeValue(forKey: taskIdentifier)
+    if success {
+      downloadProgressMap[modelId] = 1.0
+      downloadErrorMap.removeValue(forKey: modelId)
+    } else {
+      downloadProgressMap.removeValue(forKey: modelId)
+      if let errorMessage, !errorMessage.isEmpty {
+        downloadErrorMap[modelId] = errorMessage
+      }
+    }
+    let waiters = completionWaiters.removeValue(forKey: modelId) ?? []
+    lock.unlock()
+
+    for cb in waiters {
+      cb(success, errorMessage)
+    }
+    notifyStateChanged()
+  }
+
+  private func notifyStateChanged() {
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(name: Self.stateChangedNotification, object: self)
+    }
+  }
+}
