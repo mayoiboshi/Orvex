@@ -29,3 +29,11 @@ test('all native tables reserve actual floating overlay occupancy and announce c
   expect(native).toContain('![announcement isEqual:priorAnnouncement]');
   expect(native).toContain('UIAccessibilityAnnouncementNotification');
 });
+
+test('native settings supports sectioned detail pages and multi-level subpage pushing', () => {
+  expect(native).toContain('OrvexSettingsResolveNode');
+  expect(native).toContain('nodePath');
+  expect(native).toContain('detailSections');
+  expect(native).toContain('[kind isEqual:@"subpage"]');
+  expect(native).toContain('openPath:');
+});

@@ -22,13 +22,41 @@ async function mount(p: NativeSettingsProps) {
   const event = async (type: string, id: string, value = false, depth = 1) => act(() => native().props.onSettingsEvent?.({nativeEvent: {type, id, value, depth}} as never));
   return {renderer, native, event};
 }
+type TestRow = {
+  id: string;
+  kind?: string;
+  disabled?: boolean;
+  destructive?: boolean;
+  detail?: string;
+  options?: Array<{id: string; title: string; selected?: boolean}>;
+  rows?: TestRow[];
+  sections?: TestSection[];
+};
+type TestSection = {title?: string; footer?: string; rows: TestRow[]};
+type TestNode = {id?: string; group?: string; rows?: TestRow[]; sections?: TestSection[]};
+
+function directRows(node: TestNode): TestRow[] {
+  return node.sections ? node.sections.flatMap(section => section.rows) : node.rows ?? [];
+}
+
+function findNestedRow(node: TestNode, targetId: string): TestRow | undefined {
+  for (const row of directRows(node)) {
+    if (row.id === targetId) return row;
+    const nested = findNestedRow(row, targetId);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
 test('seven categories preserve controlled actions, errors, AI subtitles and disabled safety', async () => {
   const p = props(), {renderer, native, event} = await mount(p);
   const model = JSON.parse(native().props.modelJson!);
   expect(model.map((c: {title: string}) => c.title)).toEqual(['外观', '播放', '首页', 'AI 字幕', '媒体记录', '资料匹配', '关于']);
   expect(model.map((c: {group: string}) => c.group)).toEqual(['使用偏好', '使用偏好', '使用偏好', '使用偏好', '媒体与资料', '媒体与资料', '应用']);
   expect(model[3].id).toBe('aiSubtitles');
-  expect(model[3].rows.find((row: {id: string}) => row.id === 'aiModel').disabled).toBe(true);
+  expect(model[3].sections.map((s: TestSection) => s.title)).toEqual(['识别与翻译', '输出偏好', '通用与存储']);
+  expect(findNestedRow(model[3], 'aiModel')?.disabled).toBe(true);
+  expect(findNestedRow(model[3], 'aiTranslationModel')?.disabled).toBe(true);
   expect(model[5].rows.find((row: {id: string}) => row.id === 'metadataInit').detail).toBe('读取失败');
   expect(model[1].rows.find((row: {id: string}) => row.id === 'externalSubtitleInfo').kind).toBe('info');
   await event('action', 'reset'); expect(p.onResetCatalog).toHaveBeenCalledTimes(1); // existing confirm callback, never direct storage clearing
@@ -100,9 +128,30 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     const p = props(), {renderer, native, event} = await mount(p);
     const model = JSON.parse(native().props.modelJson!);
     const aiCat = model.find((c: {id: string}) => c.id === 'aiSubtitles');
-    expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiModel').disabled).toBe(false);
-    expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiTranslationModel').disabled).toBe(false);
-    expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiClearModels').destructive).toBe(true);
+    expect(aiCat.sections.map((s: TestSection) => s.title)).toEqual(['识别与翻译', '输出偏好', '通用与存储']);
+    const level1Rows = directRows(aiCat);
+    expect(level1Rows.map(r => r.id)).toEqual(['aiSpeechSubpage', 'aiTranslationSubpage', 'aiOutputMode', 'aiGeneralSubpage']);
+
+    const speechSubpage = findNestedRow(aiCat, 'aiSpeechSubpage')!;
+    expect(speechSubpage.kind).toBe('subpage');
+    const speechRowIds = directRows(speechSubpage).map(r => r.id);
+    expect(speechRowIds).toContain('aiModel');
+    expect(speechRowIds).toEqual(expect.arrayContaining(['aiModel', 'aiModelAction:small-q5_1', 'aiModelAction:kotoba-v2-q5_0', 'aiModelAction:large-v3-turbo-q5_0']));
+    expect(speechRowIds.some(id => id.startsWith('aiTranslationModel'))).toBe(false);
+    expect(findNestedRow(speechSubpage, 'aiModel')?.disabled).toBe(false);
+
+    const translationSubpage = findNestedRow(aiCat, 'aiTranslationSubpage')!;
+    expect(translationSubpage.kind).toBe('subpage');
+    const translationRowIds = directRows(translationSubpage).map(r => r.id);
+    expect(translationRowIds).toContain('aiTranslationModel');
+    expect(translationRowIds).toEqual(expect.arrayContaining(['aiTranslationModel', 'aiTranslationModelAction:hy-mt-1.8b-q4', 'aiTranslationModelAction:qwen2.5-3b-q4', 'aiTranslationModelAction:apple-system']));
+    expect(translationRowIds.some(id => id === 'aiModel' || id.startsWith('aiModelAction:'))).toBe(false);
+    expect(findNestedRow(translationSubpage, 'aiTranslationModel')?.disabled).toBe(false);
+
+    const generalSubpage = findNestedRow(aiCat, 'aiGeneralSubpage')!;
+    expect(generalSubpage.kind).toBe('subpage');
+    expect(directRows(generalSubpage).map(r => r.id)).toEqual(['aiMirrorSource', 'aiVadStatus', 'aiClearModels']);
+    expect(findNestedRow(generalSubpage, 'aiClearModels')?.destructive).toBe(true);
 
     await event('select', 'aiMirrorSource:huggingface');
     expect(bridge.setPreferences).toHaveBeenCalledWith({mirrorSource: 'huggingface'});
