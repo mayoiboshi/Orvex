@@ -5,6 +5,7 @@ import {
   cancelAISubtitleGeneration,
   cancelAISubtitleModelDownload,
   clearAllAISubtitleModels,
+  clearCachedAISubtitles,
   deduplicateAISubtitleSegments,
   defaultAISubtitleRuntimeState,
   deleteAISubtitleModel,
@@ -107,6 +108,7 @@ describe('aiSubtitles utilities and fallback bridge', () => {
     expect(await cancelAISubtitleModelDownload('small-q5_1')).toEqual(defaults);
     expect(await deleteAISubtitleModel('small-q5_1')).toEqual(defaults);
     expect(await clearAllAISubtitleModels()).toEqual(defaults);
+    expect(await clearCachedAISubtitles()).toEqual(defaults);
     expect(await cancelAISubtitleGeneration()).toEqual(defaults);
     await expect(downloadAISubtitleModel('small-q5_1')).rejects.toThrow('当前运行环境不支持离线 AI 模型下载');
     const unsubscribe = subscribeAISubtitleState(() => {});
@@ -128,6 +130,7 @@ describe('aiSubtitles utilities and fallback bridge', () => {
       cancelDownload: jest.fn().mockResolvedValue(customState),
       deleteModel: jest.fn().mockResolvedValue(customState),
       clearAllModels: jest.fn().mockResolvedValue(customState),
+      clearCachedSubtitles: jest.fn().mockResolvedValue(customState),
       cancelGeneration: jest.fn().mockResolvedValue(customState),
       addListener: jest.fn(),
       removeListeners: jest.fn(),
@@ -147,6 +150,8 @@ describe('aiSubtitles utilities and fallback bridge', () => {
       expect(mockBridge.cancelDownload).toHaveBeenCalledWith('kotoba-v2-q5_0');
       await clearAllAISubtitleModels();
       expect(mockBridge.clearAllModels).toHaveBeenCalledTimes(1);
+      await clearCachedAISubtitles();
+      expect(mockBridge.clearCachedSubtitles).toHaveBeenCalledTimes(1);
     } finally {
       delete NativeModules.OrvexAISubtitles;
     }

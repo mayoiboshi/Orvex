@@ -46,6 +46,8 @@ export type AISubtitleRuntimeState = {
   mirrorSource: AISubtitleMirrorSource;
   vadDownloaded: boolean;
   totalDownloadedBytes: number;
+  cachedSubtitleCount: number;
+  cachedSubtitleBytes: number;
   models: AIModelRuntimeState[];
   translationModels: AIModelRuntimeState[];
   job: AISubtitleJobState;
@@ -260,6 +262,8 @@ export function defaultAISubtitleRuntimeState(): AISubtitleRuntimeState {
     mirrorSource: 'hf-mirror',
     vadDownloaded: false,
     totalDownloadedBytes: 0,
+    cachedSubtitleCount: 0,
+    cachedSubtitleBytes: 0,
     models: AI_MODEL_CATALOG.map((item, idx) => ({
       id: item.id,
       title: item.title,
@@ -308,8 +312,33 @@ type NativeAISubtitlesSpec = {
   cancelDownload: (modelId: string) => Promise<AISubtitleRuntimeState>;
   deleteModel: (modelId: string) => Promise<AISubtitleRuntimeState>;
   clearAllModels: () => Promise<AISubtitleRuntimeState>;
+  clearCachedSubtitles?: () => Promise<AISubtitleRuntimeState>;
   cancelGeneration: () => Promise<AISubtitleRuntimeState>;
 };
+
+export function normalizeAISubtitleState(
+  raw: Partial<AISubtitleRuntimeState> | null | undefined,
+): AISubtitleRuntimeState {
+  const fallback = defaultAISubtitleRuntimeState();
+  if (!raw || typeof raw !== 'object') return fallback;
+  return {
+    ...fallback,
+    ...raw,
+    cachedSubtitleCount:
+      typeof raw.cachedSubtitleCount === 'number' && Number.isFinite(raw.cachedSubtitleCount)
+        ? raw.cachedSubtitleCount
+        : 0,
+    cachedSubtitleBytes:
+      typeof raw.cachedSubtitleBytes === 'number' && Number.isFinite(raw.cachedSubtitleBytes)
+        ? raw.cachedSubtitleBytes
+        : 0,
+    models: Array.isArray(raw.models) ? raw.models : fallback.models,
+    translationModels: Array.isArray(raw.translationModels)
+      ? raw.translationModels
+      : fallback.translationModels,
+    job: raw.job && typeof raw.job === 'object' ? {...fallback.job, ...raw.job} : fallback.job,
+  };
+}
 
 function getNativeModule(): NativeAISubtitlesSpec | undefined {
   return NativeModules.OrvexAISubtitles as NativeAISubtitlesSpec | undefined;
@@ -322,7 +351,7 @@ export function hasNativeAISubtitlesModule(): boolean {
 export async function getAISubtitleState(): Promise<AISubtitleRuntimeState> {
   const mod = getNativeModule();
   if (!mod?.getState) return defaultAISubtitleRuntimeState();
-  return mod.getState();
+  return normalizeAISubtitleState(await mod.getState());
 }
 
 export async function setAISubtitlePreferences(prefs: {
@@ -334,7 +363,7 @@ export async function setAISubtitlePreferences(prefs: {
 }): Promise<AISubtitleRuntimeState> {
   const mod = getNativeModule();
   if (!mod?.setPreferences) return defaultAISubtitleRuntimeState();
-  return mod.setPreferences(prefs);
+  return normalizeAISubtitleState(await mod.setPreferences(prefs));
 }
 
 export async function downloadAISubtitleModel(modelId: string): Promise<AISubtitleRuntimeState> {
@@ -342,31 +371,37 @@ export async function downloadAISubtitleModel(modelId: string): Promise<AISubtit
   if (!mod?.downloadModel) {
     throw new Error('当前运行环境不支持离线 AI 模型下载');
   }
-  return mod.downloadModel(modelId);
+  return normalizeAISubtitleState(await mod.downloadModel(modelId));
 }
 
 export async function cancelAISubtitleModelDownload(modelId: string): Promise<AISubtitleRuntimeState> {
   const mod = getNativeModule();
   if (!mod?.cancelDownload) return defaultAISubtitleRuntimeState();
-  return mod.cancelDownload(modelId);
+  return normalizeAISubtitleState(await mod.cancelDownload(modelId));
 }
 
 export async function deleteAISubtitleModel(modelId: string): Promise<AISubtitleRuntimeState> {
   const mod = getNativeModule();
   if (!mod?.deleteModel) return defaultAISubtitleRuntimeState();
-  return mod.deleteModel(modelId);
+  return normalizeAISubtitleState(await mod.deleteModel(modelId));
 }
 
 export async function clearAllAISubtitleModels(): Promise<AISubtitleRuntimeState> {
   const mod = getNativeModule();
   if (!mod?.clearAllModels) return defaultAISubtitleRuntimeState();
-  return mod.clearAllModels();
+  return normalizeAISubtitleState(await mod.clearAllModels());
+}
+
+export async function clearCachedAISubtitles(): Promise<AISubtitleRuntimeState> {
+  const mod = getNativeModule();
+  if (!mod?.clearCachedSubtitles) return getAISubtitleState();
+  return normalizeAISubtitleState(await mod.clearCachedSubtitles());
 }
 
 export async function cancelAISubtitleGeneration(): Promise<AISubtitleRuntimeState> {
   const mod = getNativeModule();
   if (!mod?.cancelGeneration) return defaultAISubtitleRuntimeState();
-  return mod.cancelGeneration();
+  return normalizeAISubtitleState(await mod.cancelGeneration());
 }
 
 export function subscribeAISubtitleState(listener: (state: AISubtitleRuntimeState) => void): () => void {
@@ -374,7 +409,7 @@ export function subscribeAISubtitleState(listener: (state: AISubtitleRuntimeStat
   if (!mod) return () => {};
   const emitter = new NativeEventEmitter(NativeModules.OrvexAISubtitles);
   const sub = emitter.addListener('OrvexAISubtitlesStateChanged', state => {
-    listener(state as AISubtitleRuntimeState);
+    listener(normalizeAISubtitleState(state as Partial<AISubtitleRuntimeState>));
   });
   return () => sub.remove();
 }

@@ -2,7 +2,9 @@ import {useCallback, useEffect, useState} from 'react';
 import {
   cancelAISubtitleModelDownload,
   clearAllAISubtitleModels,
+  clearCachedAISubtitles,
   defaultAISubtitleRuntimeState,
+  deleteAISubtitleModel,
   downloadAISubtitleModel,
   getAISubtitleState,
   hasNativeAISubtitlesModule,
@@ -115,6 +117,16 @@ export function useAISubtitleSettings() {
     [state.models, state.translationModels],
   );
 
+  const deleteModel = useCallback(async (modelId: string) => {
+    setActionIssue('');
+    try {
+      const next = await deleteAISubtitleModel(modelId);
+      setState(next);
+    } catch (e) {
+      setActionIssue(e instanceof Error ? e.message : '删除模型失败');
+    }
+  }, []);
+
   const clearModels = useCallback(async () => {
     setActionIssue('');
     try {
@@ -122,6 +134,16 @@ export function useAISubtitleSettings() {
       setState(next);
     } catch (e) {
       setActionIssue(e instanceof Error ? e.message : '清理模型失败');
+    }
+  }, []);
+
+  const clearCachedSubtitles = useCallback(async () => {
+    setActionIssue('');
+    try {
+      const next = await clearCachedAISubtitles();
+      setState(next);
+    } catch (e) {
+      setActionIssue(e instanceof Error ? e.message : '清空 AI 字幕缓存失败');
     }
   }, []);
 
@@ -135,6 +157,8 @@ export function useAISubtitleSettings() {
     selectSourceLanguage,
     selectMirrorSource,
     toggleDownloadModel,
+    deleteModel,
     clearModels,
+    clearCachedSubtitles,
   };
 }

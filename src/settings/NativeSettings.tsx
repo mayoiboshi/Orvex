@@ -109,6 +109,32 @@ function buildAIModelActionRow(
     disabled: !supported || (isGenerating && !isDownloading),
   };
 }
+function buildAIModelDeleteSection(
+  models: Array<{id: string; title: string; downloadedBytes: number; status: string}>,
+  rowPrefix: string,
+  supported: boolean,
+  isGenerating: boolean,
+): Section[] {
+  const removable = models.filter(
+    model => model.id !== 'apple-system' && (model.status === 'downloaded' || model.downloadedBytes > 0),
+  );
+  if (removable.length === 0) return [];
+  return [
+    {
+      title: '删除模型（释放空间）',
+      footer: '删除单个模型文件或未完成的断点缓存；可随时重新下载。',
+      rows: removable.map(model => ({
+        id: `${rowPrefix}:${model.id}`,
+        title: `删除 ${model.title}`,
+        icon: 'trash',
+        value: model.downloadedBytes > 0 ? formatStorageBytes(model.downloadedBytes) : '断点缓存',
+        kind: 'action' as const,
+        destructive: true,
+        disabled: !supported || isGenerating,
+      })),
+    },
+  ];
+}
 export function NativeSettings(p: NativeSettingsProps) {
   const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
   const ai = useAISubtitleSettings();
@@ -199,6 +225,7 @@ export function NativeSettings(p: NativeSettingsProps) {
                     footer: '点击未下载模型开始离线下载，点击已下载模型可设为默认；看日语番剧优先推荐「日语番剧专精」。',
                     rows: ai.state.models.map(model => buildAIModelActionRow(model, 'aiModelAction', ai.supported, ai.state.job.isGenerating)),
                   },
+                  ...buildAIModelDeleteSection(ai.state.models, 'aiModelDelete', ai.supported, ai.state.job.isGenerating),
                 ],
               },
               {
@@ -234,6 +261,7 @@ export function NativeSettings(p: NativeSettingsProps) {
                     footer: '推荐「混元翻译 1.8B」（约 1.13 GB）兼顾速度与上下文质量；追求更自然口语可选「通义千问 3B」（约 2.10 GB）。',
                     rows: ai.state.translationModels.map(model => buildAIModelActionRow(model, 'aiTranslationModelAction', ai.supported, ai.state.job.isGenerating)),
                   },
+                  ...buildAIModelDeleteSection(ai.state.translationModels, 'aiTranslationModelDelete', ai.supported, ai.state.job.isGenerating),
                 ],
               },
             ],
@@ -302,6 +330,16 @@ export function NativeSettings(p: NativeSettingsProps) {
                         kind: 'info',
                       },
                       {
+                        id: 'aiClearSubtitles',
+                        title: '清空 AI 字幕缓存',
+                        icon: 'trash',
+                        value: ai.state.cachedSubtitleCount > 0 ? `${ai.state.cachedSubtitleCount} 集 · ${formatStorageBytes(ai.state.cachedSubtitleBytes)}` : '暂无缓存',
+                        detail: '删除本机已生成并保存的所有剧集 AI 字幕文件（不会删除已下载的离线模型）。',
+                        kind: 'action',
+                        destructive: true,
+                        disabled: !ai.supported || ai.state.job.isGenerating || ai.state.cachedSubtitleCount <= 0,
+                      },
+                      {
                         id: 'aiClearModels',
                         title: '清理已下载模型',
                         icon: 'trash',
@@ -366,7 +404,14 @@ export function NativeSettings(p: NativeSettingsProps) {
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
     ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    ...Object.fromEntries(ai.state.models.map(model => [`aiModelDelete:${model.id}`, () => { void ai.deleteModel(model.id); }])),
     ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    ...Object.fromEntries(
+      ai.state.translationModels
+        .filter(model => model.id !== 'apple-system')
+        .map(model => [`aiTranslationModelDelete:${model.id}`, () => { void ai.deleteModel(model.id); }]),
+    ),
+    aiClearSubtitles: () => { void ai.clearCachedSubtitles(); },
     aiClearModels: () => { void ai.clearModels(); },
   };
   const selects: Record<string, (optionId: string) => void> = {

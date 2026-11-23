@@ -215,6 +215,97 @@ public final class OrvexAISubtitleService: NSObject {
     ]
   }
 
+  @objc(deleteCachedSubtitleForMediaURL:)
+  public func deleteCachedSubtitle(forMediaURL mediaURL: URL) -> Bool {
+    guard let fp = mediaFingerprint(for: mediaURL),
+          let dir = outputSubtitleDirectoryURL() else {
+      return false
+    }
+    let fm = FileManager.default
+    var removed = false
+    let metaURL = dir.appendingPathComponent("\(fp).json", isDirectory: false)
+    if let data = try? Data(contentsOf: metaURL),
+       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let fileName = obj["fileName"] as? String,
+       !fileName.isEmpty,
+       fileName == (fileName as NSString).lastPathComponent,
+       !fileName.contains("/"),
+       !fileName.contains("\\"),
+       fileName.lowercased().hasSuffix(".srt") {
+      let srtURL = dir.appendingPathComponent(fileName, isDirectory: false)
+      if fm.fileExists(atPath: srtURL.path), (try? fm.removeItem(at: srtURL)) != nil {
+        removed = true
+      }
+    }
+    if fm.fileExists(atPath: metaURL.path), (try? fm.removeItem(at: metaURL)) != nil {
+      removed = true
+    }
+    let prefix = "\(fp)-"
+    if let entries = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+      for entry in entries {
+        let name = entry.lastPathComponent
+        if name.hasPrefix(prefix) && name.lowercased().hasSuffix(".srt") {
+          if (try? fm.removeItem(at: entry)) != nil {
+            removed = true
+          }
+        }
+      }
+    }
+    if removed {
+      notifyJobStateChanged(force: true)
+    }
+    return removed
+  }
+
+  @objc(cachedSubtitleStatsDictionary)
+  public func cachedSubtitleStatsDictionary() -> [String: Any] {
+    guard let dir = outputSubtitleDirectoryURL() else {
+      return ["count": 0, "bytes": Int64(0)]
+    }
+    let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+    guard let entries = try? FileManager.default.contentsOfDirectory(
+      at: dir,
+      includingPropertiesForKeys: Array(keys),
+      options: [.skipsHiddenFiles]
+    ) else {
+      return ["count": 0, "bytes": Int64(0)]
+    }
+    var count = 0
+    var totalBytes: Int64 = 0
+    for entry in entries {
+      let ext = entry.pathExtension.lowercased()
+      guard ext == "srt" || ext == "json" else { continue }
+      guard let vals = try? entry.resourceValues(forKeys: keys),
+            vals.isRegularFile == true else { continue }
+      if ext == "srt" {
+        count += 1
+      }
+      if let fileSize = vals.fileSize {
+        totalBytes += Int64(fileSize)
+      }
+    }
+    return ["count": count, "bytes": totalBytes]
+  }
+
+  @objc(clearAllCachedSubtitles)
+  public func clearAllCachedSubtitles() {
+    guard let dir = outputSubtitleDirectoryURL(),
+          let entries = try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+          ) else {
+      return
+    }
+    for entry in entries {
+      let ext = entry.pathExtension.lowercased()
+      if ext == "srt" || ext == "json" {
+        try? FileManager.default.removeItem(at: entry)
+      }
+    }
+    notifyJobStateChanged(force: true)
+  }
+
   @objc(startGenerationForMediaURL:audioTrackId:sourceLanguage:outputMode:completion:)
   public func startGeneration(
     forMediaURL mediaURL: URL,

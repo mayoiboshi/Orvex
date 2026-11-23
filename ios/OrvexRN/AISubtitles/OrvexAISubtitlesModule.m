@@ -78,6 +78,11 @@
   return [OrvexAISubtitleService.shared cachedSubtitleForMediaURL:mediaURL];
 }
 
++ (BOOL)deleteCachedSubtitleForMediaURL:(NSURL *)mediaURL
+{
+  return [OrvexAISubtitleService.shared deleteCachedSubtitleForMediaURL:mediaURL];
+}
+
 + (nullable NSString *)startGenerationForMediaURL:(NSURL *)mediaURL
                                      audioTrackId:(nullable NSString *)audioTrackId
                                    sourceLanguage:(nullable NSString *)sourceLanguage
@@ -150,6 +155,9 @@ RCT_EXPORT_MODULE(OrvexAISubtitles)
 {
   NSMutableDictionary *combined = [[OrvexAIModelManager.shared stateDictionary] mutableCopy];
   combined[@"job"] = [OrvexAISubtitleService.shared jobStateDictionary];
+  NSDictionary<NSString *, id> *cacheStats = [OrvexAISubtitleService.shared cachedSubtitleStatsDictionary];
+  combined[@"cachedSubtitleCount"] = cacheStats[@"count"] ?: @0;
+  combined[@"cachedSubtitleBytes"] = cacheStats[@"bytes"] ?: @0;
   return combined;
 }
 
@@ -226,6 +234,17 @@ RCT_EXPORT_METHOD(clearAllModels:(RCTPromiseResolveBlock)resolve rejecter:(RCTPr
 {
   (void)reject;
   [OrvexAIModelManager.shared clearAllModels];
+  resolve([self combinedStateDictionary]);
+}
+
+RCT_EXPORT_METHOD(clearCachedSubtitles:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+{
+  if ([OrvexAISubtitleService.shared isGenerating]) {
+    reject(@"AI_SUBTITLE_BUSY", @"AI 字幕正在生成中，请先取消后再清空缓存", nil);
+    return;
+  }
+  [OrvexAISubtitleService.shared clearAllCachedSubtitles];
+  [self emitCombinedState];
   resolve([self combinedStateDictionary]);
 }
 

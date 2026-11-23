@@ -109,13 +109,20 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
   const {defaultAISubtitleRuntimeState} = require('../src/subtitles/aiSubtitles');
   const mockState = {
     ...defaultAISubtitleRuntimeState(),
-    totalDownloadedBytes: 190_000_000,
+    totalDownloadedBytes: 2_294_932_768,
+    cachedSubtitleCount: 2,
+    cachedSubtitleBytes: 2_400_000,
     models: defaultAISubtitleRuntimeState().models.map((item: {id: string}, idx: number) =>
       idx === 0
         ? {...item, status: 'downloaded', downloadedBytes: 190_000_000}
         : item.id === 'kotoba-v2-q5_0'
           ? {...item, status: 'notDownloaded', downloadedBytes: 242_100_000, progress: 0.45}
           : item,
+    ),
+    translationModels: defaultAISubtitleRuntimeState().translationModels.map((item: {id: string}) =>
+      item.id === 'qwen2.5-3b-q4'
+        ? {...item, status: 'downloaded', downloadedBytes: 2_104_932_768, progress: 1}
+        : item,
     ),
   };
   const bridge = {
@@ -125,6 +132,7 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     cancelDownload: jest.fn().mockResolvedValue(mockState),
     deleteModel: jest.fn().mockResolvedValue(mockState),
     clearAllModels: jest.fn().mockResolvedValue(defaultAISubtitleRuntimeState()),
+    clearCachedSubtitles: jest.fn().mockResolvedValue({...mockState, cachedSubtitleCount: 0, cachedSubtitleBytes: 0}),
     cancelGeneration: jest.fn().mockResolvedValue(mockState),
     addListener: jest.fn(),
     removeListeners: jest.fn(),
@@ -142,7 +150,10 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     expect(speechSubpage.kind).toBe('subpage');
     const speechRowIds = directRows(speechSubpage).map(r => r.id);
     expect(speechRowIds).toContain('aiModel');
-    expect(speechRowIds).toEqual(expect.arrayContaining(['aiModel', 'aiModelAction:small-q5_1', 'aiModelAction:kotoba-v2-q5_0', 'aiModelAction:large-v3-turbo-q5_0']));
+    expect(speechRowIds).toEqual(expect.arrayContaining(['aiModel', 'aiModelAction:small-q5_1', 'aiModelAction:kotoba-v2-q5_0', 'aiModelAction:large-v3-turbo-q5_0', 'aiModelDelete:small-q5_1', 'aiModelDelete:kotoba-v2-q5_0']));
+    expect(speechRowIds).not.toContain('aiModelDelete:large-v3-turbo-q5_0');
+    expect(findNestedRow(speechSubpage, 'aiModelDelete:small-q5_1')?.destructive).toBe(true);
+    expect(findNestedRow(speechSubpage, 'aiModelDelete:kotoba-v2-q5_0')?.destructive).toBe(true);
     expect(speechRowIds.some(id => id.startsWith('aiTranslationModel'))).toBe(false);
     expect(findNestedRow(speechSubpage, 'aiModel')?.disabled).toBe(false);
     const resumableKotobaRow = findNestedRow(speechSubpage, 'aiModelAction:kotoba-v2-q5_0');
@@ -153,13 +164,18 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     expect(translationSubpage.kind).toBe('subpage');
     const translationRowIds = directRows(translationSubpage).map(r => r.id);
     expect(translationRowIds).toContain('aiTranslationModel');
-    expect(translationRowIds).toEqual(expect.arrayContaining(['aiTranslationModel', 'aiTranslationModelAction:hy-mt-1.8b-q4', 'aiTranslationModelAction:qwen2.5-3b-q4', 'aiTranslationModelAction:apple-system']));
+    expect(translationRowIds).toEqual(expect.arrayContaining(['aiTranslationModel', 'aiTranslationModelAction:hy-mt-1.8b-q4', 'aiTranslationModelAction:qwen2.5-3b-q4', 'aiTranslationModelAction:apple-system', 'aiTranslationModelDelete:qwen2.5-3b-q4']));
+    expect(translationRowIds).not.toContain('aiTranslationModelDelete:apple-system');
+    expect(translationRowIds).not.toContain('aiTranslationModelDelete:hy-mt-1.8b-q4');
+    expect(findNestedRow(translationSubpage, 'aiTranslationModelDelete:qwen2.5-3b-q4')?.destructive).toBe(true);
     expect(translationRowIds.some(id => id === 'aiModel' || id.startsWith('aiModelAction:'))).toBe(false);
     expect(findNestedRow(translationSubpage, 'aiTranslationModel')?.disabled).toBe(false);
 
     const generalSubpage = findNestedRow(aiCat, 'aiGeneralSubpage')!;
     expect(generalSubpage.kind).toBe('subpage');
-    expect(directRows(generalSubpage).map(r => r.id)).toEqual(['aiMirrorSource', 'aiVadStatus', 'aiClearModels']);
+    expect(directRows(generalSubpage).map(r => r.id)).toEqual(['aiMirrorSource', 'aiVadStatus', 'aiClearSubtitles', 'aiClearModels']);
+    expect(findNestedRow(generalSubpage, 'aiClearSubtitles')?.destructive).toBe(true);
+    expect(findNestedRow(generalSubpage, 'aiClearSubtitles')?.value).toBe('2 集 · 2.4 MB');
     expect(findNestedRow(generalSubpage, 'aiClearModels')?.destructive).toBe(true);
 
     await event('select', 'aiMirrorSource:huggingface');
@@ -170,8 +186,14 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     expect(bridge.setPreferences).toHaveBeenCalledWith({outputMode: 'chinese'});
     await event('action', 'aiModelAction:kotoba-v2-q5_0');
     expect(bridge.downloadModel).toHaveBeenCalledWith('kotoba-v2-q5_0');
+    await event('action', 'aiModelDelete:small-q5_1');
+    expect(bridge.deleteModel).toHaveBeenCalledWith('small-q5_1');
     await event('action', 'aiTranslationModelAction:hy-mt-1.8b-q4');
     expect(bridge.downloadModel).toHaveBeenCalledWith('hy-mt-1.8b-q4');
+    await event('action', 'aiTranslationModelDelete:qwen2.5-3b-q4');
+    expect(bridge.deleteModel).toHaveBeenCalledWith('qwen2.5-3b-q4');
+    await event('action', 'aiClearSubtitles');
+    expect(bridge.clearCachedSubtitles).toHaveBeenCalledTimes(1);
     await event('action', 'aiClearModels');
     expect(bridge.clearAllModels).toHaveBeenCalledTimes(1);
     await act(() => renderer.unmount());

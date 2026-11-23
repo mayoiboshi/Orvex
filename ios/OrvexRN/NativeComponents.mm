@@ -4680,7 +4680,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     }
   }
   if (cachedAIURL && !cachedAIMounted) aiSettingsCount += 1;
-  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + (cachedAIURL != nil ? 1 : 0) + 5;
+  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + (cachedAIURL != nil ? 2 : 0) + 5;
   // Content-sized short panes; long directory lists alone scroll inside the safe area.
   NSUInteger rowCount = [_subtitlePanelPage isEqual:@"directory"] ? 4 + MAX((NSUInteger)1, _subtitleDirectoryItems.count) : ([_subtitlePanelPage isEqual:@"ai"] ? aiRowCount : 1 + ([_subtitlePanelPage isEqual:@"settings"] ? _embeddedSubtitleTracks.count + aiSettingsCount : 0));
   CGFloat candidateExtraHeight = [_subtitlePanelPage isEqual:@"directory"] ? _subtitleDirectoryItems.count * 28 : 0;
@@ -4757,6 +4757,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       [rows addObject:@{@"title":cachedLabel, @"action":@"aiAttachCached", @"selected":@(cachedAIActive), @"disabled":@(aiGenerating)}];
     }
     [rows addObject:@{@"title":aiGenerating ? @"取消生成" : (cachedAIURL != nil ? @"重新生成 AI 字幕" : @"开始生成 AI 字幕"), @"action":aiGenerating ? @"aiCancel" : @"aiGenerate"}];
+    if (cachedAIURL != nil) {
+      [rows addObject:@{@"title":@"删除本集 AI 字幕", @"action":@"aiDeleteCached", @"destructive":@YES, @"disabled":@(aiGenerating)}];
+    }
   } else {
     [rows addObject:@{@"title":@"重新扫描", @"action":@"scan"}];
     [rows addObject:@{@"title":@"智能匹配", @"action":@"smart"}];
@@ -4796,7 +4799,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [button setTitle:[NSString stringWithFormat:@"%@%@%@", prefix, label, row[@"page"] ? @"  ›" : @""] forState:UIControlStateNormal];
     button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     button.titleLabel.font = [UIFont systemFontOfSize:15]; button.titleLabel.numberOfLines = 2;
-    button.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle; [button setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
+    button.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [button setTitleColor:([row[@"destructive"] boolValue] ? UIColor.systemRedColor : OrvexSubtitleForeground(NO)) forState:UIControlStateNormal];
+    if ([row[@"destructive"] boolValue]) [button setTitleColor:UIColor.tertiaryLabelColor forState:UIControlStateDisabled];
     button.accessibilityIdentifier = [@"subtitle-child-" stringByAppendingString:row[@"candidate"] ?: row[@"action"] ?: row[@"page"] ?: @"info"];
     if (row[@"candidate"]) {
       UIButtonConfiguration *candidate = [UIButtonConfiguration plainButtonConfiguration];
@@ -4867,6 +4872,44 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
           owner->_aiSubtitleStatusNotice = @"未找到本地缓存的 AI 字幕";
           [owner renderSubtitlePanel];
         }
+      } else if ([row[@"action"] isEqualToString:@"aiDeleteCached"]) {
+        BOOL deleted = owner->_player.media.url
+            ? [OrvexAISubtitleBridge deleteCachedSubtitleForMediaURL:owner->_player.media.url]
+            : NO;
+        NSMutableArray<NSNumber *> *aiTokens = [NSMutableArray new];
+        for (NSNumber *token in owner->_subtitleTrackFiles) {
+          NSDictionary *tracked = owner->_subtitleTrackFiles[token];
+          if ([tracked[@"route"] isEqual:@"ai"]) [aiTokens addObject:token];
+        }
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+        NSNumber *observedTrack = [[owner modernProductionTracks] observedSelectionForSubtitles:YES];
+        int currentTrack = observedTrack ? observedTrack.intValue : -2;
+#else
+        int currentTrack = owner->_player.currentVideoSubTitleIndex;
+#endif
+        BOOL aiActive = currentTrack >= 0 && [aiTokens containsObject:@(currentTrack)];
+        for (NSNumber *token in aiTokens) {
+          [owner->_subtitleTrackFiles removeObjectForKey:token];
+        }
+        [owner invalidateSubtitleDirectoryContext:YES];
+        owner->_subtitleManualIntent = YES;
+        owner->_subtitleIntentRevision += 1;
+        if (aiActive) {
+          owner->_activeControlType = @"subtitleTrack";
+          [owner emitControlEvent:@"controlRequested" requestId:@"" value:@"-1" error:nil];
+        } else {
+          NSDictionary *remembered = owner->_subtitleMemoryKey.length ? OrvexSubtitleMemoryRead(owner->_subtitleMemoryKey) : nil;
+          if ([remembered[@"route"] isEqual:@"ai"]) {
+            OrvexSubtitleMemoryWrite(owner->_subtitleMemoryKey, @{@"kind":@"default"}, nil);
+          }
+          if ([owner->_subtitleRestoreRecord[@"route"] isEqual:@"ai"]) {
+            owner->_subtitleRestoreRecord = nil;
+          }
+        }
+        owner->_lastTracksJSON = nil;
+        [owner emitTrackSnapshot];
+        owner->_aiSubtitleStatusNotice = deleted ? @"已删除本集 AI 字幕" : @"未找到可删除的 AI 字幕缓存";
+        [owner renderSubtitlePanel];
       } else if (row[@"candidate"]) [owner loadDirectorySubtitle:row[@"candidate"] automatic:NO];
     }] forControlEvents:UIControlEventTouchUpInside]; [scroll addSubview:button];
   }];
@@ -6611,8 +6654,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   }
   if (!url) { _subtitleDirectoryStatus = @"上次字幕副本不可用，请重新选择"; return; }
   if ([record[@"route"] isEqual:@"ai"]) {
-    [self attachGeneratedAISubtitleAtURL:url
-                             displayName:record[@"name"] ?: fallbackDisplayName ?: @"AI 字幕"
+    NSDictionary *cachedAI = _player.media.url.isFileURL
+        ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url]
+        : nil;
+    NSURL *cachedURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
+    if (_player.media.url.isFileURL && !cachedURL) return;
+    [self attachGeneratedAISubtitleAtURL:(cachedURL ?: url)
+                             displayName:cachedAI[@"displayName"] ?: record[@"name"] ?: fallbackDisplayName ?: @"AI 字幕"
                                 remember:fellBackToAICache];
     return;
   }
