@@ -248,7 +248,8 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
   [media addOption:@":no-spu"];
   [media addOption:@":no-sout-video"];
   [media addOption:@":no-sout-spu"];
-  if (audioTrackId.length > 0) {
+  if (audioTrackId.length > 0 &&
+      [audioTrackId rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound) {
     [media addOption:[@":audio-track-id=" stringByAppendingString:audioTrackId]];
   }
   [media addOption:[@":sout=" stringByAppendingString:sout]];
@@ -331,16 +332,14 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
     NSURL *wavURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:tempName]];
     [NSFileManager.defaultManager removeItemAtURL:wavURL error:nil];
 
-    if (audioTrackId.length == 0) {
-      NSURL *fast = [self tryExtractWithAVFoundationFromURL:videoURL
-                                                destination:wavURL
-                                                isCancelled:isCancelled
-                                                   progress:progress];
-      if (fast != nil) return fast;
-      if (isCancelled && isCancelled()) {
-        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
-        return nil;
-      }
+    NSURL *fast = [self tryExtractWithAVFoundationFromURL:videoURL
+                                              destination:wavURL
+                                              isCancelled:isCancelled
+                                                 progress:progress];
+    if (fast != nil) return fast;
+    if (isCancelled && isCancelled()) {
+      if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
+      return nil;
     }
 
     return [self extractWithVLCFromVideoURL:videoURL

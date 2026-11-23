@@ -120,6 +120,54 @@
   return merged;
 }
 
++ (NSArray<OrvexAISubtitleSegment *> *)sanitizeSegmentTimestamps:(NSArray<OrvexAISubtitleSegment *> *)segments
+{
+  NSMutableArray<OrvexAISubtitleSegment *> *items = [NSMutableArray arrayWithCapacity:segments.count];
+  for (OrvexAISubtitleSegment *seg in segments) {
+    NSString *trimmed = [seg.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (trimmed.length == 0) continue;
+    NSInteger s = MAX(0, seg.startMs);
+    NSInteger e = MAX(s + 400, seg.endMs);
+    if (e - s > 8000) {
+      e = s + 8000;
+    }
+    OrvexAISubtitleSegment *copySeg = [[OrvexAISubtitleSegment alloc] initWithStartMs:s endMs:e text:trimmed];
+    copySeg.translatedText = [seg.translatedText stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    [items addObject:copySeg];
+  }
+
+  // Sort strictly by startMs ascending; Objective-C sortUsingComparator is merge-sort (stable).
+  [items sortUsingComparator:^NSComparisonResult(OrvexAISubtitleSegment *a, OrvexAISubtitleSegment *b) {
+    if (a.startMs < b.startMs) return NSOrderedAscending;
+    if (a.startMs > b.startMs) return NSOrderedDescending;
+    return NSOrderedSame;
+  }];
+
+  NSMutableArray<OrvexAISubtitleSegment *> *sanitized = [NSMutableArray arrayWithCapacity:items.count];
+  for (OrvexAISubtitleSegment *cur in items) {
+    OrvexAISubtitleSegment *prev = sanitized.lastObject;
+    if (prev != nil) {
+      if (prev.startMs == cur.startMs && [prev.text.lowercaseString isEqualToString:cur.text.lowercaseString]) {
+        continue;
+      }
+      if (prev.endMs > cur.startMs) {
+        prev.endMs = MAX(prev.startMs + 200, cur.startMs);
+      }
+      if (cur.startMs < prev.endMs) {
+        cur.startMs = prev.endMs;
+      }
+      if (cur.endMs - cur.startMs < 400) {
+        cur.endMs = cur.startMs + 400;
+      }
+      if (cur.endMs - cur.startMs > 8000) {
+        cur.endMs = cur.startMs + 8000;
+      }
+    }
+    [sanitized addObject:cur];
+  }
+  return sanitized;
+}
+
 + (NSString *)formatSRTTimeMs:(NSInteger)ms
 {
   NSInteger clamped = MAX(0, ms);

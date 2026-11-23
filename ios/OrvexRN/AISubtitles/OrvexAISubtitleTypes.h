@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface OrvexAISubtitleFormatting : NSObject
 + (NSArray<OrvexAISubtitleSegment *> *)deduplicateHallucinatedSegments:(NSArray<OrvexAISubtitleSegment *> *)segments;
 + (NSArray<OrvexAISubtitleSegment *> *)mergeFragmentedSegments:(NSArray<OrvexAISubtitleSegment *> *)segments;
++ (NSArray<OrvexAISubtitleSegment *> *)sanitizeSegmentTimestamps:(NSArray<OrvexAISubtitleSegment *> *)segments;
 + (NSString *)formatSRTTimeMs:(NSInteger)ms;
 + (NSString *)formatSRTFromSegments:(NSArray<OrvexAISubtitleSegment *> *)segments
                          outputMode:(NSString *)outputMode;

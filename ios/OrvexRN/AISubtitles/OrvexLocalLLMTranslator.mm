@@ -88,14 +88,8 @@ static std::string OrvexFormatPrompt(const llama_model *model,
   std::string systemText;
 
   if (isHunyuan) {
-    if (!ctxBlock.empty()) {
-      userText = ctxBlock +
-          "\n参考上面的信息，把下面的文本翻译成中文，注意不需要翻译上文，也不要额外解释：\n" +
-          currentLine;
-    } else {
-      userText = "将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：\n\n" +
-          currentLine;
-    }
+    userText = "将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：\n\n" +
+        currentLine;
   } else {
     NSString *langName = OrvexLanguageDisplayName(sourceLanguage);
     systemText = [NSString stringWithFormat:
@@ -285,46 +279,17 @@ static bool OrvexProcessTokenSlice(llama_context *ctx,
   llama_sampler_chain_add(samplerGuard.smpl, llama_sampler_init_dist(42));
 
   const NSUInteger total = segments.count;
-  const int32_t maxGenTokens = 128;
   const int32_t chunkLimit = (int32_t)cparams.n_batch;
+  bool isHunyuan = [modelId.lowercaseString containsString:@"hy-mt"];
+  NSError *decodeError = nil;
 
-  for (NSUInteger idx = 0; idx < total; idx++) {
-    if (isCancelled && isCancelled()) {
-      if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
-      return NO;
-    }
-
-    OrvexAISubtitleSegment *seg = segments[idx];
-    NSString *trimmedSrc = [seg.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (trimmedSrc.length == 0) {
-      if (progress) progress((double)(idx + 1) / (double)total);
-      continue;
-    }
-
-    std::vector<std::string> contextLines;
-    NSUInteger ctxStart = idx > 3 ? (idx - 3) : 0;
-    for (NSUInteger c = ctxStart; c < idx; c++) {
-      NSString *prevTxt = [segments[c].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-      if (prevTxt.length > 0) {
-        contextLines.push_back(prevTxt.UTF8String);
-      }
-    }
-
-    std::string prompt = OrvexFormatPrompt(modelGuard.model, modelId, sourceLanguage, contextLines, trimmedSrc.UTF8String);
+  auto decodePrompt = [&](const std::string &prompt, int32_t maxGenTokens) -> NSString * {
     int32_t needed = -llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(), nullptr, 0, true, true);
-    if (needed <= 0) {
-      seg.translatedText = trimmedSrc;
-      if (progress) progress((double)(idx + 1) / (double)total);
-      continue;
-    }
+    if (needed <= 0) return @"";
 
     std::vector<llama_token> promptTokens((size_t)needed);
     int32_t tokCount = llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(), promptTokens.data(), needed, true, true);
-    if (tokCount <= 0) {
-      seg.translatedText = trimmedSrc;
-      if (progress) progress((double)(idx + 1) / (double)total);
-      continue;
-    }
+    if (tokCount <= 0) return @"";
     promptTokens.resize((size_t)tokCount);
     if (tokCount > (int32_t)cparams.n_ctx - maxGenTokens - 8) {
       tokCount = (int32_t)cparams.n_ctx - maxGenTokens - 8;
@@ -334,33 +299,27 @@ static bool OrvexProcessTokenSlice(llama_context *ctx,
     llama_memory_clear(llama_get_memory(ctxGuard.ctx), true);
     llama_sampler_reset(samplerGuard.smpl);
 
-    bool promptOk = true;
     int32_t offset = 0;
     while (offset < (int32_t)promptTokens.size()) {
       int32_t sliceLen = std::min(chunkLimit, (int32_t)promptTokens.size() - offset);
       bool isLastSlice = (offset + sliceLen) == (int32_t)promptTokens.size();
       if (!OrvexProcessTokenSlice(ctxGuard.ctx, batchGuard.batch, promptTokens.data() + offset, sliceLen, offset, isLastSlice)) {
-        promptOk = false;
-        break;
+        if (isCancelled && isCancelled()) {
+          decodeError = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
+        } else {
+          decodeError = OrvexLocalLLMError(6, @"本地翻译解码失败");
+        }
+        return nil;
       }
       offset += sliceLen;
-    }
-
-    if (!promptOk) {
-      if (isCancelled && isCancelled()) {
-        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
-        return NO;
-      }
-      if (error) *error = OrvexLocalLLMError(6, @"本地翻译解码失败");
-      return NO;
     }
 
     std::string outputUtf8;
     llama_pos nPos = (llama_pos)promptTokens.size();
     for (int32_t step = 0; step < maxGenTokens; step++) {
       if (isCancelled && isCancelled()) {
-        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
-        return NO;
+        decodeError = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
+        return nil;
       }
       llama_token nextTok = llama_sampler_sample(samplerGuard.smpl, ctxGuard.ctx, -1);
       if (llama_vocab_is_eog(vocab, nextTok)) {
@@ -379,15 +338,64 @@ static bool OrvexProcessTokenSlice(llama_context *ctx,
 
       if (!OrvexProcessTokenSlice(ctxGuard.ctx, batchGuard.batch, &nextTok, 1, nPos, true)) {
         if (isCancelled && isCancelled()) {
-          if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
-          return NO;
+          decodeError = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
+          return nil;
         }
         break;
       }
       nPos += 1;
     }
 
-    NSString *cleaned = OrvexCleanTranslatedText(outputUtf8);
+    return OrvexCleanTranslatedText(outputUtf8);
+  };
+
+  for (NSUInteger idx = 0; idx < total; idx++) {
+    if (isCancelled && isCancelled()) {
+      if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
+      return NO;
+    }
+
+    OrvexAISubtitleSegment *seg = segments[idx];
+    NSString *trimmedSrc = [seg.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (trimmedSrc.length == 0) {
+      if (progress) progress((double)(idx + 1) / (double)total);
+      continue;
+    }
+
+    std::vector<std::string> contextLines;
+    if (!isHunyuan) {
+      NSUInteger ctxStart = idx > 2 ? (idx - 2) : 0;
+      for (NSUInteger c = ctxStart; c < idx; c++) {
+        NSString *prevTxt = [segments[c].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (prevTxt.length > 0) {
+          contextLines.push_back(prevTxt.UTF8String);
+        }
+      }
+    }
+
+    int32_t maxGenTokens = std::min<int32_t>(128, std::max<int32_t>(32, (int32_t)trimmedSrc.length * 3 + 16));
+    std::string prompt = OrvexFormatPrompt(modelGuard.model, modelId, sourceLanguage, contextLines, trimmedSrc.UTF8String);
+    NSString *cleaned = decodePrompt(prompt, maxGenTokens);
+    if (cleaned == nil) {
+      if (error) *error = decodeError ?: OrvexLocalLLMError(6, @"本地翻译解码失败");
+      return NO;
+    }
+
+    if (!isHunyuan && !contextLines.empty()) {
+      NSUInteger lengthCap = MAX((NSUInteger)36, trimmedSrc.length * 3);
+      if (cleaned.length > lengthCap) {
+        std::string soloPrompt = OrvexFormatPrompt(modelGuard.model, modelId, sourceLanguage, {}, trimmedSrc.UTF8String);
+        NSString *retryCleaned = decodePrompt(soloPrompt, maxGenTokens);
+        if (retryCleaned == nil) {
+          if (error) *error = decodeError ?: OrvexLocalLLMError(6, @"本地翻译解码失败");
+          return NO;
+        }
+        if (retryCleaned.length > 0) {
+          cleaned = retryCleaned;
+        }
+      }
+    }
+
     seg.translatedText = cleaned.length > 0 ? cleaned : trimmedSrc;
     if (progress) progress((double)(idx + 1) / (double)total);
   }

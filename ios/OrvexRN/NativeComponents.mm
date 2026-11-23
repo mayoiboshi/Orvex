@@ -6805,7 +6805,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   }
   NSNumber *observed = [tracks observedSelectionForSubtitles:YES];
   if (applied && target && identified && [identified isEqual:target] && [observed isEqual:target]) {
-    if (remember) [self rememberSubtitleTrack:observed.intValue];
+    if (remember) {
+      [self rememberSubtitleTrack:observed.intValue];
+      int curMs = _player.time.intValue;
+      if (_player.isSeekable && curMs > 0) {
+        _player.time = [VLCTime timeWithInt:curMs];
+      }
+    }
     if ([_aiSubtitleStatusNotice isEqualToString:@"正在启用本地已保存的 AI 字幕…"]) {
       _aiSubtitleStatusNotice = nil;
     }
@@ -6834,7 +6840,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       return;
     }
   } else if (target && _player.currentVideoSubTitleIndex == target.intValue) {
-    if (remember) [self rememberSubtitleTrack:target.intValue];
+    if (remember) {
+      [self rememberSubtitleTrack:target.intValue];
+      int curMs = _player.time.intValue;
+      if (_player.isSeekable && curMs > 0) {
+        _player.time = [VLCTime timeWithInt:curMs];
+      }
+    }
     if ([_aiSubtitleStatusNotice isEqualToString:@"正在启用本地已保存的 AI 字幕…"]) {
       _aiSubtitleStatusNotice = nil;
     }
