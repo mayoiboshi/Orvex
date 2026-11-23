@@ -8,6 +8,9 @@
 #ifndef ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
 #define ORVEX_MODERN_PRODUCTION_MEDIA_PARSE 0
 #endif
+#ifndef ORVEX_NATIVE_PIP_DRAWABLE
+#define ORVEX_NATIVE_PIP_DRAWABLE 0
+#endif
 #ifndef ORVEX_CANONICAL_ASS_SEEK
 #define ORVEX_CANONICAL_ASS_SEEK 0
 #endif
@@ -64,6 +67,9 @@
 #if ORVEX_CANONICAL_ASS_DRAWABLE
 #import "OrvexCanonicalASSDrawable.h"
 #endif
+#if ORVEX_NATIVE_PIP_DRAWABLE
+#import "OrvexNativePiPDrawable.h"
+#endif
 #import <MediaPlayer/MediaPlayer.h>
 #import <React/RCTBridgeModule.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -94,9 +100,16 @@ using namespace facebook::react;
 // sample-buffer/controller owner is integrated in this target yet.
 static NSDictionary<NSString *, id> *OrvexSystemPiPCapabilities(void)
 {
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  BOOL supported = [AVPictureInPictureController isPictureInPictureSupported];
+  return @{@"schemaVersion": @1, @"available": @(supported),
+           @"backend": @"vlckit-4-pip",
+           @"reason": supported ? @"ready" : @"unsupported"};
+#else
   return @{@"schemaVersion": @1, @"available": @NO,
            @"backend": @"mobilevlckit-3.7.5",
            @"reason": @"renderer-not-integrated"};
+#endif
 }
 
 // Renderer defaults only: libass still chooses available ASS/inline fonts first.
@@ -2254,6 +2267,11 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)refreshCanonicalPictureInPictureButton;
 - (void)requestCanonicalPictureInPicture;
 #endif
+#if ORVEX_NATIVE_PIP_DRAWABLE
+- (void)refreshNativePiPButton;
+- (void)handleNativePiPStateChangedReady:(BOOL)ready active:(BOOL)active;
+- (void)requestNativePictureInPicture;
+#endif
 @end
 
 @implementation RCTOrvexVLCPlayer {
@@ -2272,6 +2290,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 #if ORVEX_CANONICAL_ASS_MANUAL
   UIVisualEffectView *_canonicalPiPGlass;
   UIButton *_canonicalPiPButton;
+#endif
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  UIVisualEffectView *_pipGlass;
+  UIButton *_pipButton;
+  BOOL _pipLastObservedPlaying;
+  BOOL _nativePiPWasActive;
 #endif
   UILabel *_titleLabel;
   OrvexLandscapeStatus *_landscapeStatus;
@@ -2506,6 +2530,15 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 
 #if ORVEX_CANONICAL_ASS_DRAWABLE
     _videoView = [[OrvexCanonicalASSDrawable alloc] initWithFrame:CGRectZero];
+#elif ORVEX_NATIVE_PIP_DRAWABLE
+    OrvexNativePiPDrawable *pipDrawable = [[OrvexNativePiPDrawable alloc] initWithFrame:CGRectZero];
+    __weak RCTOrvexVLCPlayer *weakPiPViewHost = self;
+    pipDrawable.onPiPStateChanged = ^(BOOL ready, BOOL active) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [weakPiPViewHost handleNativePiPStateChangedReady:ready active:active];
+      });
+    };
+    _videoView = pipDrawable;
 #else
     _videoView = [[UIView alloc] initWithFrame:CGRectZero];
 #endif
@@ -3731,6 +3764,11 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   if (_player != nil) return;
   VLCMediaPlayer *player = [[VLCMediaPlayer alloc] init];
   player.drawable = _videoView;
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  if ([_videoView isKindOfClass:OrvexNativePiPDrawable.class]) {
+    [(OrvexNativePiPDrawable *)_videoView bindPlayer:player];
+  }
+#endif
   @synchronized(self) {
     _player = player;
   }
@@ -3853,6 +3891,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [weakPiPHost refreshCanonicalPictureInPictureButton];
   };
 #endif
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  _pipGlass = [self overlayButton:@"画中画" symbol:@"pip.enter"
+      action:@selector(requestNativePictureInPicture) button:&_pipButton];
+  _pipGlass.hidden = YES;
+  _pipButton.enabled = NO;
+  _pipButton.accessibilityIdentifier = @"player-native-pip";
+#endif
   _episodesGlass = [self overlayButton:@"选集" symbol:@"list.bullet" action:@selector(showEpisodePicker) button:&_episodesButton];
   _previousGlass = [self overlayButton:@"上一集" symbol:@"backward.end.fill" action:@selector(previousEpisode) button:&_previousButton];
   _nextGlass = [self overlayButton:@"下一集" symbol:@"forward.end.fill" action:@selector(nextEpisode) button:&_nextButton];
@@ -3900,6 +3945,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   }
 #if ORVEX_CANONICAL_ASS_MANUAL
   [_canonicalPiPButton setPreferredSymbolConfiguration:coreConfig forImageInState:UIControlStateNormal];
+#endif
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  [_pipButton setPreferredSymbolConfiguration:coreConfig forImageInState:UIControlStateNormal];
 #endif
   _speedButton.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
   _timeline = [UISlider new];
@@ -4053,6 +4101,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   // Require the live fullscreen host, never an inline 16:9 reattachment.
   BOOL landscapeStatus = _isFullscreen && !_isExitingFullscreen && _fullscreenController != nil &&
       _controlsContainer.superview == _fullscreenController.view && w > h;
+  CGFloat pipTopY = 8;
   _landscapeStatus.enabled = landscapeStatus && _playerVisible;
   _landscapeStatus.hidden = !landscapeStatus || _controlsLocked || _episodePickerOverlay != nil;
   if (landscapeStatus) {
@@ -4062,6 +4111,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     _landscapeStatus.drawableCenter = drawableCenter.x;
     _titleLabel.hidden = YES;
     OrvexLandscapeStatusGeometry geometry = OrvexLandscapeStatusLayout(w, drawableCenter.x, 60, 122);
+    pipTopY = geometry.buttonY;
     _pickGlass.frame = CGRectMake(inset, geometry.buttonY, 44, 44);
     _fullscreenGlass.frame = CGRectMake(inset, geometry.buttonY, 44, 44);
     _fitGlass.frame = CGRectMake(w - 56, geometry.buttonY, 44, 44);
@@ -4131,7 +4181,61 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _canonicalPiPGlass.frame = CGRectMake(MAX(0, w-safe.right-56), MAX(52, safe.top+48), 44, 44);
   [self refreshCanonicalPictureInPictureButton];
 #endif
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  if (portrait) {
+    _pipGlass.frame = CGRectMake(MAX(0, w - 104), 8, 44, 44);
+  } else {
+    _pipGlass.frame = CGRectMake(_isFullscreen ? w - 108 : w - 160, pipTopY, 44, 44);
+  }
+  [self refreshNativePiPButton];
+#endif
 }
+
+#if ORVEX_NATIVE_PIP_DRAWABLE
+- (void)refreshNativePiPButton
+{
+  OrvexNativePiPDrawable *drawable = [_videoView isKindOfClass:OrvexNativePiPDrawable.class]
+      ? (OrvexNativePiPDrawable *)_videoView : nil;
+  BOOL allowed = _playerVisible && !_controlsLocked && _player.media != nil &&
+      !_isExitingFullscreen && _episodePickerOverlay == nil && _controlPopover == nil &&
+      !_portraitSettingsOpen && _documentPickerPurpose == OrvexDocumentPickerPurposeNone;
+  BOOL show = allowed && drawable != nil && drawable.pipReady && !drawable.pipActive;
+  _pipGlass.hidden = !show;
+  _pipButton.enabled = show;
+}
+
+- (void)handleNativePiPStateChangedReady:(__unused BOOL)ready active:(BOOL)active
+{
+  BOOL wasActive = _nativePiPWasActive;
+  _nativePiPWasActive = active;
+  [self refreshNativePiPButton];
+  if (wasActive && !active) {
+    [self resetTapTransportFeedback];
+    [self cancelActiveGestureRestoringRate:NO];
+    _videoView.userInteractionEnabled = YES;
+    [self updateTouchGestureAvailability];
+    [self updatePlaybackIcon];
+    [self setNeedsLayout];
+    [self layoutOverlayControls];
+    if (_isFullscreen) {
+      [self showFullscreenControlsAndScheduleHide];
+    } else if (_playerVisible) {
+      [self showInlineControlsAndScheduleHide];
+    }
+  }
+}
+
+- (void)requestNativePictureInPicture
+{
+  OrvexNativePiPDrawable *drawable = [_videoView isKindOfClass:OrvexNativePiPDrawable.class]
+      ? (OrvexNativePiPDrawable *)_videoView : nil;
+  if (drawable == nil || _controlsLocked || _player.media == nil) return;
+  if ([drawable beginNativePictureInPicture]) {
+    if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
+  }
+  [self refreshNativePiPButton];
+}
+#endif
 
 #if ORVEX_CANONICAL_ASS_MANUAL
 - (BOOL)canonicalPictureInPictureControlsAllowed
@@ -4215,6 +4319,15 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [_playButton setTitle:nil forState:UIControlStateNormal];
   [_playButton setImage:[UIImage systemImageNamed:_player.isPlaying ? @"pause.fill" : @"play.fill"] forState:UIControlStateNormal];
   _playButton.accessibilityLabel = _player.isPlaying ? @"暂停" : @"播放";
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  BOOL playingNow = _player.isPlaying;
+  if (_pipLastObservedPlaying != playingNow) {
+    _pipLastObservedPlaying = playingNow;
+    if ([_videoView isKindOfClass:OrvexNativePiPDrawable.class]) {
+      [(OrvexNativePiPDrawable *)_videoView invalidatePlaybackState];
+    }
+  }
+#endif
 }
 
 - (void)toggleControlLock
@@ -5091,6 +5204,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 {
   _flatFullscreenControls = _isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone;
   for (UIVisualEffectView *glass in _overlayGlasses) [self updateControlGlass:glass];
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  [self updateControlGlass:_pipGlass];
+#endif
   [self updateControlGlass:_controlPopoverGlass];
   [self updateControlGlass:_subtitleChildGlass];
 }
@@ -5949,6 +6065,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   if (_playerVisible && _player.media != nil) {
     [self startSystemVolumeObservation];
     [self emitDisplayLevels];
+    [self updateTouchGestureAvailability];
   }
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
 }
@@ -7831,6 +7948,11 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   if (playerToStop != nil) {
     playerToStop.media.delegate = nil;
     playerToStop.delegate = nil;
+#if ORVEX_NATIVE_PIP_DRAWABLE
+    if ([_videoView isKindOfClass:OrvexNativePiPDrawable.class]) {
+      [(OrvexNativePiPDrawable *)_videoView retire];
+    }
+#endif
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     _modernTransportRelay = nil;
 #endif

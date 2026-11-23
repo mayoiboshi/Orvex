@@ -68,6 +68,7 @@ yarn-error.log
 # testing
 /coverage
 /local_pods/MobileVLCKit/MobileVLCKit.xcframework/
+/local_pods/VLCKit/VLCKit.xcframework/
 
 # Yarn
 .yarn/*

@@ -289,7 +289,7 @@ export function SettingsPage({
               dark={dark}
               icon="info.circle"
               title="Orvex RN"
-              detail="版本 1.0 · React Native 0.88.1 · MobileVLCKit 3.7.5"
+              detail="版本 1.0 · React Native 0.88.1 · VLCKit 4.x"
               status=""
               foreground={foreground}
               secondary={secondary}

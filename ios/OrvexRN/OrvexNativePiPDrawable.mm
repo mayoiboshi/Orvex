@@ -1,0 +1,208 @@
+#import "OrvexNativePiPDrawable.h"
+#if ORVEX_NATIVE_PIP_DRAWABLE
+#include <limits.h>
+
+@implementation OrvexNativePiPDrawable {
+  id<VLCPictureInPictureWindowControlling> _pipController;
+}
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
+{
+  if (self.hidden || !self.userInteractionEnabled || self.alpha < 0.01) {
+    return nil;
+  }
+  return [self pointInside:point withEvent:event] ? self : nil;
+}
+
++ (void)ensurePlaybackAudioSessionActive
+{
+  AVAudioSession *session = AVAudioSession.sharedInstance;
+  NSError *error = nil;
+  [session setCategory:AVAudioSessionCategoryPlayback
+                  mode:AVAudioSessionModeMoviePlayback
+               options:0
+                 error:&error];
+  [session setActive:YES error:&error];
+}
+
+- (void)notifyStateChanged
+{
+  if (_onPiPStateChanged) {
+    _onPiPStateChanged(_pipReady, _pipActive);
+  }
+}
+
+- (void)bindPlayer:(nullable VLCMediaPlayer *)player
+{
+  if (_player != player) {
+    if (_pipActive) {
+      [_pipController stopPictureInPicture];
+    }
+    _pipController.stateChangeEventHandler = nil;
+    _pipController = nil;
+    _pipReady = NO;
+    _pipActive = NO;
+    _player = player;
+    if (player != nil) {
+      [OrvexNativePiPDrawable ensurePlaybackAudioSessionActive];
+    }
+    [self notifyStateChanged];
+  }
+}
+
+- (void)invalidatePlaybackState
+{
+  if (_pipController == nil) return;
+  id<VLCPictureInPictureWindowControlling> controller = _pipController;
+  if (NSThread.isMainThread) {
+    [controller invalidatePlaybackState];
+  } else {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [controller invalidatePlaybackState];
+    });
+  }
+}
+
+- (BOOL)beginNativePictureInPicture
+{
+  if (!NSThread.isMainThread || _pipController == nil || _pipActive) {
+    return NO;
+  }
+  [OrvexNativePiPDrawable ensurePlaybackAudioSessionActive];
+  [_pipController invalidatePlaybackState];
+  [_pipController startPictureInPicture];
+  return YES;
+}
+
+- (void)endNativePictureInPicture
+{
+  if (!NSThread.isMainThread || _pipController == nil || !_pipActive) {
+    return;
+  }
+  [_pipController stopPictureInPicture];
+}
+
+- (void)retire
+{
+  if (_pipController != nil) {
+    if (_pipActive) {
+      [_pipController stopPictureInPicture];
+    }
+    _pipController.stateChangeEventHandler = nil;
+    _pipController = nil;
+  }
+  _player = nil;
+  _pipReady = NO;
+  _pipActive = NO;
+  [self notifyStateChanged];
+}
+
+- (void)dealloc
+{
+  _pipController.stateChangeEventHandler = nil;
+  _pipController = nil;
+}
+
+#pragma mark - VLCPictureInPictureDrawable
+
+- (id<VLCPictureInPictureMediaControlling>)mediaController
+{
+  return self;
+}
+
+- (void (^)(id<VLCPictureInPictureWindowControlling>))pictureInPictureReady
+{
+  __weak OrvexNativePiPDrawable *weakSelf = self;
+  return ^(id<VLCPictureInPictureWindowControlling> controller) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      OrvexNativePiPDrawable *strongSelf = weakSelf;
+      if (strongSelf == nil) return;
+      strongSelf->_pipController.stateChangeEventHandler = nil;
+      strongSelf->_pipController = controller;
+      if (controller != nil) {
+        controller.stateChangeEventHandler = ^(BOOL isStarted) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            OrvexNativePiPDrawable *owner = weakSelf;
+            if (owner == nil) return;
+            owner->_pipActive = isStarted;
+            [owner notifyStateChanged];
+          });
+        };
+        strongSelf->_pipReady = YES;
+      } else {
+        strongSelf->_pipReady = NO;
+        strongSelf->_pipActive = NO;
+      }
+      [strongSelf notifyStateChanged];
+    });
+  };
+}
+
+#pragma mark - VLCPictureInPictureMediaControlling
+
+- (void)play
+{
+  VLCMediaPlayer *player = _player;
+  if (player == nil) return;
+  [player play];
+  [self invalidatePlaybackState];
+}
+
+- (void)pause
+{
+  VLCMediaPlayer *player = _player;
+  if (player == nil) return;
+  [player pause];
+  [self invalidatePlaybackState];
+}
+
+- (void)seekBy:(int64_t)offset completion:(dispatch_block_t)completion
+{
+  VLCMediaPlayer *player = _player;
+  if (player != nil && player.media != nil) {
+    int64_t length = [self mediaLength];
+    int64_t current = [self mediaTime];
+    int64_t target = current + offset;
+    if (target < 0) target = 0;
+    if (length > 0 && target > length) target = length;
+    if (target > INT_MAX) target = INT_MAX;
+    player.time = [VLCTime timeWithInt:(int)target];
+    [self invalidatePlaybackState];
+  }
+  if (completion) {
+    if (NSThread.isMainThread) {
+      completion();
+    } else {
+      dispatch_async(dispatch_get_main_queue(), completion);
+    }
+  }
+}
+
+- (int64_t)mediaLength
+{
+  VLCMediaPlayer *player = _player;
+  if (player == nil || player.media == nil) return 0;
+  return MAX((int64_t)0, (int64_t)player.media.length.intValue);
+}
+
+- (int64_t)mediaTime
+{
+  VLCMediaPlayer *player = _player;
+  if (player == nil || player.media == nil) return 0;
+  return MAX((int64_t)0, (int64_t)player.time.intValue);
+}
+
+- (BOOL)isMediaSeekable
+{
+  VLCMediaPlayer *player = _player;
+  return player != nil && player.isSeekable;
+}
+
+- (BOOL)isMediaPlaying
+{
+  VLCMediaPlayer *player = _player;
+  return player != nil && player.isPlaying;
+}
+
+@end
+#endif
