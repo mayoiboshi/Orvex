@@ -146,6 +146,7 @@ public final class OrvexAISubtitleService: NSObject {
   ) -> String? {
     let modelManager = OrvexAIModelManager.shared
     let chosenModelId = modelManager.selectedModelId
+    let chosenTranslationModelId = modelManager.selectedTranslationModelId
     let chosenLanguage = (sourceLanguage?.isEmpty == false ? sourceLanguage! : modelManager.sourceLanguage)
     let chosenOutputMode = (outputMode?.isEmpty == false ? outputMode! : modelManager.outputMode)
 
@@ -194,6 +195,30 @@ public final class OrvexAISubtitleService: NSObject {
         let errMsg = (try? modelResult.get()) == nil ? self.extractError(from: modelResult) : "模型准备失败"
         finishOnMain(nil, nil, nil, errMsg)
         return
+      }
+
+      if checkCancelled() {
+        finishOnMain(nil, nil, nil, "已取消生成")
+        return
+      }
+
+      // 1b. Prepare selected offline LLM translation model when requested (or allow fallback to Apple Translation).
+      var localTranslationModelURL: URL?
+      var prepWarning: String?
+      if chosenOutputMode != "original" && chosenTranslationModelId != OrvexAIModelManager.appleTranslationModelId {
+        let transModelResult = modelManager.ensureTranslationModel(chosenTranslationModelId, isCancelled: checkCancelled) { frac, msg in
+          self.updateJobState(jobId: jobId, stage: "preparing", progress: frac, message: msg)
+        }
+        switch transModelResult {
+        case .success(let url):
+          localTranslationModelURL = url
+        case .failure(let err):
+          if checkCancelled() {
+            finishOnMain(nil, nil, nil, "已取消生成")
+            return
+          }
+          prepWarning = "离线翻译模型准备未完成（\(err.localizedDescription)），已回退系统翻译"
+        }
       }
 
       if checkCancelled() {
@@ -259,33 +284,60 @@ public final class OrvexAISubtitleService: NSObject {
         return
       }
 
-      // 4. Offline batch translation when requested and source isn't Chinese.
+      // 4. Offline translation: local LLM (with 3-line context) -> Apple system fallback -> original SRT.
       var effectiveOutputMode = chosenOutputMode
-      var warningMessage: String?
+      var warningMessage: String? = prepWarning
       let effectiveSourceLang = chosenLanguage == "auto" ? (detectedLang as String?) : chosenLanguage
       let normalizedSource = OrvexAITranslator.normalizeLanguageIdentifier(effectiveSourceLang)
 
       if effectiveOutputMode != "original" && !normalizedSource.hasPrefix("zh") {
-        self.updateJobState(jobId: jobId, stage: "translating", progress: 0.0, message: "正在离线翻译为中文…", forceNotify: true)
-        let transResult = OrvexAITranslator.shared.translateSegments(
-          segments,
-          sourceLanguage: normalizedSource,
-          isCancelled: checkCancelled,
-          progress: { frac in
-            let pct = Int((frac * 100.0).rounded())
-            self.updateJobState(jobId: jobId, stage: "translating", progress: frac, message: "正在离线翻译 (\(pct)%)…")
+        var llmTranslated = false
+        if let localLLMURL = localTranslationModelURL {
+          self.updateJobState(jobId: jobId, stage: "translating", progress: 0.0, message: "正在本地 AI 上下文翻译…", forceNotify: true)
+          do {
+            try OrvexLocalLLMTranslator.translate(
+              segments,
+              modelPath: localLLMURL.path,
+              modelId: chosenTranslationModelId,
+              sourceLanguage: normalizedSource,
+              isCancelled: checkCancelled,
+              progress: { frac in
+                let pct = Int((frac * 100.0).rounded())
+                self.updateJobState(jobId: jobId, stage: "translating", progress: frac, message: "正在本地 AI 翻译 (\(pct)%)…")
+              }
+            )
+            llmTranslated = true
+          } catch {
+            if checkCancelled() {
+              finishOnMain(nil, nil, nil, "已取消生成")
+              return
+            }
+            warningMessage = "本地 LLM 翻译异常（\(error.localizedDescription)），已回退系统翻译"
           }
-        )
-        switch transResult {
-        case .success:
-          break
-        case .failure(let err):
-          if checkCancelled() {
-            finishOnMain(nil, nil, nil, "已取消生成")
-            return
+        }
+
+        if !llmTranslated {
+          self.updateJobState(jobId: jobId, stage: "translating", progress: 0.0, message: "正在使用系统离线翻译…", forceNotify: true)
+          let transResult = OrvexAITranslator.shared.translateSegments(
+            segments,
+            sourceLanguage: normalizedSource,
+            isCancelled: checkCancelled,
+            progress: { frac in
+              let pct = Int((frac * 100.0).rounded())
+              self.updateJobState(jobId: jobId, stage: "translating", progress: frac, message: "正在离线翻译 (\(pct)%)…")
+            }
+          )
+          switch transResult {
+          case .success:
+            break
+          case .failure(let err):
+            if checkCancelled() {
+              finishOnMain(nil, nil, nil, "已取消生成")
+              return
+            }
+            effectiveOutputMode = "original"
+            warningMessage = "离线翻译未完成（\(err.localizedDescription)），已先保留原文字幕"
           }
-          effectiveOutputMode = "original"
-          warningMessage = "离线翻译未完成（\(err.localizedDescription)），已先保留原文字幕"
         }
       }
 

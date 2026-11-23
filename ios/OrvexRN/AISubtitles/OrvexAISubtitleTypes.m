@@ -71,6 +71,55 @@
   return result;
 }
 
++ (BOOL)endsWithSentenceTerminal:(NSString *)text
+{
+  if (text.length == 0) return NO;
+  unichar last = [text characterAtIndex:text.length - 1];
+  return [[NSCharacterSet characterSetWithCharactersInString:@"。！？.!?…"] characterIsMember:last];
+}
+
++ (BOOL)needsSpaceJoinBetween:(NSString *)left right:(NSString *)right
+{
+  if (left.length == 0 || right.length == 0) return NO;
+  unichar a = [left characterAtIndex:left.length - 1];
+  unichar b = [right characterAtIndex:0];
+  BOOL asciiA = (a < 128 && !isspace(a));
+  BOOL asciiB = (b < 128 && !isspace(b));
+  return asciiA && asciiB;
+}
+
++ (NSArray<OrvexAISubtitleSegment *> *)mergeFragmentedSegments:(NSArray<OrvexAISubtitleSegment *> *)segments
+{
+  NSMutableArray<OrvexAISubtitleSegment *> *merged = [NSMutableArray array];
+  for (OrvexAISubtitleSegment *seg in segments) {
+    NSString *trimmed = [seg.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (trimmed.length == 0) continue;
+
+    OrvexAISubtitleSegment *prev = merged.lastObject;
+    if (prev != nil) {
+      NSInteger gapMs = seg.startMs - prev.endMs;
+      NSInteger combinedDurationMs = seg.endMs - prev.startMs;
+      NSInteger combinedLength = prev.text.length + trimmed.length;
+      if (gapMs <= 350 &&
+          ![self endsWithSentenceTerminal:prev.text] &&
+          combinedDurationMs <= 6000 &&
+          combinedLength <= 44) {
+        NSString *sep = [self needsSpaceJoinBetween:prev.text right:trimmed] ? @" " : @"";
+        prev.text = [NSString stringWithFormat:@"%@%@%@", prev.text, sep, trimmed];
+        prev.endMs = MAX(prev.endMs, seg.endMs);
+        continue;
+      }
+    }
+
+    OrvexAISubtitleSegment *copySeg = [[OrvexAISubtitleSegment alloc] initWithStartMs:seg.startMs
+                                                                               endMs:seg.endMs
+                                                                                text:trimmed];
+    copySeg.translatedText = [seg.translatedText stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    [merged addObject:copySeg];
+  }
+  return merged;
+}
+
 + (NSString *)formatSRTTimeMs:(NSInteger)ms
 {
   NSInteger clamped = MAX(0, ms);

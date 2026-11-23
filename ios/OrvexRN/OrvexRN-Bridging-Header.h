@@ -2,3 +2,4 @@
 #import "AISubtitles/OrvexAISubtitleTypes.h"
 #import "AISubtitles/OrvexAudioExtractor.h"
 #import "AISubtitles/OrvexWhisperEngine.h"
+#import "AISubtitles/OrvexLocalLLMTranslator.h"

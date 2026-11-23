@@ -3584,7 +3584,7 @@ function PlayerPage({
             </Text>
             <Text style={[styles.sectionTitle, {color: foreground}]}>AI 离线字幕</Text>
             <Text style={[styles.bodyText, {color: secondary}]}>
-              {`模型：${aiSubtitles.state.selectedModelTitle} · 本机离线识别与翻译，不会上传音视频。`}
+              {`识别：${aiSubtitles.state.selectedModelTitle} · 翻译：${aiSubtitles.state.selectedTranslationModelTitle} · 本机离线处理。`}
             </Text>
             <View style={styles.playerOptionRow}>
               {(['auto', 'ja', 'en', 'zh'] as const).map(lang => (

@@ -46,6 +46,16 @@ export function useAISubtitleSettings() {
     }
   }, []);
 
+  const selectTranslationModel = useCallback(async (translationModelId: string) => {
+    setActionIssue('');
+    try {
+      const next = await setAISubtitlePreferences({translationModelId});
+      setState(next);
+    } catch (e) {
+      setActionIssue(e instanceof Error ? e.message : '切换翻译引擎失败');
+    }
+  }, []);
+
   const selectOutputMode = useCallback(async (outputMode: AISubtitleOutputMode) => {
     setActionIssue('');
     try {
@@ -79,7 +89,9 @@ export function useAISubtitleSettings() {
   const toggleDownloadModel = useCallback(
     async (modelId: string) => {
       setActionIssue('');
-      const target = state.models.find(item => item.id === modelId);
+      const asrTarget = state.models.find(item => item.id === modelId);
+      const transTarget = state.translationModels.find(item => item.id === modelId);
+      const target = asrTarget ?? transTarget;
       if (!target) return;
       if (target.status === 'downloading') {
         const next = await cancelAISubtitleModelDownload(modelId);
@@ -87,7 +99,9 @@ export function useAISubtitleSettings() {
         return;
       }
       if (target.status === 'downloaded') {
-        const next = await setAISubtitlePreferences({modelId});
+        const next = await setAISubtitlePreferences(
+          transTarget ? {translationModelId: modelId} : {modelId},
+        );
         setState(next);
         return;
       }
@@ -98,7 +112,7 @@ export function useAISubtitleSettings() {
         setActionIssue(e instanceof Error ? e.message : '模型下载失败，可尝试切换下载源');
       }
     },
-    [state.models],
+    [state.models, state.translationModels],
   );
 
   const clearModels = useCallback(async () => {
@@ -116,6 +130,7 @@ export function useAISubtitleSettings() {
     state,
     actionIssue,
     selectModel,
+    selectTranslationModel,
     selectOutputMode,
     selectSourceLanguage,
     selectMirrorSource,

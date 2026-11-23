@@ -23,6 +23,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
   public static let stateChangedNotification = Notification.Name("OrvexAIModelStateChanged")
 
   private static let modelIdKey = "orvex.aiSubtitles.selectedModelId"
+  private static let translationModelIdKey = "orvex.aiSubtitles.selectedTranslationModelId"
   private static let outputModeKey = "orvex.aiSubtitles.outputMode"
   private static let sourceLanguageKey = "orvex.aiSubtitles.sourceLanguage"
   private static let mirrorSourceKey = "orvex.aiSubtitles.mirrorSource"
@@ -41,7 +42,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     OrvexAIModelDescriptor(
       id: "kotoba-v2-q5_0",
       title: "日语番剧专精",
-      detail: "约 538 MB · Kotoba v2 · 日语准确率更高",
+      detail: "日漫强烈推荐 · 约 538 MB · Kotoba v2 · 日语准确率大幅提升",
       fileName: "ggml-kotoba-whisper-v2.0-q5_0.bin",
       repoPath: "kotoba-tech/kotoba-whisper-v2.0-ggml/resolve/main/ggml-kotoba-whisper-v2.0-q5_0.bin",
       approxSizeBytes: 538_000_000,
@@ -56,6 +57,41 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
       repoPath: "ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
       approxSizeBytes: 574_000_000,
       minValidBytes: 150_000_000,
+      isInternalVAD: false
+    ),
+  ]
+
+  public static let appleTranslationModelId = "apple-system"
+
+  public static let translationCatalog: [OrvexAIModelDescriptor] = [
+    OrvexAIModelDescriptor(
+      id: "hy-mt-1.8b-q4",
+      title: "混元翻译 1.8B（推荐）",
+      detail: "约 1.13 GB · 腾讯 HY-MT 1.5 · 上下文离线翻译",
+      fileName: "HY-MT1.5-1.8B-Q4_K_M.gguf",
+      repoPath: "tencent/HY-MT1.5-1.8B-GGUF/resolve/main/HY-MT1.5-1.8B-Q4_K_M.gguf",
+      approxSizeBytes: 1_133_080_512,
+      minValidBytes: 400_000_000,
+      isInternalVAD: false
+    ),
+    OrvexAIModelDescriptor(
+      id: "qwen2.5-3b-q4",
+      title: "通义千问 3B（高流畅）",
+      detail: "约 2.10 GB · Qwen2.5 3B · 动漫口语更自然",
+      fileName: "qwen2.5-3b-instruct-q4_k_m.gguf",
+      repoPath: "Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+      approxSizeBytes: 2_104_932_768,
+      minValidBytes: 800_000_000,
+      isInternalVAD: false
+    ),
+    OrvexAIModelDescriptor(
+      id: "apple-system",
+      title: "Apple 系统离线翻译",
+      detail: "0 MB · 极速轻量 · 无上下文",
+      fileName: "",
+      repoPath: "",
+      approxSizeBytes: 0,
+      minValidBytes: 0,
       isInternalVAD: false
     ),
   ]
@@ -107,6 +143,21 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     }
   }
 
+  public var selectedTranslationModelId: String {
+    get {
+      let stored = UserDefaults.standard.string(forKey: Self.translationModelIdKey) ?? ""
+      if Self.translationCatalog.contains(where: { $0.id == stored }) {
+        return stored
+      }
+      return "hy-mt-1.8b-q4"
+    }
+    set {
+      guard Self.translationCatalog.contains(where: { $0.id == newValue }) else { return }
+      UserDefaults.standard.set(newValue, forKey: Self.translationModelIdKey)
+      notifyStateChanged()
+    }
+  }
+
   public var outputMode: String {
     get {
       let stored = UserDefaults.standard.string(forKey: Self.outputModeKey) ?? ""
@@ -152,15 +203,19 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     }
   }
 
-  @objc(updatePreferencesModelId:outputMode:sourceLanguage:mirrorSource:)
+  @objc(updatePreferencesModelId:translationModelId:outputMode:sourceLanguage:mirrorSource:)
   public func updatePreferences(
     modelId: String?,
+    translationModelId: String?,
     outputMode: String?,
     sourceLanguage: String?,
     mirrorSource: String?
   ) {
     if let modelId, Self.catalog.contains(where: { $0.id == modelId }) {
       UserDefaults.standard.set(modelId, forKey: Self.modelIdKey)
+    }
+    if let translationModelId, Self.translationCatalog.contains(where: { $0.id == translationModelId }) {
+      UserDefaults.standard.set(translationModelId, forKey: Self.translationModelIdKey)
     }
     if let outputMode, ["bilingual", "chinese", "original"].contains(outputMode) {
       UserDefaults.standard.set(outputMode, forKey: Self.outputModeKey)
@@ -179,6 +234,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
       return Self.vadDescriptor
     }
     return Self.catalog.first(where: { $0.id == modelId })
+      ?? Self.translationCatalog.first(where: { $0.id == modelId })
   }
 
   public func modelsDirectoryURL() -> URL? {
@@ -203,11 +259,14 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
   }
 
   public func localFileURL(for modelId: String) -> URL? {
-    guard let desc = descriptor(for: modelId), let dir = modelsDirectoryURL() else { return nil }
+    guard let desc = descriptor(for: modelId),
+          !desc.fileName.isEmpty,
+          let dir = modelsDirectoryURL() else { return nil }
     return dir.appendingPathComponent(desc.fileName, isDirectory: false)
   }
 
   public func isModelDownloaded(_ modelId: String) -> Bool {
+    if modelId == Self.appleTranslationModelId { return true }
     guard let desc = descriptor(for: modelId), let url = localFileURL(for: modelId) else { return false }
     guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
           let size = attrs[.size] as? NSNumber else {
@@ -229,8 +288,12 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     return descriptor(for: selectedModelId)?.title ?? "轻量多语（推荐）"
   }
 
+  public func selectedTranslationModelTitle() -> String {
+    return descriptor(for: selectedTranslationModelId)?.title ?? "混元翻译 1.8B（推荐）"
+  }
+
   public func downloadURL(for modelId: String) -> URL? {
-    guard let desc = descriptor(for: modelId) else { return nil }
+    guard let desc = descriptor(for: modelId), !desc.repoPath.isEmpty else { return nil }
     let base = mirrorSource == "huggingface" ? "https://huggingface.co" : "https://hf-mirror.com"
     return URL(string: "\(base)/\(desc.repoPath)")
   }
@@ -308,6 +371,9 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     for desc in Self.catalog {
       deleteModel(desc.id)
     }
+    for desc in Self.translationCatalog where !desc.repoPath.isEmpty {
+      deleteModel(desc.id)
+    }
     deleteModel(Self.vadDescriptor.id)
     notifyStateChanged()
   }
@@ -380,23 +446,91 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     return .success((modelURL, vadURL))
   }
 
-  @objc(stateDictionary)
-  public func stateDictionary() -> [String: Any] {
-    lock.lock()
-    let tasks = downloadTasks
-    let prog = downloadProgressMap
-    let errs = downloadErrorMap
-    lock.unlock()
+  public func ensureTranslationModel(
+    _ modelId: String,
+    isCancelled: @escaping () -> Bool,
+    progress: @escaping (Double, String) -> Void
+  ) -> Result<URL, Error> {
+    if modelId == Self.appleTranslationModelId {
+      return .failure(NSError(
+        domain: "OrvexAIModelManager",
+        code: 4,
+        userInfo: [NSLocalizedDescriptionKey: "当前选择为 Apple 系统翻译，无需下载 GGUF 模型"]
+      ))
+    }
 
-    var totalBytes: Int64 = 0
-    var models: [[String: Any]] = []
-    for desc in Self.catalog {
+    if !isModelDownloaded(modelId) {
+      var modelOk = false
+      var modelErr: String?
+      let modelTitle = descriptor(for: modelId)?.title ?? modelId
+      let group = DispatchGroup()
+      group.enter()
+      downloadModel(modelId) { ok, err in
+        modelOk = ok
+        modelErr = err
+        group.leave()
+      }
+      while group.wait(timeout: .now() + 0.2) == .timedOut {
+        if isCancelled() {
+          cancelDownload(modelId)
+          return .failure(NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: [NSLocalizedDescriptionKey: "已取消生成"]))
+        }
+        lock.lock()
+        let frac = downloadProgressMap[modelId] ?? 0.0
+        lock.unlock()
+        let pct = Int((frac * 100.0).rounded())
+        progress(frac, "正在下载翻译模型 \(modelTitle) (\(pct)%)…")
+      }
+      if !modelOk {
+        return .failure(NSError(
+          domain: "OrvexAIModelManager",
+          code: 5,
+          userInfo: [NSLocalizedDescriptionKey: modelErr ?? "翻译模型下载失败，请检查网络或切换下载源"]
+        ))
+      }
+    }
+
+    guard let modelURL = localFileURL(for: modelId), isModelDownloaded(modelId) else {
+      return .failure(NSError(
+        domain: "OrvexAIModelManager",
+        code: 6,
+        userInfo: [NSLocalizedDescriptionKey: "翻译模型文件校验失败"]
+      ))
+    }
+    return .success(modelURL)
+  }
+
+  private func serializeCatalogRows(
+    _ list: [OrvexAIModelDescriptor],
+    selectedId: String,
+    tasks: [String: URLSessionDownloadTask],
+    prog: [String: Double],
+    errs: [String: String],
+    totalBytes: inout Int64
+  ) -> [[String: Any]] {
+    var rows: [[String: Any]] = []
+    for desc in list {
+      if desc.id == Self.appleTranslationModelId {
+        rows.append([
+          "id": desc.id,
+          "title": desc.title,
+          "detail": desc.detail,
+          "fileName": desc.fileName,
+          "approxSizeBytes": desc.approxSizeBytes,
+          "downloadedBytes": Int64(0),
+          "status": "downloaded",
+          "progress": 1.0,
+          "error": "",
+          "selected": desc.id == selectedId,
+        ])
+        continue
+      }
       let downloaded = isModelDownloaded(desc.id)
       let bytes = downloaded ? downloadedSizeBytes(for: desc.id) : 0
       totalBytes += bytes
       let downloading = tasks[desc.id] != nil
       let status: String = downloading ? "downloading" : (downloaded ? "downloaded" : "notDownloaded")
-      models.append([
+      rows.append([
         "id": desc.id,
         "title": desc.title,
         "detail": desc.detail,
@@ -406,9 +540,37 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
         "status": status,
         "progress": prog[desc.id] ?? (downloaded ? 1.0 : 0.0),
         "error": errs[desc.id] ?? "",
-        "selected": desc.id == selectedModelId,
+        "selected": desc.id == selectedId,
       ])
     }
+    return rows
+  }
+
+  @objc(stateDictionary)
+  public func stateDictionary() -> [String: Any] {
+    lock.lock()
+    let tasks = downloadTasks
+    let prog = downloadProgressMap
+    let errs = downloadErrorMap
+    lock.unlock()
+
+    var totalBytes: Int64 = 0
+    let models = serializeCatalogRows(
+      Self.catalog,
+      selectedId: selectedModelId,
+      tasks: tasks,
+      prog: prog,
+      errs: errs,
+      totalBytes: &totalBytes
+    )
+    let translationModels = serializeCatalogRows(
+      Self.translationCatalog,
+      selectedId: selectedTranslationModelId,
+      tasks: tasks,
+      prog: prog,
+      errs: errs,
+      totalBytes: &totalBytes
+    )
     if isModelDownloaded(Self.vadDescriptor.id) {
       totalBytes += downloadedSizeBytes(for: Self.vadDescriptor.id)
     }
@@ -416,12 +578,15 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     return [
       "selectedModelId": selectedModelId,
       "selectedModelTitle": selectedModelTitle(),
+      "selectedTranslationModelId": selectedTranslationModelId,
+      "selectedTranslationModelTitle": selectedTranslationModelTitle(),
       "outputMode": outputMode,
       "sourceLanguage": sourceLanguage,
       "mirrorSource": mirrorSource,
       "vadDownloaded": isModelDownloaded(Self.vadDescriptor.id),
       "totalDownloadedBytes": totalBytes,
       "models": models,
+      "translationModels": translationModels,
     ]
   }
 

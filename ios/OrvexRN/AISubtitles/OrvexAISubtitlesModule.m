@@ -15,6 +15,21 @@
   return OrvexAISubtitleService.jobStateChangedNotification;
 }
 
++ (NSString *)selectedModelId
+{
+  return OrvexAIModelManager.shared.selectedModelId;
+}
+
++ (NSString *)selectedTranslationModelId
+{
+  return OrvexAIModelManager.shared.selectedTranslationModelId;
+}
+
++ (NSString *)selectedTranslationModelTitle
+{
+  return [OrvexAIModelManager.shared selectedTranslationModelTitle];
+}
+
 + (NSString *)sourceLanguage
 {
   return OrvexAIModelManager.shared.sourceLanguage;
@@ -31,11 +46,13 @@
 }
 
 + (void)updatePreferencesModelId:(nullable NSString *)modelId
+            translationModelId:(nullable NSString *)translationModelId
                       outputMode:(nullable NSString *)outputMode
                   sourceLanguage:(nullable NSString *)sourceLanguage
                     mirrorSource:(nullable NSString *)mirrorSource
 {
   [OrvexAIModelManager.shared updatePreferencesModelId:modelId
+                                  translationModelId:translationModelId
                                             outputMode:outputMode
                                         sourceLanguage:sourceLanguage
                                           mirrorSource:mirrorSource];
@@ -149,10 +166,12 @@ RCT_EXPORT_METHOD(setPreferences:(NSDictionary *)prefs
 {
   (void)reject;
   NSString *modelId = [prefs[@"modelId"] isKindOfClass:NSString.class] ? prefs[@"modelId"] : nil;
+  NSString *translationModelId = [prefs[@"translationModelId"] isKindOfClass:NSString.class] ? prefs[@"translationModelId"] : nil;
   NSString *outputMode = [prefs[@"outputMode"] isKindOfClass:NSString.class] ? prefs[@"outputMode"] : nil;
   NSString *sourceLanguage = [prefs[@"sourceLanguage"] isKindOfClass:NSString.class] ? prefs[@"sourceLanguage"] : nil;
   NSString *mirrorSource = [prefs[@"mirrorSource"] isKindOfClass:NSString.class] ? prefs[@"mirrorSource"] : nil;
   [OrvexAIModelManager.shared updatePreferencesModelId:modelId
+                                  translationModelId:translationModelId
                                             outputMode:outputMode
                                         sourceLanguage:sourceLanguage
                                           mirrorSource:mirrorSource];

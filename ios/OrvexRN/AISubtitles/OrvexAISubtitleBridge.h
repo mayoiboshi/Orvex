@@ -7,10 +7,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (NSNotificationName)modelStateChangedNotification;
 + (NSNotificationName)jobStateChangedNotification;
++ (NSString *)selectedModelId;
++ (NSString *)selectedTranslationModelId;
++ (NSString *)selectedTranslationModelTitle;
 + (NSString *)sourceLanguage;
 + (NSString *)outputMode;
 + (NSString *)selectedModelTitle;
 + (void)updatePreferencesModelId:(nullable NSString *)modelId
+            translationModelId:(nullable NSString *)translationModelId
                       outputMode:(nullable NSString *)outputMode
                   sourceLanguage:(nullable NSString *)sourceLanguage
                     mirrorSource:(nullable NSString *)mirrorSource;

@@ -39,12 +39,15 @@ export type AISubtitleJobState = {
 export type AISubtitleRuntimeState = {
   selectedModelId: string;
   selectedModelTitle: string;
+  selectedTranslationModelId: string;
+  selectedTranslationModelTitle: string;
   outputMode: AISubtitleOutputMode;
   sourceLanguage: AISubtitleSourceLanguage;
   mirrorSource: AISubtitleMirrorSource;
   vadDownloaded: boolean;
   totalDownloadedBytes: number;
   models: AIModelRuntimeState[];
+  translationModels: AIModelRuntimeState[];
   job: AISubtitleJobState;
 };
 
@@ -67,7 +70,7 @@ export const AI_MODEL_CATALOG: AIModelDescriptor[] = [
   {
     id: 'kotoba-v2-q5_0',
     title: '日语番剧专精',
-    detail: '约 538 MB · Kotoba v2 · 日语准确率更高',
+    detail: '日漫强烈推荐 · 约 538 MB · Kotoba v2 · 日语准确率大幅提升',
     fileName: 'ggml-kotoba-whisper-v2.0-q5_0.bin',
     repoPath: 'kotoba-tech/kotoba-whisper-v2.0-ggml/resolve/main/ggml-kotoba-whisper-v2.0-q5_0.bin',
     approxSizeBytes: 538_000_000,
@@ -79,6 +82,33 @@ export const AI_MODEL_CATALOG: AIModelDescriptor[] = [
     fileName: 'ggml-large-v3-turbo-q5_0.bin',
     repoPath: 'ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
     approxSizeBytes: 574_000_000,
+  },
+];
+
+export const AI_TRANSLATION_MODEL_CATALOG: AIModelDescriptor[] = [
+  {
+    id: 'hy-mt-1.8b-q4',
+    title: '混元翻译 1.8B（推荐）',
+    detail: '约 1.13 GB · 腾讯 HY-MT 1.5 · 上下文离线翻译',
+    fileName: 'HY-MT1.5-1.8B-Q4_K_M.gguf',
+    repoPath: 'tencent/HY-MT1.5-1.8B-GGUF/resolve/main/HY-MT1.5-1.8B-Q4_K_M.gguf',
+    approxSizeBytes: 1_133_080_512,
+  },
+  {
+    id: 'qwen2.5-3b-q4',
+    title: '通义千问 3B（高流畅）',
+    detail: '约 2.10 GB · Qwen2.5 3B · 动漫口语更自然',
+    fileName: 'qwen2.5-3b-instruct-q4_k_m.gguf',
+    repoPath: 'Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
+    approxSizeBytes: 2_104_932_768,
+  },
+  {
+    id: 'apple-system',
+    title: 'Apple 系统离线翻译',
+    detail: '0 MB · 极速轻量 · 无上下文',
+    fileName: '',
+    repoPath: '',
+    approxSizeBytes: 0,
   },
 ];
 
@@ -155,6 +185,37 @@ export function deduplicateAISubtitleSegments(segments: AISubtitleSegmentInput[]
   return result;
 }
 
+export function mergeFragmentedAISubtitleSegments(segments: AISubtitleSegmentInput[]): AISubtitleSegmentInput[] {
+  const merged: AISubtitleSegmentInput[] = [];
+  for (const seg of segments) {
+    const trimmed = seg.text.trim();
+    if (!trimmed) continue;
+    const prev = merged[merged.length - 1];
+    if (prev) {
+      const gapMs = seg.startMs - prev.endMs;
+      const combinedDurationMs = seg.endMs - prev.startMs;
+      const combinedLength = prev.text.length + trimmed.length;
+      const endsWithTerminal = /[。！？.!?…]$/.test(prev.text);
+      if (gapMs <= 350 && !endsWithTerminal && combinedDurationMs <= 6000 && combinedLength <= 44) {
+        const lastChar = prev.text.charCodeAt(prev.text.length - 1);
+        const firstChar = trimmed.charCodeAt(0);
+        const needsSpace = lastChar < 128 && firstChar < 128 && !/\s/.test(prev.text[prev.text.length - 1]) && !/\s/.test(trimmed[0]);
+        prev.text = `${prev.text}${needsSpace ? ' ' : ''}${trimmed}`;
+        prev.endMs = Math.max(prev.endMs, seg.endMs);
+        continue;
+      }
+    }
+    const trans = seg.translatedText?.trim();
+    merged.push({
+      startMs: seg.startMs,
+      endMs: seg.endMs,
+      text: trimmed,
+      ...(trans ? {translatedText: trans} : {}),
+    });
+  }
+  return merged;
+}
+
 export function formatSRTTime(ms: number): string {
   const clamped = Math.max(0, Math.round(ms));
   const hours = Math.floor(clamped / 3600000);
@@ -192,6 +253,8 @@ export function defaultAISubtitleRuntimeState(): AISubtitleRuntimeState {
   return {
     selectedModelId: 'small-q5_1',
     selectedModelTitle: '轻量多语（推荐）',
+    selectedTranslationModelId: 'hy-mt-1.8b-q4',
+    selectedTranslationModelTitle: '混元翻译 1.8B（推荐）',
     outputMode: 'bilingual',
     sourceLanguage: 'auto',
     mirrorSource: 'hf-mirror',
@@ -206,6 +269,18 @@ export function defaultAISubtitleRuntimeState(): AISubtitleRuntimeState {
       downloadedBytes: 0,
       status: 'notDownloaded',
       progress: 0,
+      error: '',
+      selected: idx === 0,
+    })),
+    translationModels: AI_TRANSLATION_MODEL_CATALOG.map((item, idx) => ({
+      id: item.id,
+      title: item.title,
+      detail: item.detail,
+      fileName: item.fileName,
+      approxSizeBytes: item.approxSizeBytes,
+      downloadedBytes: 0,
+      status: item.id === 'apple-system' ? 'downloaded' : 'notDownloaded',
+      progress: item.id === 'apple-system' ? 1 : 0,
       error: '',
       selected: idx === 0,
     })),
@@ -224,6 +299,7 @@ type NativeAISubtitlesSpec = {
   getState: () => Promise<AISubtitleRuntimeState>;
   setPreferences: (prefs: {
     modelId?: string;
+    translationModelId?: string;
     outputMode?: string;
     sourceLanguage?: string;
     mirrorSource?: string;
@@ -250,7 +326,8 @@ export async function getAISubtitleState(): Promise<AISubtitleRuntimeState> {
 }
 
 export async function setAISubtitlePreferences(prefs: {
-  modelId?: AISubtitleOutputMode extends never ? never : string;
+  modelId?: string;
+  translationModelId?: string;
   outputMode?: AISubtitleOutputMode;
   sourceLanguage?: AISubtitleSourceLanguage;
   mirrorSource?: AISubtitleMirrorSource;

@@ -24,6 +24,7 @@
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		A57ECC379C05270185F30C01 /* OrvexAudioExtractor.mm in Sources */ = {isa = PBXBuildFile; fileRef = E20DF123676800366AB5A92D /* OrvexAudioExtractor.mm */; };
 		A7432B6AD19AADB864E532E1 /* OrvexAISubtitlesModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 4AE3D3D2F6C98DF3AA02EF15 /* OrvexAISubtitlesModule.m */; };
+		AA11223344556677889900B2 /* OrvexLocalLLMTranslator.mm in Sources */ = {isa = PBXBuildFile; fileRef = AA11223344556677889900A2 /* OrvexLocalLLMTranslator.mm */; };
 		C43A00000000000000000001 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C43A00000000000000000002 /* Network.framework */; };
 		D30C20CDCCE352904B26BBD2 /* OrvexNativePiPDrawable.mm in Sources */ = {isa = PBXBuildFile; fileRef = 65BEFAEBB8721BE52C5C39AD /* OrvexNativePiPDrawable.mm */; };
 		D403079877B68C64E2477273 /* OrvexAITranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92C25553FF8DD4BAF27324E5 /* OrvexAITranslator.swift */; };
@@ -73,6 +74,8 @@
 		92C25553FF8DD4BAF27324E5 /* OrvexAITranslator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OrvexAITranslator.swift; path = OrvexRN/AISubtitles/OrvexAITranslator.swift; sourceTree = "<group>"; };
 		97A3C51D22F65EE3A06F89E0 /* OrvexAIModelManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = OrvexAIModelManager.swift; path = OrvexRN/AISubtitles/OrvexAIModelManager.swift; sourceTree = "<group>"; };
 		A46BA2333A66A7FA057B20FE /* OrvexNativePiPDrawable.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexNativePiPDrawable.h; path = OrvexRN/OrvexNativePiPDrawable.h; sourceTree = "<group>"; };
+		AA11223344556677889900A1 /* OrvexLocalLLMTranslator.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexLocalLLMTranslator.h; path = OrvexRN/AISubtitles/OrvexLocalLLMTranslator.h; sourceTree = "<group>"; };
+		AA11223344556677889900A2 /* OrvexLocalLLMTranslator.mm */ = {isa = PBXFileReference; includeInIndex = 1; name = OrvexLocalLLMTranslator.mm; path = OrvexRN/AISubtitles/OrvexLocalLLMTranslator.mm; sourceTree = "<group>"; };
 		C4272FC19FB357F06F6B0B8A /* OrvexAudioExtractor.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexAudioExtractor.h; path = OrvexRN/AISubtitles/OrvexAudioExtractor.h; sourceTree = "<group>"; };
 		C43A00000000000000000002 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
 		CE4A7E6562098BBB0F736D88 /* OrvexAISubtitleTypes.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexAISubtitleTypes.h; path = OrvexRN/AISubtitles/OrvexAISubtitleTypes.h; sourceTree = "<group>"; };
@@ -148,6 +151,8 @@
 				E34460C355C9D6B3381B81B8 /* OrvexWhisperEngine.mm */,
 				97A3C51D22F65EE3A06F89E0 /* OrvexAIModelManager.swift */,
 				92C25553FF8DD4BAF27324E5 /* OrvexAITranslator.swift */,
+				AA11223344556677889900A1 /* OrvexLocalLLMTranslator.h */,
+				AA11223344556677889900A2 /* OrvexLocalLLMTranslator.mm */,
 				011B71DA254FB71430D97C10 /* OrvexAISubtitleService.swift */,
 				4AE3D3D2F6C98DF3AA02EF16 /* OrvexAISubtitleBridge.h */,
 				4AE3D3D2F6C98DF3AA02EF15 /* OrvexAISubtitlesModule.m */,
@@ -453,6 +458,7 @@
 				D403079877B68C64E2477273 /* OrvexAITranslator.swift in Sources */,
 				FF05968F3CE0498CBE59B4D0 /* OrvexAISubtitleService.swift in Sources */,
 				A7432B6AD19AADB864E532E1 /* OrvexAISubtitlesModule.m in Sources */,
+				AA11223344556677889900B2 /* OrvexLocalLLMTranslator.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

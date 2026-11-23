@@ -168,10 +168,14 @@ struct OrvexWhisperContextGuard {
   }
   OrvexWhisperContextGuard guard{ctx};
 
-  struct whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+  struct whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
+  wparams.beam_search.beam_size = 5;
   int cpuCount = (int)NSProcessInfo.processInfo.activeProcessorCount;
   wparams.n_threads = std::max(2, std::min(4, cpuCount));
   wparams.translate = false;
+  wparams.temperature = 0.0f;
+  wparams.temperature_inc = 0.2f;
+  wparams.no_context = false;
   wparams.print_progress = false;
   wparams.print_realtime = false;
   wparams.print_timestamps = false;
@@ -185,9 +189,17 @@ struct OrvexWhisperContextGuard {
 
   NSString *trimmedLang = [language stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
   std::string langStorage;
+  std::string promptStorage;
   if (trimmedLang.length > 0 && ![trimmedLang isEqualToString:@"auto"]) {
     langStorage = trimmedLang.UTF8String;
     wparams.language = langStorage.c_str();
+    if ([trimmedLang isEqualToString:@"ja"]) {
+      promptStorage = "こんにちは。アニメの自然な日本語の会話です。句読点を付けて正確に書き起こします。";
+      wparams.initial_prompt = promptStorage.c_str();
+    } else if ([trimmedLang isEqualToString:@"zh"]) {
+      promptStorage = "以下是简体中文的日常对话，请使用简体中文并加上标点。";
+      wparams.initial_prompt = promptStorage.c_str();
+    }
   } else {
     wparams.language = "auto";
   }
@@ -243,7 +255,8 @@ struct OrvexWhisperContextGuard {
   }
 
   if (progress) progress(1.0);
-  return [OrvexAISubtitleFormatting deduplicateHallucinatedSegments:rawSegments];
+  NSArray<OrvexAISubtitleSegment *> *deduped = [OrvexAISubtitleFormatting deduplicateHallucinatedSegments:rawSegments];
+  return [OrvexAISubtitleFormatting mergeFragmentedSegments:deduped];
 }
 
 @end

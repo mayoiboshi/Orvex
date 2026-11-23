@@ -4653,7 +4653,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   for (NSNumber *token in _subtitleTrackFiles) {
     if ([_subtitleTrackFiles[token][@"route"] isEqual:@"ai"]) aiSettingsCount += 1;
   }
-  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + 3;
+  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + 5;
   // Content-sized short panes; long directory lists alone scroll inside the safe area.
   NSUInteger rowCount = [_subtitlePanelPage isEqual:@"directory"] ? 4 + MAX((NSUInteger)1, _subtitleDirectoryItems.count) : ([_subtitlePanelPage isEqual:@"ai"] ? aiRowCount : 1 + ([_subtitlePanelPage isEqual:@"settings"] ? _embeddedSubtitleTracks.count + aiSettingsCount : 0));
   CGFloat candidateExtraHeight = [_subtitlePanelPage isEqual:@"directory"] ? _subtitleDirectoryItems.count * 28 : 0;
@@ -4706,10 +4706,14 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [rows addObject:@{@"title":@"从文件选择", @"action":@"import"}];
   } else if ([_subtitlePanelPage isEqualToString:@"ai"]) {
     if (aiBannerText.length > 0) [rows addObject:@{@"title":aiBannerText, @"info":@YES}];
+    NSString *asrTitle = [OrvexAISubtitleBridge selectedModelTitle];
+    NSString *transTitle = [OrvexAISubtitleBridge selectedTranslationModelTitle];
     NSString *langCode = [OrvexAISubtitleBridge sourceLanguage];
     NSString *langTitle = [langCode isEqualToString:@"ja"] ? @"日语" : ([langCode isEqualToString:@"en"] ? @"英语" : ([langCode isEqualToString:@"zh"] ? @"中文" : @"自动"));
     NSString *modeCode = [OrvexAISubtitleBridge outputMode];
     NSString *modeTitle = [modeCode isEqualToString:@"chinese"] ? @"仅中文" : ([modeCode isEqualToString:@"original"] ? @"原文" : @"双语");
+    [rows addObject:@{@"title":[NSString stringWithFormat:@"识别模型：%@", asrTitle], @"action":@"aiCycleModel", @"disabled":@(aiGenerating)}];
+    [rows addObject:@{@"title":[NSString stringWithFormat:@"翻译引擎：%@", transTitle], @"action":@"aiCycleTranslationModel", @"disabled":@(aiGenerating)}];
     [rows addObject:@{@"title":[NSString stringWithFormat:@"识别语言：%@", langTitle], @"action":@"aiCycleLanguage", @"disabled":@(aiGenerating)}];
     [rows addObject:@{@"title":[NSString stringWithFormat:@"输出格式：%@", modeTitle], @"action":@"aiCycleOutputMode", @"disabled":@(aiGenerating)}];
     [rows addObject:@{@"title":aiGenerating ? @"取消生成" : @"开始生成 AI 字幕", @"action":aiGenerating ? @"aiCancel" : @"aiGenerate"}];
@@ -4779,17 +4783,29 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
         owner->_subtitleDirectoryStatus = nil; owner->_activeControlType = @"subtitleTrack";
         [owner emitControlEvent:@"controlRequested" requestId:@"" value:@"-1" error:nil];
       } else if ([row[@"action"] isEqualToString:@"import"]) [owner requestOverlayControl:@"externalSubtitlePick" value:@""];
-      else if ([row[@"action"] isEqualToString:@"aiCycleLanguage"]) {
+      else if ([row[@"action"] isEqualToString:@"aiCycleModel"]) {
+        NSArray *models = @[@"small-q5_1", @"kotoba-v2-q5_0", @"large-v3-turbo-q5_0"];
+        NSUInteger mIdx = [models indexOfObject:[OrvexAISubtitleBridge selectedModelId] ?: @"small-q5_1"];
+        NSString *nextModel = models[(mIdx == NSNotFound ? 0 : mIdx + 1) % models.count];
+        [OrvexAISubtitleBridge updatePreferencesModelId:nextModel translationModelId:nil outputMode:nil sourceLanguage:nil mirrorSource:nil];
+        [owner renderSubtitlePanel];
+      } else if ([row[@"action"] isEqualToString:@"aiCycleTranslationModel"]) {
+        NSArray *tModels = @[@"hy-mt-1.8b-q4", @"qwen2.5-3b-q4", @"apple-system"];
+        NSUInteger tIdx = [tModels indexOfObject:[OrvexAISubtitleBridge selectedTranslationModelId] ?: @"hy-mt-1.8b-q4"];
+        NSString *nextTrans = tModels[(tIdx == NSNotFound ? 0 : tIdx + 1) % tModels.count];
+        [OrvexAISubtitleBridge updatePreferencesModelId:nil translationModelId:nextTrans outputMode:nil sourceLanguage:nil mirrorSource:nil];
+        [owner renderSubtitlePanel];
+      } else if ([row[@"action"] isEqualToString:@"aiCycleLanguage"]) {
         NSArray *langs = @[@"auto", @"ja", @"en", @"zh"];
         NSUInteger langIdx = [langs indexOfObject:[OrvexAISubtitleBridge sourceLanguage] ?: @"auto"];
         NSString *nextLang = langs[(langIdx == NSNotFound ? 0 : langIdx + 1) % langs.count];
-        [OrvexAISubtitleBridge updatePreferencesModelId:nil outputMode:nil sourceLanguage:nextLang mirrorSource:nil];
+        [OrvexAISubtitleBridge updatePreferencesModelId:nil translationModelId:nil outputMode:nil sourceLanguage:nextLang mirrorSource:nil];
         [owner renderSubtitlePanel];
       } else if ([row[@"action"] isEqualToString:@"aiCycleOutputMode"]) {
         NSArray *modes = @[@"bilingual", @"chinese", @"original"];
         NSUInteger modeIdx = [modes indexOfObject:[OrvexAISubtitleBridge outputMode] ?: @"bilingual"];
         NSString *nextMode = modes[(modeIdx == NSNotFound ? 0 : modeIdx + 1) % modes.count];
-        [OrvexAISubtitleBridge updatePreferencesModelId:nil outputMode:nextMode sourceLanguage:nil mirrorSource:nil];
+        [OrvexAISubtitleBridge updatePreferencesModelId:nil translationModelId:nil outputMode:nextMode sourceLanguage:nil mirrorSource:nil];
         [owner renderSubtitlePanel];
       } else if ([row[@"action"] isEqualToString:@"aiGenerate"]) {
         [owner startAISubtitleGenerationForRequestId:nil];

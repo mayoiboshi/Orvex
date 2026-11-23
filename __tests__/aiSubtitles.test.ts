@@ -1,6 +1,7 @@
 /* eslint-env jest */
 import {
   AI_MODEL_CATALOG,
+  AI_TRANSLATION_MODEL_CATALOG,
   cancelAISubtitleGeneration,
   cancelAISubtitleModelDownload,
   clearAllAISubtitleModels,
@@ -13,6 +14,7 @@ import {
   formatStorageBytes,
   getAISubtitleState,
   hasNativeAISubtitlesModule,
+  mergeFragmentedAISubtitleSegments,
   modelDownloadURL,
   setAISubtitlePreferences,
   subscribeAISubtitleState,
@@ -57,6 +59,23 @@ describe('aiSubtitles utilities and fallback bridge', () => {
     ]);
   });
 
+  test('merges short fragmented clauses while preserving sentence boundaries and gaps', () => {
+    const merged = mergeFragmentedAISubtitleSegments([
+      {startMs: 1000, endMs: 2200, text: '阿笠博士の家に'},
+      {startMs: 2250, endMs: 4100, text: 'ケーキが届くまで。'},
+      {startMs: 4200, endMs: 5200, text: '公園で遊ぼう'},
+      {startMs: 5350, endMs: 6500, text: 'Good morning'},
+      {startMs: 6550, endMs: 7400, text: 'everyone'},
+      {startMs: 8500, endMs: 9200, text: 'Later clause'},
+    ]);
+
+    expect(merged).toEqual([
+      {startMs: 1000, endMs: 4100, text: '阿笠博士の家にケーキが届くまで。'},
+      {startMs: 4200, endMs: 7400, text: '公園で遊ぼうGood morning everyone'},
+      {startMs: 8500, endMs: 9200, text: 'Later clause'},
+    ]);
+  });
+
   test('builds mirror URLs and formats storage sizes accurately', () => {
     const repo = AI_MODEL_CATALOG[0].repoPath;
     expect(modelDownloadURL(repo, 'hf-mirror')).toBe(
@@ -64,6 +83,14 @@ describe('aiSubtitles utilities and fallback bridge', () => {
     );
     expect(modelDownloadURL(`/${repo}`, 'huggingface')).toBe(
       'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin',
+    );
+    expect(AI_TRANSLATION_MODEL_CATALOG.map(m => m.id)).toEqual([
+      'hy-mt-1.8b-q4',
+      'qwen2.5-3b-q4',
+      'apple-system',
+    ]);
+    expect(modelDownloadURL(AI_TRANSLATION_MODEL_CATALOG[0].repoPath, 'hf-mirror')).toBe(
+      'https://hf-mirror.com/tencent/HY-MT1.5-1.8B-GGUF/resolve/main/HY-MT1.5-1.8B-Q4_K_M.gguf',
     );
 
     expect(formatStorageBytes(0)).toBe('0 MB');
@@ -109,8 +136,11 @@ describe('aiSubtitles utilities and fallback bridge', () => {
     try {
       expect(hasNativeAISubtitlesModule()).toBe(true);
       expect(await getAISubtitleState()).toEqual(customState);
-      await setAISubtitlePreferences({modelId: 'kotoba-v2-q5_0'});
-      expect(mockBridge.setPreferences).toHaveBeenCalledWith({modelId: 'kotoba-v2-q5_0'});
+      await setAISubtitlePreferences({modelId: 'kotoba-v2-q5_0', translationModelId: 'qwen2.5-3b-q4'});
+      expect(mockBridge.setPreferences).toHaveBeenCalledWith({
+        modelId: 'kotoba-v2-q5_0',
+        translationModelId: 'qwen2.5-3b-q4',
+      });
       await downloadAISubtitleModel('kotoba-v2-q5_0');
       expect(mockBridge.downloadModel).toHaveBeenCalledWith('kotoba-v2-q5_0');
       await cancelAISubtitleModelDownload('kotoba-v2-q5_0');

@@ -32,6 +32,42 @@ export type NativeSettingsProps = {
 };
 const appearanceLabels = {system: '跟随系统', light: '浅色', dark: '深色'};
 const reopenLabels = {resume: '继续上次进度', ask: '每次询问', restart: '从头开始'};
+function buildAIModelActionRow(
+  model: {
+    id: string;
+    title: string;
+    detail: string;
+    approxSizeBytes: number;
+    downloadedBytes: number;
+    status: string;
+    progress: number;
+    error: string;
+    selected: boolean;
+  },
+  rowPrefix: string,
+  supported: boolean,
+  isGenerating: boolean,
+): Row {
+  const isDownloading = model.status === 'downloading';
+  const isDownloaded = model.status === 'downloaded';
+  const builtIn = model.id === 'apple-system';
+  const value = isDownloading
+    ? `${Math.round(model.progress * 100)}%（点击取消）`
+    : isDownloaded
+      ? builtIn
+        ? (model.selected ? '内置免下载 · 当前默认' : '内置免下载 · 点击设为默认')
+        : `${formatStorageBytes(model.downloadedBytes)}${model.selected ? ' · 当前默认' : ' · 点击设为默认'}`
+      : `点击下载（${formatStorageBytes(model.approxSizeBytes)}）`;
+  return {
+    id: `${rowPrefix}:${model.id}`,
+    title: model.title,
+    icon: isDownloaded ? (model.selected ? 'checkmark.circle.fill' : 'checkmark.circle') : isDownloading ? 'xmark.circle' : 'arrow.down.circle',
+    value,
+    detail: model.error ? `${model.detail}\n${model.error}` : model.detail,
+    kind: 'action',
+    disabled: !supported || (isGenerating && !isDownloading),
+  };
+}
 export function NativeSettings(p: NativeSettingsProps) {
   const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
   const ai = useAISubtitleSettings();
@@ -64,36 +100,24 @@ export function NativeSettings(p: NativeSettingsProps) {
       ], announcement: p.homePreferenceIssue, footer: p.homePreferenceIssue || '首页续播设置会在重启后恢复。'},
       {id: 'aiSubtitles', title: 'AI 字幕', group: '使用偏好', icon: 'waveform', rows: [
         {id: 'aiModel', title: '默认识别模型', icon: 'cpu', value: ai.state.selectedModelTitle,
-          detail: ai.state.job.isGenerating ? (ai.state.job.statusMessage || '正在生成字幕…') : '按需下载离线语音识别模型，首次使用后保存在本机。',
+          detail: ai.state.job.isGenerating ? (ai.state.job.statusMessage || '正在生成字幕…') : '按需下载离线语音识别模型；看日漫推荐切换为「日语番剧专精」。',
           kind: 'action', disabled: !ai.supported || ai.state.job.isGenerating,
           options: ai.state.models.map(model => ({id: model.id, title: model.title, selected: model.id === ai.state.selectedModelId}))},
+        {id: 'aiTranslationModel', title: '默认翻译引擎', icon: 'text.bubble', value: ai.state.selectedTranslationModelTitle,
+          detail: '本地 LLM 结合上下文与动漫口语风格翻译（100% 离线，模型可按需下载）。',
+          kind: 'action', disabled: !ai.supported || ai.state.job.isGenerating,
+          options: ai.state.translationModels.map(model => ({id: model.id, title: model.title, selected: model.id === ai.state.selectedTranslationModelId}))},
         {id: 'aiOutputMode', title: '输出字幕格式', icon: 'captions.bubble', value: AI_OUTPUT_MODE_LABELS[ai.state.outputMode],
-          detail: '双语对照或仅中文将使用系统离线翻译转换非中文对话。', kind: 'action', disabled: !ai.supported || ai.state.job.isGenerating,
+          detail: '双语对照或仅中文将通过所选离线翻译引擎处理非中文对话。', kind: 'action', disabled: !ai.supported || ai.state.job.isGenerating,
           options: (['bilingual', 'chinese', 'original'] as const).map(value => ({id: value, title: AI_OUTPUT_MODE_LABELS[value], selected: ai.state.outputMode === value}))},
         {id: 'aiMirrorSource', title: '模型下载源', icon: 'globe', value: AI_MIRROR_SOURCE_LABELS[ai.state.mirrorSource],
           detail: '国内网络推荐 hf-mirror 镜像；需要时可切换为 HuggingFace 官方源。', kind: 'action', disabled: !ai.supported,
           options: (['hf-mirror', 'huggingface'] as const).map(value => ({id: value, title: AI_MIRROR_SOURCE_LABELS[value], selected: ai.state.mirrorSource === value}))},
-        ...ai.state.models.map(model => {
-          const isDownloading = model.status === 'downloading';
-          const isDownloaded = model.status === 'downloaded';
-          const value = isDownloading
-            ? `${Math.round(model.progress * 100)}%（点击取消）`
-            : isDownloaded
-              ? `${formatStorageBytes(model.downloadedBytes)}${model.selected ? ' · 当前默认' : ' · 点击设为默认'}`
-              : `点击下载（${formatStorageBytes(model.approxSizeBytes)}）`;
-          return {
-            id: `aiModelAction:${model.id}`,
-            title: model.title,
-            icon: isDownloaded ? (model.selected ? 'checkmark.circle.fill' : 'checkmark.circle') : isDownloading ? 'xmark.circle' : 'arrow.down.circle',
-            value,
-            detail: model.error ? `${model.detail}\n${model.error}` : model.detail,
-            kind: 'action' as const,
-            disabled: !ai.supported || (ai.state.job.isGenerating && !isDownloading),
-          };
-        }),
+        ...ai.state.models.map(model => buildAIModelActionRow(model, 'aiModelAction', ai.supported, ai.state.job.isGenerating)),
+        ...ai.state.translationModels.map(model => buildAIModelActionRow(model, 'aiTranslationModelAction', ai.supported, ai.state.job.isGenerating)),
         {id: 'aiClearModels', title: '清理已下载模型', icon: 'trash',
           value: ai.state.totalDownloadedBytes > 0 ? `已占用 ${formatStorageBytes(ai.state.totalDownloadedBytes)}` : '未占用空间',
-          detail: '删除本机已下载的 Whisper 语音模型与 Silero VAD 组件（可随时重新下载）。',
+          detail: '删除本机已下载的语音识别模型、翻译 GGUF 模型与 Silero VAD 组件（可随时重新下载）。',
           kind: 'action', destructive: true, disabled: !ai.supported || ai.state.job.isGenerating || ai.state.totalDownloadedBytes <= 0},
       ], announcement: ai.actionIssue || ai.state.job.lastError || undefined,
       footer: ai.actionIssue || (!ai.supported ? '当前运行环境暂不支持本地 AI 字幕引擎。' : ai.state.vadDownloaded ? '离线模型与 Silero VAD 语音检测组件已缓存在本机，不会参与 iCloud 备份。' : '模型与 Silero VAD 组件仅在首次下载后保存在本机，不会参与 iCloud 备份。')},
@@ -143,6 +167,7 @@ export function NativeSettings(p: NativeSettingsProps) {
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
     ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
     aiClearModels: () => { void ai.clearModels(); },
   };
   const selects: Record<string, (optionId: string) => void> = {
@@ -164,6 +189,9 @@ export function NativeSettings(p: NativeSettingsProps) {
     },
     aiModel: optionId => {
       void ai.selectModel(optionId);
+    },
+    aiTranslationModel: optionId => {
+      void ai.selectTranslationModel(optionId);
     },
     aiOutputMode: optionId => {
       if (optionId === 'bilingual' || optionId === 'chinese' || optionId === 'original') {

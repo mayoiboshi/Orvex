@@ -101,14 +101,19 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     const model = JSON.parse(native().props.modelJson!);
     const aiCat = model.find((c: {id: string}) => c.id === 'aiSubtitles');
     expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiModel').disabled).toBe(false);
+    expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiTranslationModel').disabled).toBe(false);
     expect(aiCat.rows.find((row: {id: string}) => row.id === 'aiClearModels').destructive).toBe(true);
 
     await event('select', 'aiMirrorSource:huggingface');
     expect(bridge.setPreferences).toHaveBeenCalledWith({mirrorSource: 'huggingface'});
+    await event('select', 'aiTranslationModel:qwen2.5-3b-q4');
+    expect(bridge.setPreferences).toHaveBeenCalledWith({translationModelId: 'qwen2.5-3b-q4'});
     await event('select', 'aiOutputMode:chinese');
     expect(bridge.setPreferences).toHaveBeenCalledWith({outputMode: 'chinese'});
     await event('action', 'aiModelAction:kotoba-v2-q5_0');
     expect(bridge.downloadModel).toHaveBeenCalledWith('kotoba-v2-q5_0');
+    await event('action', 'aiTranslationModelAction:hy-mt-1.8b-q4');
+    expect(bridge.downloadModel).toHaveBeenCalledWith('hy-mt-1.8b-q4');
     await event('action', 'aiClearModels');
     expect(bridge.clearAllModels).toHaveBeenCalledTimes(1);
     await act(() => renderer.unmount());

@@ -70,6 +70,7 @@ yarn-error.log
 /local_pods/MobileVLCKit/MobileVLCKit.xcframework/
 /local_pods/VLCKit/VLCKit.xcframework/
 /local_pods/WhisperCpp/whisper.xcframework/
+/local_pods/LlamaCpp/llama.xcframework/
 
 # Yarn
 .yarn/*
