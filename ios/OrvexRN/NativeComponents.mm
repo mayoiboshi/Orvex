@@ -4082,7 +4082,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   UIColor *playedTrackColor = portrait ? _portraitProgressFill.backgroundColor : UIColor.whiteColor;
   if (![_timeline.minimumTrackTintColor isEqual:playedTrackColor]) _timeline.minimumTrackTintColor = playedTrackColor;
   CGFloat w = CGRectGetWidth(_controlsContainer.bounds), h = CGRectGetHeight(_controlsContainer.bounds);
-  CGFloat inset = 12, bottom = MAX(4, h - 56);
+  CGFloat inset = 12, bottom = MAX(4, h - (_isFullscreen ? 54 : 56));
   BOOL compact = w < 600;
   for (UIView *view in _controlsContainer.subviews) {
     if (view != _gestureFeedbackLabel && view != _seekTargetLabel) view.hidden = _controlsLocked;
@@ -5517,7 +5517,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [_controlsContainer.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor],
     [_controlsContainer.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor],
     [_controlsContainer.topAnchor constraintEqualToAnchor:safeArea.topAnchor],
-    [_controlsContainer.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor],
+    [_controlsContainer.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
   ];
   [NSLayoutConstraint activateConstraints:_fullscreenConstraints];
   [host bringSubviewToFront:_controlsContainer];
