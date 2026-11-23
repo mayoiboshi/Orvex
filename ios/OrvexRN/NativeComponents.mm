@@ -5280,7 +5280,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       : CGRectMake(CGRectGetMaxX(safe) - 44, CGRectGetMaxY(safe) - 44, 44, 44);
   CGFloat x = MIN(MAX(CGRectGetMidX(anchor) - width * 0.5, CGRectGetMinX(safe)), CGRectGetMaxX(safe) - width);
   CGFloat y = MIN(MAX(CGRectGetMinY(anchor) - height - 8, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - height);
-  _controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexRegularGlassEffect()];
+  _controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexSubtitleGlassEffect()];
   _controlPopoverGlass.frame = CGRectMake(x, y, width, height);
   _controlPopoverGlass.layer.cornerRadius = 24; _controlPopoverGlass.clipsToBounds = YES;
   [self updateControlGlass:_controlPopoverGlass];
@@ -5333,7 +5333,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:button];
   }];
-  OrvexSubtitleGlyphContrast(_controlPopoverGlass.contentView, !(_reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled()));
+  [self updateControlGlass:_controlPopoverGlass];
   [host addSubview:_controlPopover];
   if (!UIAccessibilityIsReduceMotionEnabled()) {
     _controlPopoverGlass.alpha = 0;
@@ -5374,7 +5374,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 
 - (void)subtitleTransparencyChanged:(NSNotification *)notification
 {
-  if (![_controlPopoverKind isEqual:@"subtitlePanel"]) return;
+  if (_controlPopover == nil) return; // Updates subtitlePanel and unified player popovers
   // Refresh both already-open surfaces without recreating rows or scan context.
   [self updateControlGlass:_controlPopoverGlass];
   [self updateControlGlass:_subtitleChildGlass];
@@ -5394,7 +5394,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (void)updateControlGlass:(UIVisualEffectView *)glass
 {
   if (glass == nil) return;
-  if ([_controlPopoverKind isEqual:@"subtitlePanel"] && (glass == _controlPopoverGlass || glass == _subtitleChildGlass)) {
+  if (glass == _controlPopoverGlass || glass == _subtitleChildGlass) {
     BOOL opaque = _reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled();
     BOOL clearMaterial = NO;
     if (@available(iOS 26.0, *)) clearMaterial = !opaque;

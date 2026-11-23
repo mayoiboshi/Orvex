@@ -43,7 +43,7 @@ test('ordinary nil assignment disables cached regular mode and cannot resurrect 
 });
 
 test('subtitle materials and original regular-glass appearance stay outside repair', () => {
-  expect(native).toContain('_controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexRegularGlassEffect()]');
+  expect(native).toContain('_controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexSubtitleGlassEffect()]');
   expect(update).toContain('glass.effect = opaque ? nil : (glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect())');
   const regular = native.slice(native.indexOf('static UIGlassEffect *OrvexRegularGlassEffect'), native.indexOf('#import "OrvexMountedGlassView.h"'));
   expect(regular).toContain('UIGlassEffectStyleRegular');
