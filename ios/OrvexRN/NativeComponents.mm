@@ -5623,6 +5623,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [NSLayoutConstraint activateConstraints:_fullscreenConstraints];
   [host bringSubviewToFront:_controlsContainer];
   [host layoutIfNeeded];
+  _videoView.transform = CGAffineTransformIdentity;
+  [_videoView setNeedsLayout];
+  [_videoView layoutIfNeeded];
   [self layoutVolumeFeedback];
   _lastFullscreenVideoSize = host.bounds.size;
 #if ORVEX_TEST_DIAGNOSTICS
@@ -5658,6 +5661,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [_controlsContainer removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = YES;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = YES;
+  _videoView.transform = CGAffineTransformIdentity;
   _videoView.frame = self.bounds;
   _controlsContainer.frame = self.bounds;
   [self addSubview:_videoView];
@@ -5671,6 +5675,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _episodesButton.enabled = NO;
   [self setNeedsLayout];
   [self layoutIfNeeded];
+  [_videoView setNeedsLayout];
+  [_videoView layoutIfNeeded];
 #if ORVEX_TEST_DIAGNOSTICS
   OrvexTraceManagedGlassDescendants(_controlsContainer, OrvexGlassTraceReturnHost, nullptr);
   OrvexGlassTraceFlush();
@@ -6263,6 +6269,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self layoutTapTransportFeedback];
   [self layoutVolumeFeedback];
   [self layoutOverlayControls];
+  [_videoView setNeedsLayout];
+  [_videoView layoutIfNeeded];
   if (!_isFullscreen || ![_currentFit isEqualToString:@"fill"] || _player.media == nil) return;
   CGSize size = _fullscreenController.view.bounds.size;
   if (CGSizeEqualToSize(size, _lastFullscreenVideoSize)) return;

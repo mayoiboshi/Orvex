@@ -1,9 +1,51 @@
 #import "OrvexNativePiPDrawable.h"
 #if ORVEX_NATIVE_PIP_DRAWABLE
+#import <QuartzCore/QuartzCore.h>
 #include <limits.h>
 
 @implementation OrvexNativePiPDrawable {
   id<VLCPictureInPictureWindowControlling> _pipController;
+}
+
+- (void)didAddSubview:(UIView *)subview
+{
+  [super didAddSubview:subview];
+  if (subview.translatesAutoresizingMaskIntoConstraints) {
+    subview.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    if (!CGRectIsEmpty(self.bounds)) {
+      subview.frame = self.bounds;
+    }
+  }
+  [self setNeedsLayout];
+}
+
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  CGRect bounds = self.bounds;
+  if (CGRectIsEmpty(bounds)) {
+    return;
+  }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  for (UIView *subview in self.subviews) {
+    if (subview.translatesAutoresizingMaskIntoConstraints && !CGRectEqualToRect(subview.frame, bounds)) {
+      subview.frame = bounds;
+    }
+    [subview setNeedsLayout];
+    [subview layoutIfNeeded];
+    for (CALayer *layer in subview.layer.sublayers) {
+      if ([layer isKindOfClass:AVSampleBufferDisplayLayer.class] && !CGRectEqualToRect(layer.frame, subview.bounds)) {
+        layer.frame = subview.bounds;
+      }
+    }
+  }
+  for (CALayer *layer in self.layer.sublayers) {
+    if ([layer isKindOfClass:AVSampleBufferDisplayLayer.class] && !CGRectEqualToRect(layer.frame, bounds)) {
+      layer.frame = bounds;
+    }
+  }
+  [CATransaction commit];
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
