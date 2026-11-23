@@ -88,17 +88,21 @@ function buildAIModelActionRow(
   const isDownloading = model.status === 'downloading';
   const isDownloaded = model.status === 'downloaded';
   const builtIn = model.id === 'apple-system';
+  const isResumable = !isDownloaded && !isDownloading && model.downloadedBytes > 0;
+  const pct = Math.round(model.progress * 100);
   const value = isDownloading
-    ? `${Math.round(model.progress * 100)}%（点击取消）`
+    ? `${pct}%（点击暂停）`
     : isDownloaded
       ? builtIn
         ? (model.selected ? '内置免下载 · 当前默认' : '内置免下载 · 点击设为默认')
         : `${formatStorageBytes(model.downloadedBytes)}${model.selected ? ' · 当前默认' : ' · 点击设为默认'}`
-      : `点击下载（${formatStorageBytes(model.approxSizeBytes)}）`;
+      : isResumable
+        ? `已暂停 ${pct}% · 点击继续（${formatStorageBytes(model.downloadedBytes)} / ${formatStorageBytes(model.approxSizeBytes)}）`
+        : `点击下载（${formatStorageBytes(model.approxSizeBytes)}）`;
   return {
     id: `${rowPrefix}:${model.id}`,
     title: model.title,
-    icon: isDownloaded ? (model.selected ? 'checkmark.circle.fill' : 'checkmark.circle') : isDownloading ? 'xmark.circle' : 'arrow.down.circle',
+    icon: isDownloaded ? (model.selected ? 'checkmark.circle.fill' : 'checkmark.circle') : isDownloading ? 'pause.circle' : isResumable ? 'play.circle' : 'arrow.down.circle',
     value,
     detail: model.error ? `${model.detail}\n${model.error}` : model.detail,
     kind: 'action',

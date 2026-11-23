@@ -6097,7 +6097,6 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _controlsContainer.userInteractionEnabled = YES;
   _controlsContainer.accessibilityElementsHidden = NO;
   NSUInteger glassGeneration = ++_fullscreenControlsAnimationGeneration;
-  if (_controlsContainer.alpha < 0.999) OrvexInvalidateManagedGlassDescendants(_controlsContainer);
   [UIView animateWithDuration:0.2 animations:^{ self->_controlsContainer.alpha = 1; } completion:^(BOOL finished) {
     if (finished && glassGeneration == self->_fullscreenControlsAnimationGeneration &&
         self->_isFullscreen && !self->_isExitingFullscreen && self->_controlsContainer.alpha >= 0.999) {
@@ -6161,7 +6160,6 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     _controlsContainer.userInteractionEnabled = YES;
     _controlsContainer.accessibilityElementsHidden = NO;
     NSUInteger glassGeneration = ++_fullscreenControlsAnimationGeneration;
-    if (_controlsContainer.alpha < 0.999) OrvexInvalidateManagedGlassDescendants(_controlsContainer);
     [UIView animateWithDuration:0.2 animations:^{ self->_controlsContainer.alpha = 1; } completion:^(BOOL finished) {
       if (finished && glassGeneration == self->_fullscreenControlsAnimationGeneration &&
           !self->_isFullscreen && self->_playerVisible && self->_controlsContainer.alpha >= 0.999) {

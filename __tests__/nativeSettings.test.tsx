@@ -25,6 +25,8 @@ async function mount(p: NativeSettingsProps) {
 type TestRow = {
   id: string;
   kind?: string;
+  icon?: string;
+  value?: string;
   disabled?: boolean;
   destructive?: boolean;
   detail?: string;
@@ -109,7 +111,11 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     ...defaultAISubtitleRuntimeState(),
     totalDownloadedBytes: 190_000_000,
     models: defaultAISubtitleRuntimeState().models.map((item: {id: string}, idx: number) =>
-      idx === 0 ? {...item, status: 'downloaded', downloadedBytes: 190_000_000} : item,
+      idx === 0
+        ? {...item, status: 'downloaded', downloadedBytes: 190_000_000}
+        : item.id === 'kotoba-v2-q5_0'
+          ? {...item, status: 'notDownloaded', downloadedBytes: 242_100_000, progress: 0.45}
+          : item,
     ),
   };
   const bridge = {
@@ -139,6 +145,9 @@ test('AI subtitle category forwards preferences, model actions and cleanup when 
     expect(speechRowIds).toEqual(expect.arrayContaining(['aiModel', 'aiModelAction:small-q5_1', 'aiModelAction:kotoba-v2-q5_0', 'aiModelAction:large-v3-turbo-q5_0']));
     expect(speechRowIds.some(id => id.startsWith('aiTranslationModel'))).toBe(false);
     expect(findNestedRow(speechSubpage, 'aiModel')?.disabled).toBe(false);
+    const resumableKotobaRow = findNestedRow(speechSubpage, 'aiModelAction:kotoba-v2-q5_0');
+    expect(resumableKotobaRow?.value).toContain('已暂停 45% · 点击继续');
+    expect(resumableKotobaRow?.icon).toBe('play.circle');
 
     const translationSubpage = findNestedRow(aiCat, 'aiTranslationSubpage')!;
     expect(translationSubpage.kind).toBe('subpage');

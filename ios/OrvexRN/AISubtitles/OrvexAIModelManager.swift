@@ -18,7 +18,7 @@ public struct OrvexAIModelDescriptor {
 }
 
 @objcMembers
-public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
+public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
   public static let shared = OrvexAIModelManager()
   public static let stateChangedNotification = Notification.Name("OrvexAIModelStateChanged")
 
@@ -108,8 +108,14 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
   )
 
   private let lock = NSLock()
-  private var downloadTasks: [String: URLSessionDownloadTask] = [:]
+  private var downloadTasks: [String: URLSessionDataTask] = [:]
   private var taskToModelId: [Int: String] = [:]
+  private var activeHandles: [Int: FileHandle] = [:]
+  private var taskWrittenBytes: [Int: Int64] = [:]
+  private var taskExpectedBytes: [Int: Int64] = [:]
+  private var taskExactTotalBytes: [Int: Int64] = [:]
+  private var taskRequestedOffset: [Int: Int64] = [:]
+  private var taskPartURL: [Int: URL] = [:]
   private var downloadProgressMap: [String: Double] = [:]
   private var downloadErrorMap: [String: String] = [:]
   private var completionWaiters: [String: [(Bool, String?) -> Void]] = [:]
@@ -265,6 +271,19 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     return dir.appendingPathComponent(desc.fileName, isDirectory: false)
   }
 
+  public func partialFileURL(for modelId: String) -> URL? {
+    return localFileURL(for: modelId)?.appendingPathExtension("part")
+  }
+
+  public func partialSizeBytes(for modelId: String) -> Int64 {
+    guard let url = partialFileURL(for: modelId),
+          let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+          let size = attrs[.size] as? NSNumber else {
+      return 0
+    }
+    return max(0, size.int64Value)
+  }
+
   public func isModelDownloaded(_ modelId: String) -> Bool {
     if modelId == Self.appleTranslationModelId { return true }
     guard let desc = descriptor(for: modelId), let url = localFileURL(for: modelId) else { return false }
@@ -300,7 +319,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
 
   @objc(downloadModel:completion:)
   public func downloadModel(_ modelId: String, completion: ((Bool, String?) -> Void)? = nil) {
-    guard descriptor(for: modelId) != nil else {
+    guard let desc = descriptor(for: modelId) else {
       completion?(false, "未知模型标识")
       return
     }
@@ -308,7 +327,8 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
       completion?(true, nil)
       return
     }
-    guard let remoteURL = downloadURL(for: modelId) else {
+    guard let remoteURL = downloadURL(for: modelId),
+          let partURL = partialFileURL(for: modelId) else {
       completion?(false, "下载地址无效")
       return
     }
@@ -325,15 +345,40 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
       lock.unlock()
       return
     }
-    downloadProgressMap[modelId] = 0.0
+    let existingBytes = partialSizeBytes(for: modelId)
+    var request = URLRequest(url: remoteURL)
+    if existingBytes > 0 {
+      request.setValue("bytes=\(existingBytes)-", forHTTPHeaderField: "Range")
+      downloadProgressMap[modelId] = min(0.99, max(0.01, Double(existingBytes) / Double(max(1, desc.approxSizeBytes))))
+    } else {
+      downloadProgressMap[modelId] = 0.0
+    }
     downloadErrorMap.removeValue(forKey: modelId)
-    let task = session.downloadTask(with: remoteURL)
+    let task = session.dataTask(with: request)
+    let taskId = task.taskIdentifier
     downloadTasks[modelId] = task
-    taskToModelId[task.taskIdentifier] = modelId
+    taskToModelId[taskId] = modelId
+    taskRequestedOffset[taskId] = existingBytes
+    taskWrittenBytes[taskId] = existingBytes
+    taskExpectedBytes[taskId] = desc.approxSizeBytes
+    taskExactTotalBytes[taskId] = 0
+    taskPartURL[taskId] = partURL
     lock.unlock()
 
     task.resume()
     notifyStateChanged()
+  }
+
+  private func closeAndRemoveHandleLocked(forTaskId taskId: Int) {
+    if let handle = activeHandles.removeValue(forKey: taskId) {
+      try? handle.synchronize()
+      try? handle.close()
+    }
+    taskWrittenBytes.removeValue(forKey: taskId)
+    taskExpectedBytes.removeValue(forKey: taskId)
+    taskExactTotalBytes.removeValue(forKey: taskId)
+    taskRequestedOffset.removeValue(forKey: taskId)
+    taskPartURL.removeValue(forKey: taskId)
   }
 
   @objc(cancelDownload:)
@@ -342,6 +387,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     let task = downloadTasks.removeValue(forKey: modelId)
     if let task {
       taskToModelId.removeValue(forKey: task.taskIdentifier)
+      closeAndRemoveHandleLocked(forTaskId: task.taskIdentifier)
     }
     downloadProgressMap.removeValue(forKey: modelId)
     let waiters = completionWaiters.removeValue(forKey: modelId) ?? []
@@ -349,7 +395,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
 
     task?.cancel()
     for cb in waiters {
-      cb(false, "已取消下载")
+      cb(false, "已暂停下载")
     }
     notifyStateChanged()
   }
@@ -359,6 +405,9 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     cancelDownload(modelId)
     if let url = localFileURL(for: modelId) {
       try? FileManager.default.removeItem(at: url)
+    }
+    if let partURL = partialFileURL(for: modelId) {
+      try? FileManager.default.removeItem(at: partURL)
     }
     lock.lock()
     downloadErrorMap.removeValue(forKey: modelId)
@@ -503,7 +552,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
   private func serializeCatalogRows(
     _ list: [OrvexAIModelDescriptor],
     selectedId: String,
-    tasks: [String: URLSessionDownloadTask],
+    tasks: [String: URLSessionDataTask],
     prog: [String: Double],
     errs: [String: String],
     totalBytes: inout Int64
@@ -529,6 +578,16 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
       let bytes = downloaded ? downloadedSizeBytes(for: desc.id) : 0
       totalBytes += bytes
       let downloading = tasks[desc.id] != nil
+      let partialBytes = (!downloaded && !downloading) ? partialSizeBytes(for: desc.id) : 0
+      if partialBytes > 0 {
+        totalBytes += partialBytes
+      }
+      let reportedBytes = downloaded ? bytes : partialBytes
+      let progressValue = prog[desc.id] ?? (
+        downloaded
+          ? 1.0
+          : (partialBytes > 0 ? min(0.99, max(0.01, Double(partialBytes) / Double(max(1, desc.approxSizeBytes)))) : 0.0)
+      )
       let status: String = downloading ? "downloading" : (downloaded ? "downloaded" : "notDownloaded")
       rows.append([
         "id": desc.id,
@@ -536,9 +595,9 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
         "detail": desc.detail,
         "fileName": desc.fileName,
         "approxSizeBytes": desc.approxSizeBytes,
-        "downloadedBytes": bytes,
+        "downloadedBytes": reportedBytes,
         "status": status,
-        "progress": prog[desc.id] ?? (downloaded ? 1.0 : 0.0),
+        "progress": progressValue,
         "error": errs[desc.id] ?? "",
         "selected": desc.id == selectedId,
       ])
@@ -590,23 +649,168 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     ]
   }
 
-  // MARK: - URLSessionDownloadDelegate
+  // MARK: - URLSessionDataDelegate
+
+  private func parseTotalLength(fromContentRange header: String?) -> Int64 {
+    guard let header, let slashIdx = header.lastIndex(of: "/") else { return 0 }
+    let tail = header[header.index(after: slashIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
+    if tail == "*" { return 0 }
+    return Int64(tail) ?? 0
+  }
 
   public func urlSession(
     _ session: URLSession,
-    downloadTask: URLSessionDownloadTask,
-    didWriteData bytesWritten: Int64,
-    totalBytesWritten: Int64,
-    totalBytesExpectedToWrite: Int64
+    dataTask: URLSessionDataTask,
+    didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
   ) {
+    let taskId = dataTask.taskIdentifier
     lock.lock()
-    guard let modelId = taskToModelId[downloadTask.taskIdentifier] else {
+    guard let modelId = taskToModelId[taskId],
+          let partURL = taskPartURL[taskId] else {
+      lock.unlock()
+      completionHandler(.cancel)
+      return
+    }
+    let requestedOffset = taskRequestedOffset[taskId] ?? 0
+    lock.unlock()
+
+    guard let desc = descriptor(for: modelId) else {
+      completionHandler(.cancel)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "本地路径无效")
+      return
+    }
+
+    guard let http = response as? HTTPURLResponse else {
+      completionHandler(.cancel)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "服务器响应无效")
+      return
+    }
+
+    let statusCode = http.statusCode
+    if statusCode == 416 {
+      try? FileManager.default.removeItem(at: partURL)
+      completionHandler(.cancel)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "断点文件已失效，请重新点击下载")
+      return
+    }
+
+    guard statusCode == 200 || statusCode == 206 else {
+      completionHandler(.cancel)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "服务器返回错误 (\(statusCode))")
+      return
+    }
+
+    let fm = FileManager.default
+    _ = ensureModelsDirectory()
+
+    do {
+      var initialWritten: Int64 = 0
+      var exactTotal: Int64 = 0
+      var progressTotal: Int64 = desc.approxSizeBytes
+
+      if statusCode == 206 {
+        let contentRange = http.value(forHTTPHeaderField: "Content-Range")
+        if let cr = contentRange?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !cr.isEmpty,
+           !cr.lowercased().hasPrefix("bytes \(requestedOffset)-") {
+          completionHandler(.cancel)
+          finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "服务器断点偏移不匹配，请重试")
+          return
+        }
+        guard requestedOffset > 0, fm.fileExists(atPath: partURL.path) else {
+          completionHandler(.cancel)
+          finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "断点续传状态无效，请重试")
+          return
+        }
+        let parsedTotal = parseTotalLength(fromContentRange: contentRange)
+        if parsedTotal > 0 {
+          exactTotal = parsedTotal
+          progressTotal = parsedTotal
+        } else if response.expectedContentLength > 0 {
+          exactTotal = requestedOffset + response.expectedContentLength
+          progressTotal = exactTotal
+        }
+        let handle = try FileHandle(forWritingTo: partURL)
+        try handle.seek(toOffset: UInt64(requestedOffset))
+        try handle.truncate(atOffset: UInt64(requestedOffset))
+        initialWritten = requestedOffset
+
+        lock.lock()
+        guard taskToModelId[taskId] == modelId else {
+          lock.unlock()
+          try? handle.close()
+          completionHandler(.cancel)
+          return
+        }
+        activeHandles[taskId] = handle
+        taskWrittenBytes[taskId] = initialWritten
+        taskExpectedBytes[taskId] = progressTotal
+        taskExactTotalBytes[taskId] = exactTotal
+        lock.unlock()
+      } else {
+        // HTTP 200: start fresh from byte 0 (creates/truncates .part cleanly).
+        if !fm.createFile(atPath: partURL.path, contents: nil) {
+          throw NSError(domain: "OrvexAIModelManager", code: 10, userInfo: [NSLocalizedDescriptionKey: "无法创建临时下载文件"])
+        }
+        var partRes = partURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? partRes.setResourceValues(values)
+
+        if response.expectedContentLength > 0 {
+          exactTotal = response.expectedContentLength
+          progressTotal = exactTotal
+        }
+        let handle = try FileHandle(forWritingTo: partURL)
+
+        lock.lock()
+        guard taskToModelId[taskId] == modelId else {
+          lock.unlock()
+          try? handle.close()
+          completionHandler(.cancel)
+          return
+        }
+        activeHandles[taskId] = handle
+        taskWrittenBytes[taskId] = 0
+        taskExpectedBytes[taskId] = progressTotal
+        taskExactTotalBytes[taskId] = exactTotal
+        downloadProgressMap[modelId] = 0.0
+        lock.unlock()
+      }
+
+      completionHandler(.allow)
+    } catch {
+      completionHandler(.cancel)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: error.localizedDescription)
+    }
+  }
+
+  public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    let taskId = dataTask.taskIdentifier
+    lock.lock()
+    guard let modelId = taskToModelId[taskId],
+          let handle = activeHandles[taskId] else {
       lock.unlock()
       return
     }
-    let fallbackTotal = descriptor(for: modelId)?.approxSizeBytes ?? 1
-    let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : fallbackTotal
-    let fraction = min(0.99, max(0.0, Double(totalBytesWritten) / Double(max(1, expected))))
+    var writeError: Error?
+    do {
+      try handle.write(contentsOf: data)
+    } catch {
+      writeError = error
+    }
+    if let writeError {
+      lock.unlock()
+      dataTask.cancel()
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "写入模型缓存失败：\(writeError.localizedDescription)")
+      return
+    }
+
+    let written = (taskWrittenBytes[taskId] ?? 0) + Int64(data.count)
+    taskWrittenBytes[taskId] = written
+    let expected = max(1, taskExpectedBytes[taskId] ?? (descriptor(for: modelId)?.approxSizeBytes ?? 1))
+    let fraction = min(0.99, max(0.0, Double(written) / Double(expected)))
     let prev = downloadProgressMap[modelId] ?? 0.0
     downloadProgressMap[modelId] = fraction
     let now = CACurrentMediaTime()
@@ -621,71 +825,60 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     }
   }
 
-  public func urlSession(
-    _ session: URLSession,
-    downloadTask: URLSessionDownloadTask,
-    didFinishDownloadingTo location: URL
-  ) {
+  public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    let taskId = task.taskIdentifier
     lock.lock()
-    guard let modelId = taskToModelId[downloadTask.taskIdentifier] else {
+    guard let modelId = taskToModelId[taskId] else {
+      closeAndRemoveHandleLocked(forTaskId: taskId)
       lock.unlock()
       return
     }
+    let partURL = taskPartURL[taskId] ?? partialFileURL(for: modelId)
+    let exactTotal = taskExactTotalBytes[taskId] ?? 0
+    closeAndRemoveHandleLocked(forTaskId: taskId)
     lock.unlock()
 
-    guard let desc = descriptor(for: modelId), let destURL = localFileURL(for: modelId) else {
-      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: "本地路径无效")
+    if let error {
+      // Preserve .part on disk across network drops or manual pause/cancel so later downloads resume via HTTP Range.
+      let nsError = error as NSError
+      if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+        finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: nil)
+      } else {
+        finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: error.localizedDescription)
+      }
       return
     }
 
-    if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: "服务器返回错误 (\(http.statusCode))")
+    guard let desc = descriptor(for: modelId),
+          let destURL = localFileURL(for: modelId),
+          let partURL else {
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "本地路径无效")
       return
     }
 
     let fm = FileManager.default
-    guard let attrs = try? fm.attributesOfItem(atPath: location.path),
+    guard let attrs = try? fm.attributesOfItem(atPath: partURL.path),
           let size = (attrs[.size] as? NSNumber)?.int64Value,
-          size >= desc.minValidBytes else {
-      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: "下载文件不完整，请重试或切换下载源")
+          size >= desc.minValidBytes,
+          (exactTotal <= 0 || size >= exactTotal) else {
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "下载文件不完整，可点击继续或切换下载源")
       return
     }
 
     do {
       _ = ensureModelsDirectory()
-      let tempPart = destURL.appendingPathExtension("part")
-      if fm.fileExists(atPath: tempPart.path) {
-        try? fm.removeItem(at: tempPart)
-      }
-      try fm.copyItem(at: location, to: tempPart)
       if fm.fileExists(atPath: destURL.path) {
-        _ = try fm.replaceItemAt(destURL, withItemAt: tempPart)
+        _ = try fm.replaceItemAt(destURL, withItemAt: partURL)
       } else {
-        try fm.moveItem(at: tempPart, to: destURL)
+        try fm.moveItem(at: partURL, to: destURL)
       }
       var resourceDest = destURL
       var values = URLResourceValues()
       values.isExcludedFromBackup = true
       try? resourceDest.setResourceValues(values)
-      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: true, errorMessage: nil)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: true, errorMessage: nil)
     } catch {
-      finishDownload(modelId: modelId, taskIdentifier: downloadTask.taskIdentifier, success: false, errorMessage: error.localizedDescription)
-    }
-  }
-
-  public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    guard let error else { return }
-    lock.lock()
-    guard let modelId = taskToModelId[task.taskIdentifier] else {
-      lock.unlock()
-      return
-    }
-    lock.unlock()
-    let nsError = error as NSError
-    if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-      finishDownload(modelId: modelId, taskIdentifier: task.taskIdentifier, success: false, errorMessage: "已取消下载")
-    } else {
-      finishDownload(modelId: modelId, taskIdentifier: task.taskIdentifier, success: false, errorMessage: error.localizedDescription)
+      finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: error.localizedDescription)
     }
   }
 
@@ -693,6 +886,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDownloadDelegate {
     lock.lock()
     downloadTasks.removeValue(forKey: modelId)
     taskToModelId.removeValue(forKey: taskIdentifier)
+    closeAndRemoveHandleLocked(forTaskId: taskIdentifier)
     if success {
       downloadProgressMap[modelId] = 1.0
       downloadErrorMap.removeValue(forKey: modelId)
