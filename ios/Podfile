@@ -22,7 +22,7 @@ target 'OrvexRN' do
   use_expo_modules!
   config = use_native_modules!
 
-  pod 'MobileVLCKit', :path => '../local_pods/MobileVLCKit'
+  pod 'VLCKit', :path => '../local_pods/VLCKit'
 
   use_react_native!(
     :path => config[:reactNativePath],

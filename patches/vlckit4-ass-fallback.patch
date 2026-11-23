@@ -1,0 +1,38 @@
+diff --git a/modules/codec/libass.c b/modules/codec/libass.c
+--- a/modules/codec/libass.c
++++ b/modules/codec/libass.c
+@@ -67,6 +67,8 @@ vlc_module_begin ()
+     set_subcategory( SUBCAT_INPUT_SCODEC )
+     set_callbacks( Create, Destroy )
+     add_string("ssa-fontsdir", NULL, TEXT_SSA_FONTSDIR, NULL)
++    add_string("ssa-fallback-family", NULL, N_("Fallback font family"), NULL)
++    add_string("ssa-fallback-file", NULL, N_("Fallback font file"), NULL)
+ vlc_module_end ()
+ 
+ /*****************************************************************************
+@@ -250,6 +252,15 @@ static int Create( vlc_object_t *p_this )
+     const char *psz_family = "Arial"; /* Use Arial if we can't find anything more suitable */
+ #endif
+ 
++    /* Optional renderer defaults, not ASS style overrides. Stock defaults remain
++     * unchanged unless the embedding application explicitly supplies these. */
++    char *psz_fallback_family = var_InheritString( p_dec, "ssa-fallback-family" );
++    char *psz_fallback_file = var_InheritString( p_dec, "ssa-fallback-file" );
++    if( psz_fallback_family && *psz_fallback_family )
++        psz_family = psz_fallback_family;
++    if( psz_fallback_file && *psz_fallback_file )
++        psz_font = psz_fallback_file;
++
+ #ifdef HAVE_FONTCONFIG
+ #if defined(_WIN32)
+     vlc_dialog_id *p_dialog_id =
+@@ -267,6 +278,9 @@ static int Create( vlc_object_t *p_this )
+     ass_set_fonts( p_renderer, psz_font, psz_family, ASS_FONTPROVIDER_AUTODETECT, NULL, 0 );
+ #endif
+ 
++    free( psz_fallback_family );
++    free( psz_fallback_file );
++
+     /* Anything else than NONE will break smooth img updating.
+        TODO: List and force ASS_HINTING_LIGHT for known problematic fonts */
+     ass_set_hinting( p_renderer, ASS_HINTING_NONE );

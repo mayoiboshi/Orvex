@@ -1,0 +1,413 @@
+diff --git a/modules/video_output/apple/VLCPictureInPictureController.m b/modules/video_output/apple/VLCPictureInPictureController.m
+index ff3b7f9985..77fe1ceb31 100644
+--- a/modules/video_output/apple/VLCPictureInPictureController.m
++++ b/modules/video_output/apple/VLCPictureInPictureController.m
+@@ -116,11 +116,19 @@ API_AVAILABLE(ios(15.0), tvos(15.0), macosx(12.0))
+ }
+ 
+ - (void)close {
++    pip_controller_t *pipcontroller = NULL;
++    @synchronized(self) {
++        pipcontroller = _pipcontroller;
++        _pipcontroller = NULL;
++        if (pipcontroller)
++            atomic_store(&pipcontroller->pip_active, false);
++    }
+     AVPictureInPictureController *avPipController =
+         (AVPictureInPictureController *)_avPipController;
+     NSObject *observer = self;
+     dispatch_async(dispatch_get_main_queue(),^{
+         avPipController.contentSource = nil;
++        avPipController.delegate = nil;
+         [avPipController removeObserver:observer forKeyPath:@"isPictureInPicturePossible"];
+     });
+     _avPipController = nil;
+@@ -199,6 +207,10 @@ API_AVAILABLE(ios(15.0), tvos(15.0), macosx(12.0))
+ #pragma mark - AVPictureInPictureControllerDelegate
+ 
+ - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++    @synchronized(self) {
++        if (_pipcontroller)
++            atomic_store(&_pipcontroller->pip_active, true);
++    }
+     /**
+      * Invalidation seems mandatory as
+      * pictureInPictureControllerTimeRangeForPlayback: isn't automatically
+@@ -208,11 +220,28 @@ API_AVAILABLE(ios(15.0), tvos(15.0), macosx(12.0))
+ }
+ 
+ - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++    @synchronized(self) {
++        if (_pipcontroller)
++            atomic_store(&_pipcontroller->pip_active, true);
++    }
+     if (_stateChangeEventHandler)
+         _stateChangeEventHandler(YES);
+ }
+ 
++- (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController
++failedToStartPictureInPictureWithError:(NSError *)error {
++    (void)error;
++    @synchronized(self) {
++        if (_pipcontroller)
++            atomic_store(&_pipcontroller->pip_active, false);
++    }
++}
++
+ - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)pictureInPictureController {
++    @synchronized(self) {
++        if (_pipcontroller)
++            atomic_store(&_pipcontroller->pip_active, false);
++    }
+     if(_stateChangeEventHandler)
+         _stateChangeEventHandler(NO);
+ }
+diff --git a/modules/video_output/apple/VLCSampleBufferDisplay.m b/modules/video_output/apple/VLCSampleBufferDisplay.m
+index 40001c6d1b..ce0e11ee61 100644
+--- a/modules/video_output/apple/VLCSampleBufferDisplay.m
++++ b/modules/video_output/apple/VLCSampleBufferDisplay.m
+@@ -41,6 +41,9 @@
+ #include "vlc_pip_controller.h"
+ 
+ #import <VideoToolbox/VideoToolbox.h>
++#import <CoreImage/CoreImage.h>
++#include <math.h>
++#include <stdatomic.h>
+ 
+ #if __is_target_os(ios)
+ #define IS_VT_ROTATION_API_AVAILABLE __IPHONE_OS_VERSION_MAX_ALLOWED >= 160000
+@@ -891,9 +894,18 @@ API_AVAILABLE(tvos(17.0), visionos(1.0))
+     - (void)attachHDRMetadataFromFormat:(const video_format_t *)format
+                           toPixelBuffer:(CVPixelBufferRef)pixelBuffer
+                           API_AVAILABLE(ios(11.0));
++    - (CVPixelBufferRef)copyPiPCompositedPixelBuffer:(CVPixelBufferRef)sourceBuffer
++                                          subpicture:(const vlc_render_subpicture *)subpicture;
+ @end
+ 
+ @implementation VLCSampleBufferDisplay
++{
++    CIContext *_pipCIContext;
++    CVPixelBufferPoolRef _pipPixelBufferPool;
++    size_t _pipPoolWidth;
++    size_t _pipPoolHeight;
++    CGColorSpaceRef _pipColorSpace;
++}
+ 
+ - (id<VLCPixelBufferRotationContext>)rotationContext
+ {
+@@ -1098,6 +1110,187 @@ API_AVAILABLE(tvos(17.0), visionos(1.0))
+     }
+ }
+ 
++- (CVPixelBufferRef)copyPiPCompositedPixelBuffer:(CVPixelBufferRef)sourceBuffer
++                                      subpicture:(const vlc_render_subpicture *)subpicture {
++    if (!sourceBuffer)
++        return NULL;
++
++    size_t bufW = CVPixelBufferGetWidth(sourceBuffer);
++    size_t bufH = CVPixelBufferGetHeight(sourceBuffer);
++    if (!bufW || !bufH)
++        return NULL;
++
++    if (!_pipColorSpace) {
++        _pipColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
++        if (!_pipColorSpace)
++            return NULL;
++    }
++
++    if (!_pipCIContext) {
++        _pipCIContext = [CIContext contextWithOptions:@{
++            kCIContextCacheIntermediates: @NO
++        }];
++        if (!_pipCIContext)
++            return NULL;
++    }
++
++    if (!_pipPixelBufferPool || _pipPoolWidth != bufW || _pipPoolHeight != bufH) {
++        if (_pipPixelBufferPool) {
++            CVPixelBufferPoolRelease(_pipPixelBufferPool);
++            _pipPixelBufferPool = NULL;
++        }
++        NSDictionary *poolAttrs = @{
++            (id)kCVPixelBufferWidthKey: @(bufW),
++            (id)kCVPixelBufferHeightKey: @(bufH),
++            (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
++            (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
++            (id)kCVPixelBufferMetalCompatibilityKey: @YES,
++        };
++        if (CVPixelBufferPoolCreate(NULL, NULL, (__bridge CFDictionaryRef)poolAttrs,
++                                    &_pipPixelBufferPool) != kCVReturnSuccess) {
++            _pipPoolWidth = 0;
++            _pipPoolHeight = 0;
++            return NULL;
++        }
++        _pipPoolWidth = bufW;
++        _pipPoolHeight = bufH;
++    }
++
++    CVPixelBufferRef output = NULL;
++    NSDictionary *auxAttrs = @{
++        (id)kCVPixelBufferPoolAllocationThresholdKey: @4
++    };
++    if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(
++            NULL, _pipPixelBufferPool, (__bridge CFDictionaryRef)auxAttrs, &output) != kCVReturnSuccess ||
++        !output) {
++        return NULL;
++    }
++
++    CGRect bounds = CGRectMake(0, 0, (CGFloat)bufW, (CGFloat)bufH);
++    BOOL success = NO;
++    @autoreleasepool {
++        @try {
++            CIImage *frame = [[CIImage imageWithCVPixelBuffer:sourceBuffer] imageByCroppingToRect:bounds];
++            if (subpicture != NULL && subpicture->regions.size > 0) {
++                const vout_display_place_t *place = _vd ? _vd->place : NULL;
++                double placeX = 0.0, placeY = 0.0, placeW = 0.0, placeH = 0.0;
++                if (place && place->width > 0 && place->height > 0) {
++                    placeX = (double)place->x;
++                    placeY = (double)place->y;
++                    placeW = (double)place->width;
++                    placeH = (double)place->height;
++                } else if (_vd) {
++                    placeW = (double)_vd->cfg->display.width;
++                    placeH = (double)_vd->cfg->display.height;
++                }
++
++                if (placeW > 0.0 && placeH > 0.0) {
++                    size_t regionCount = 0;
++                    const struct subpicture_region_rendered *r;
++                    vlc_vector_foreach(r, &subpicture->regions) {
++                        if (++regionCount > 16)
++                            break;
++                        if (!r || !r->p_picture)
++                            continue;
++                        const picture_t *p = r->p_picture;
++                        if (p->format.i_chroma != VLC_CODEC_ARGB || p->i_planes < 1)
++                            continue;
++                        const plane_t *pl = &p->p[0];
++                        if (!pl->p_pixels || pl->i_pitch <= 0 || pl->i_lines <= 0 || pl->i_pixel_pitch != 4)
++                            continue;
++                        size_t w = p->format.i_visible_width;
++                        size_t h = p->format.i_visible_height;
++                        size_t xo = p->format.i_x_offset;
++                        size_t yo = p->format.i_y_offset;
++                        size_t pitch = (size_t)pl->i_pitch;
++                        size_t rows = (size_t)pl->i_lines;
++                        if (!w || !h || xo > pitch / 4 || w > pitch / 4 - xo || yo > rows || h > rows - yo)
++                            continue;
++                        if (w > SIZE_MAX / 4 || h > SIZE_MAX / (w * 4) || w * h * 4 > 8 * 1024 * 1024)
++                            continue;
++                        if (r->i_alpha < 0 || r->i_alpha > 255 || r->place.width <= 0 || r->place.height <= 0)
++                            continue;
++
++                        double dstX = ((double)r->place.x - placeX) / placeW * (double)bufW;
++                        double dstYTop = ((double)r->place.y - placeY) / placeH * (double)bufH;
++                        double dstW = (double)r->place.width / placeW * (double)bufW;
++                        double dstH = (double)r->place.height / placeH * (double)bufH;
++                        if (!isfinite(dstX) || !isfinite(dstYTop) || !isfinite(dstW) || !isfinite(dstH) ||
++                            dstW <= 0.0 || dstH <= 0.0)
++                            continue;
++                        if (dstH <= (double)bufH) {
++                            if (dstYTop < 0.0)
++                                dstYTop = 0.0;
++                            if (dstYTop + dstH > (double)bufH)
++                                dstYTop = (double)bufH - dstH;
++                        }
++
++                        NSMutableData *data = [NSMutableData dataWithLength:w * h * 4];
++                        if (!data)
++                            continue;
++                        uint8_t *dst = (uint8_t *)data.mutableBytes;
++                        const uint8_t *src = pl->p_pixels;
++                        const unsigned opacity = (unsigned)r->i_alpha;
++                        for (size_t y = 0; y < h; y++) {
++                            const uint8_t *row = src + (yo + y) * pitch + xo * 4;
++                            uint8_t *outRow = dst + y * w * 4;
++                            for (size_t x = 0; x < w; x++) {
++                                const uint8_t *px = row + x * 4;
++                                uint8_t *q = outRow + x * 4;
++                                unsigned a = ((unsigned)px[0] * opacity + 127U) / 255U;
++                                q[0] = (uint8_t)(((unsigned)px[3] * a + 127U) / 255U);
++                                q[1] = (uint8_t)(((unsigned)px[2] * a + 127U) / 255U);
++                                q[2] = (uint8_t)(((unsigned)px[1] * a + 127U) / 255U);
++                                q[3] = (uint8_t)a;
++                            }
++                        }
++
++                        CIImage *regImg = [CIImage imageWithBitmapData:data
++                                                           bytesPerRow:w * 4
++                                                                  size:CGSizeMake((CGFloat)w, (CGFloat)h)
++                                                                format:kCIFormatBGRA8
++                                                            colorSpace:_pipColorSpace];
++                        if (!regImg)
++                            continue;
++
++                        CGRect target = CGRectMake(dstX, (double)bufH - dstYTop - dstH, dstW, dstH);
++                        regImg = [[regImg imageByClampingToExtent]
++                            imageByApplyingTransform:CGAffineTransformMakeScale(dstW / (double)w, dstH / (double)h)];
++                        regImg = [regImg imageByApplyingTransform:
++                            CGAffineTransformMakeTranslation(target.origin.x, target.origin.y)];
++                        regImg = [regImg imageByCroppingToRect:target];
++                        frame = [regImg imageByCompositingOverImage:frame];
++                    }
++                }
++            }
++
++            CIRenderDestination *dest = [[CIRenderDestination alloc] initWithPixelBuffer:output];
++            dest.colorSpace = _pipColorSpace;
++            dest.flipped = YES;
++            NSError *error = nil;
++            CIRenderTask *task = [_pipCIContext startTaskToRender:[frame imageByCroppingToRect:bounds]
++                                                    toDestination:dest
++                                                            error:&error];
++            CIRenderInfo *info = task ? [task waitUntilCompletedAndReturnError:&error] : nil;
++            success = (task != nil && info != nil && error == nil);
++        } @catch (NSException *exception) {
++            (void)exception;
++            success = NO;
++        }
++    }
++
++    if (!success) {
++        CVPixelBufferRelease(output);
++        return NULL;
++    }
++
++    CVBufferSetAttachment(output,
++                          kCVImageBufferCGColorSpaceKey,
++                          _pipColorSpace,
++                          kCVAttachmentMode_ShouldPropagate);
++    return output;
++}
++
+ - (void)close {
+     [[NSNotificationCenter defaultCenter] removeObserver:self];
+     [self.displayModeMatcher close];
+@@ -1109,6 +1302,29 @@ API_AVAILABLE(tvos(17.0), visionos(1.0))
+     });
+     DeletePipController(_pipcontroller);
+     _pipcontroller = NULL;
++
++    if (_pipPixelBufferPool) {
++        CVPixelBufferPoolRelease(_pipPixelBufferPool);
++        _pipPixelBufferPool = NULL;
++    }
++    if (_pipColorSpace) {
++        CGColorSpaceRelease(_pipColorSpace);
++        _pipColorSpace = NULL;
++    }
++    _pipCIContext = nil;
++    _pipPoolWidth = 0;
++    _pipPoolHeight = 0;
++}
++
++- (void)dealloc {
++    if (_pipPixelBufferPool) {
++        CVPixelBufferPoolRelease(_pipPixelBufferPool);
++        _pipPixelBufferPool = NULL;
++    }
++    if (_pipColorSpace) {
++        CGColorSpaceRelease(_pipColorSpace);
++        _pipColorSpace = NULL;
++    }
+ }
+ 
+ @end
+@@ -1126,7 +1342,9 @@ static void Close(vout_display_t *vd)
+     [sys close];
+ }
+ 
+-static void RenderPicture(vout_display_t *vd, picture_t *pic, vlc_tick_t date) {
++static void RenderPicture(vout_display_t *vd, picture_t *pic,
++                          const vlc_render_subpicture *subpicture,
++                          vlc_tick_t date, bool pipActive) {
+     VLCSampleBufferDisplay *sys;
+     sys = (__bridge VLCSampleBufferDisplay*)vd->sys;
+ 
+@@ -1196,6 +1414,17 @@ static void RenderPicture(vout_display_t *vd, picture_t *pic, vlc_tick_t date) {
+         }
+     }
+ 
++    bool isComposited = false;
++    if (pipActive) {
++        CVPixelBufferRef composited = [sys copyPiPCompositedPixelBuffer:pixelBuffer
++                                                             subpicture:subpicture];
++        if (composited != NULL) {
++            CVPixelBufferRelease(pixelBuffer);
++            pixelBuffer = composited;
++            isComposited = true;
++        }
++    }
++
+     id aspectRatio = @{
+         (__bridge NSString*)kCVImageBufferPixelAspectRatioHorizontalSpacingKey:
+             @(vd->source->i_sar_num),
+@@ -1210,8 +1439,10 @@ static void RenderPicture(vout_display_t *vd, picture_t *pic, vlc_tick_t date) {
+         kCVAttachmentMode_ShouldPropagate
+     );
+ 
+-    if (@available(iOS 11.0, *))
+-        [sys attachHDRMetadataFromFormat:&pic->format toPixelBuffer:pixelBuffer];
++    if (!isComposited) {
++        if (@available(iOS 11.0, *))
++            [sys attachHDRMetadataFromFormat:&pic->format toPixelBuffer:pixelBuffer];
++    }
+ 
+     CMSampleBufferRef sampleBuffer = NULL;
+     CMVideoFormatDescriptionRef formatDesc = NULL;
+@@ -1396,11 +1627,22 @@ static void Prepare (vout_display_t *vd, picture_t *pic,
+                      const vlc_render_subpicture *subpicture, vlc_tick_t date)
+ {
+     PrepareDisplay(vd);
++    VLCSampleBufferDisplay *sys = (__bridge VLCSampleBufferDisplay *)vd->sys;
++    bool pipActive = sys.pipcontroller && atomic_load(&sys.pipcontroller->pip_active);
+     if (pic) {
+-        RenderPicture(vd, pic, date);
++        RenderPicture(vd, pic, subpicture, date, pipActive);
+     }
+ 
+-    RenderSubpicture(vd, subpicture);
++    if (pipActive) {
++        if (sys.subpicture != nil) {
++            sys.subpicture = nil;
++            dispatch_async(dispatch_get_main_queue(), ^{
++                [sys.spuView drawSubpicture:nil];
++            });
++        }
++    } else {
++        RenderSubpicture(vd, subpicture);
++    }
+ }
+ 
+ static void Display(vout_display_t *vd, picture_t *pic)
+@@ -1424,6 +1666,9 @@ static int PlacementChanged(vout_display_t *vd, const vout_display_place_t *plac
+ static pip_controller_t * CreatePipController( vout_display_t *vd, void *cbs_opaque )
+ {
+     pip_controller_t *pip_controller = vlc_object_create(vd, sizeof(pip_controller_t));
++    if (!pip_controller)
++        return NULL;
++    atomic_init(&pip_controller->pip_active, false);
+ 
+     module_t **mods;
+     ssize_t total = vlc_module_match("pictureinpicture", NULL, false, &mods, NULL);
+diff --git a/modules/video_output/apple/vlc_pip_controller.h b/modules/video_output/apple/vlc_pip_controller.h
+index d92226c647..c7f0875eb4 100644
+--- a/modules/video_output/apple/vlc_pip_controller.h
++++ b/modules/video_output/apple/vlc_pip_controller.h
+@@ -28,6 +28,7 @@
+ #include <vlc_tick.h>
+ #include <vlc_player.h>
+ #include <CoreFoundation/CoreFoundation.h>
++#include <stdatomic.h>
+ 
+ typedef struct pip_controller_t pip_controller_t;
+ 
+@@ -54,6 +55,7 @@ struct pip_controller_t
+ 
+     const struct pip_controller_operations *ops;
+     const struct pip_controller_media_callbacks *media_cbs;
++    atomic_bool pip_active;
+ };
+ 
+ #endif // VLC_PIP_CONTROLLER_H
+\ No newline at end of file

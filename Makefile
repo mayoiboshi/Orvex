@@ -7,13 +7,14 @@ IOS_SCHEME := OrvexRN
 BUNDLE_ID := dev.orvex.orvex.rn
 DERIVED_DATA := build/DerivedData
 
-.PHONY: help install-deps mobilevlc ios-deps lint typecheck test check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast
+.PHONY: help install-deps vlckit mobilevlc ios-deps lint typecheck test check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast
 
 help:
 	@printf '%s\n' \
 	  'make install-deps          Install locked JavaScript dependencies' \
+	  'make vlckit                Prepare and verify local VLCKit 4.x xcframework' \
 	  'make mobilevlc             Prepare and verify local MobileVLCKit 3.7.5 xcframework' \
-	  'make ios-deps              Prepare VLC and install iOS pods/codegen' \
+	  'make ios-deps              Prepare VLCKit and install iOS pods/codegen' \
 	  'make lint                  Run ESLint' \
 	  'make typecheck             Run the TypeScript compiler' \
 	  'make test                  Run full Jest suite (--runInBand --forceExit)' \
@@ -28,10 +29,13 @@ help:
 install-deps:
 	npm ci
 
+vlckit:
+	./scripts/bootstrap-vlckit.sh
+
 mobilevlc:
 	./scripts/bootstrap-mobilevlckit.sh
 
-ios-deps: mobilevlc
+ios-deps: vlckit
 	pod install --project-directory=ios --silent
 
 lint:
@@ -81,7 +85,7 @@ install-device: disk-check ios-deps
 	  $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app
 
 install-device-fast: disk-check
-	@test -d ios/Pods -a -d local_pods/MobileVLCKit/MobileVLCKit.xcframework || $(MAKE) ios-deps
+	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework || $(MAKE) ios-deps
 	@targets="$(DEVICE)"; \
 	if [ -z "$$targets" ]; then \
 	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
