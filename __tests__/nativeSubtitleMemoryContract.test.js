@@ -54,7 +54,8 @@ test('embedded source allows external routes alongside direct embedded rows and 
   expect(panel).toContain('[pageId isEqual:@"local"] ? [self subtitleExternalActionsAllowed]');
   expect(panel).toContain('for (NSDictionary *track in _embeddedSubtitleTracks ?: @[])');
   expect(panel).toContain('@"track": trackId');
-  expect(panel).toContain('关闭字幕');
+  expect(panel).toContain('字幕开关');
+  expect(panel).toContain('toggleCurrentSlotSubtitleEnabled');
   const auth = method('- (BOOL)modernSubtitleTokenAuthorized:');
   expect(auth).toContain('NSDictionary *trackedFile = _subtitleTrackFiles[token];');
   expect(auth).toContain('verifiedSubtitleTokenForCopiedURL:copied');

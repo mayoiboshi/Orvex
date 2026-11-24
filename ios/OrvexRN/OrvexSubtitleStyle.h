@@ -1,0 +1,351 @@
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef struct {
+  float fontScale;
+  NSInteger marginBottom;
+  float opacity;
+  BOOL bold;
+  BOOL italic;
+  uint32_t textColorHex;
+  uint32_t outlineColorHex;
+  BOOL outlineEnabled;
+  BOOL backgroundEnabled;
+} OrvexSubtitleStyle;
+
+static NSString *const OrvexSubtitleStyleFontScaleKey = @"orvex.subtitleStyle.fontScale";
+static NSString *const OrvexSubtitleStyleMarginBottomKey = @"orvex.subtitleStyle.marginBottom";
+static NSString *const OrvexSubtitleStyleOpacityKey = @"orvex.subtitleStyle.opacity";
+static NSString *const OrvexSubtitleStyleBoldKey = @"orvex.subtitleStyle.bold";
+static NSString *const OrvexSubtitleStyleItalicKey = @"orvex.subtitleStyle.italic";
+static NSString *const OrvexSubtitleStyleTextColorKey = @"orvex.subtitleStyle.textColorHex";
+static NSString *const OrvexSubtitleStyleOutlineColorKey = @"orvex.subtitleStyle.outlineColorHex";
+static NSString *const OrvexSubtitleStyleOutlineEnabledKey = @"orvex.subtitleStyle.outlineEnabled";
+static NSString *const OrvexSubtitleStyleBackgroundEnabledKey = @"orvex.subtitleStyle.backgroundEnabled";
+
+static inline OrvexSubtitleStyle OrvexSubtitleStyleDefaults(void)
+{
+  OrvexSubtitleStyle style;
+  style.fontScale = 1.0f;
+  style.marginBottom = 0;
+  style.opacity = 1.0f;
+  style.bold = NO;
+  style.italic = NO;
+  style.textColorHex = 0xFFFFFF;
+  style.outlineColorHex = 0x000000;
+  style.outlineEnabled = YES;
+  style.backgroundEnabled = NO;
+  return style;
+}
+
+static inline OrvexSubtitleStyle OrvexSubtitleStyleLoad(void)
+{
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  OrvexSubtitleStyle style = OrvexSubtitleStyleDefaults();
+  if ([defaults objectForKey:OrvexSubtitleStyleFontScaleKey] != nil) {
+    float raw = [defaults floatForKey:OrvexSubtitleStyleFontScaleKey];
+    if (isfinite(raw)) style.fontScale = MAX(0.5f, MIN(2.0f, raw));
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleMarginBottomKey] != nil) {
+    NSInteger raw = [defaults integerForKey:OrvexSubtitleStyleMarginBottomKey];
+    style.marginBottom = MAX(0, MIN(120, raw));
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleOpacityKey] != nil) {
+    float raw = [defaults floatForKey:OrvexSubtitleStyleOpacityKey];
+    if (isfinite(raw)) style.opacity = MAX(0.3f, MIN(1.0f, raw));
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleBoldKey] != nil) {
+    style.bold = [defaults boolForKey:OrvexSubtitleStyleBoldKey];
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleItalicKey] != nil) {
+    style.italic = [defaults boolForKey:OrvexSubtitleStyleItalicKey];
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleTextColorKey] != nil) {
+    style.textColorHex = (uint32_t)([defaults integerForKey:OrvexSubtitleStyleTextColorKey] & 0xFFFFFF);
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleOutlineColorKey] != nil) {
+    style.outlineColorHex = (uint32_t)([defaults integerForKey:OrvexSubtitleStyleOutlineColorKey] & 0xFFFFFF);
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleOutlineEnabledKey] != nil) {
+    style.outlineEnabled = [defaults boolForKey:OrvexSubtitleStyleOutlineEnabledKey];
+  }
+  if ([defaults objectForKey:OrvexSubtitleStyleBackgroundEnabledKey] != nil) {
+    style.backgroundEnabled = [defaults boolForKey:OrvexSubtitleStyleBackgroundEnabledKey];
+  }
+  return style;
+}
+
+static inline void OrvexSubtitleStyleSave(OrvexSubtitleStyle style)
+{
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  [defaults setFloat:MAX(0.5f, MIN(2.0f, style.fontScale)) forKey:OrvexSubtitleStyleFontScaleKey];
+  [defaults setInteger:MAX(0, MIN(120, style.marginBottom)) forKey:OrvexSubtitleStyleMarginBottomKey];
+  [defaults setFloat:MAX(0.3f, MIN(1.0f, style.opacity)) forKey:OrvexSubtitleStyleOpacityKey];
+  [defaults setBool:style.bold forKey:OrvexSubtitleStyleBoldKey];
+  [defaults setBool:style.italic forKey:OrvexSubtitleStyleItalicKey];
+  [defaults setInteger:(NSInteger)(style.textColorHex & 0xFFFFFF) forKey:OrvexSubtitleStyleTextColorKey];
+  [defaults setInteger:(NSInteger)(style.outlineColorHex & 0xFFFFFF) forKey:OrvexSubtitleStyleOutlineColorKey];
+  [defaults setBool:style.outlineEnabled forKey:OrvexSubtitleStyleOutlineEnabledKey];
+  [defaults setBool:style.backgroundEnabled forKey:OrvexSubtitleStyleBackgroundEnabledKey];
+}
+
+static inline OrvexSubtitleStyle OrvexSubtitleStyleReset(void)
+{
+  OrvexSubtitleStyle defaults = OrvexSubtitleStyleDefaults();
+  OrvexSubtitleStyleSave(defaults);
+  return defaults;
+}
+
+static inline UIColor *OrvexUIColorFromRGBHex(uint32_t hex)
+{
+  CGFloat r = ((hex >> 16) & 0xFF) / 255.0;
+  CGFloat g = ((hex >> 8) & 0xFF) / 255.0;
+  CGFloat b = (hex & 0xFF) / 255.0;
+  return [UIColor colorWithRed:r green:g blue:b alpha:1.0];
+}
+
+static inline uint32_t OrvexRGBHexFromUIColor(UIColor *color)
+{
+  if (!color) return 0xFFFFFF;
+  CGFloat r = 1.0, g = 1.0, b = 1.0, a = 1.0;
+  if (![color getRed:&r green:&g blue:&b alpha:&a]) {
+    CGFloat w = 1.0;
+    if ([color getWhite:&w alpha:&a]) {
+      r = w; g = w; b = w;
+    }
+  }
+  uint32_t ri = (uint32_t)llround(MAX(0.0, MIN(1.0, r)) * 255.0);
+  uint32_t gi = (uint32_t)llround(MAX(0.0, MIN(1.0, g)) * 255.0);
+  uint32_t bi = (uint32_t)llround(MAX(0.0, MIN(1.0, b)) * 255.0);
+  return ((ri & 0xFF) << 16) | ((gi & 0xFF) << 8) | (bi & 0xFF);
+}
+
+static inline void OrvexApplySubtitleStyleOptions(id _Nullable media)
+{
+  if (!media || ![media respondsToSelector:@selector(addOption:)]) return;
+  OrvexSubtitleStyle style = OrvexSubtitleStyleLoad();
+  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":sub-margin=%ld", (long)style.marginBottom]];
+  [media performSelector:@selector(addOption:) withObject:(style.bold ? @":freetype-bold" : @":no-freetype-bold")];
+  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-color=%u", (unsigned)style.textColorHex]];
+  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-outline-color=%u", (unsigned)style.outlineColorHex]];
+  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-outline-thickness=%d", style.outlineEnabled ? 4 : 0]];
+  int opacityByte = (int)llroundf(MAX(0.3f, MIN(1.0f, style.opacity)) * 255.0f);
+  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-opacity=%d", opacityByte]];
+  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-background-opacity=%d", style.backgroundEnabled ? 160 : 0]];
+  [media performSelector:@selector(addOption:) withObject:@":freetype-background-color=0"];
+}
+
+@interface OrvexSubtitleColorSwatchView : UIView
+@property (nonatomic, strong) UIColor *swatchColor;
+@end
+
+@implementation OrvexSubtitleColorSwatchView {
+  CAGradientLayer *_ringLayer;
+  CAShapeLayer *_ringMask;
+  UIView *_innerDot;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+  if (self = [super initWithFrame:frame]) {
+    self.userInteractionEnabled = NO;
+    _ringLayer = [CAGradientLayer layer];
+    _ringLayer.type = kCAGradientLayerConic;
+    _ringLayer.startPoint = CGPointMake(0.5, 0.5);
+    _ringLayer.endPoint = CGPointMake(0.5, 0.0);
+    _ringLayer.colors = @[
+      (id)UIColor.systemRedColor.CGColor,
+      (id)UIColor.systemYellowColor.CGColor,
+      (id)UIColor.systemGreenColor.CGColor,
+      (id)UIColor.systemCyanColor.CGColor,
+      (id)UIColor.systemBlueColor.CGColor,
+      (id)UIColor.systemPurpleColor.CGColor,
+      (id)UIColor.systemRedColor.CGColor,
+    ];
+    _ringMask = [CAShapeLayer layer];
+    _ringMask.fillColor = UIColor.clearColor.CGColor;
+    _ringMask.strokeColor = UIColor.whiteColor.CGColor;
+    _ringMask.lineWidth = 2.0;
+    _ringLayer.mask = _ringMask;
+    [self.layer addSublayer:_ringLayer];
+
+    _innerDot = [UIView new];
+    _innerDot.userInteractionEnabled = NO;
+    _innerDot.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.25].CGColor;
+    _innerDot.layer.borderWidth = 0.5;
+    [self addSubview:_innerDot];
+  }
+  return self;
+}
+
+- (void)setSwatchColor:(UIColor *)swatchColor
+{
+  _swatchColor = swatchColor;
+  _innerDot.backgroundColor = swatchColor ?: UIColor.whiteColor;
+}
+
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  CGRect b = self.bounds;
+  _ringLayer.frame = b;
+  _ringMask.frame = b;
+  CGRect ringRect = CGRectInset(b, 1.5, 1.5);
+  _ringMask.path = [UIBezierPath bezierPathWithOvalInRect:ringRect].CGPath;
+  CGRect dotRect = CGRectInset(b, 4.0, 4.0);
+  _innerDot.frame = dotRect;
+  _innerDot.layer.cornerRadius = CGRectGetWidth(dotRect) * 0.5;
+}
+@end
+
+@interface OrvexSubtitleBarSlider : UIControl
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, assign) float minimumValue;
+@property (nonatomic, assign) float maximumValue;
+@property (nonatomic, assign) float stepValue;
+@property (nonatomic, assign) float value;
+@property (nonatomic, copy, nullable) NSString *(^valueFormatter)(float value);
+@property (nonatomic, copy, nullable) void (^onValueChanged)(float value, BOOL ended);
+@end
+
+@implementation OrvexSubtitleBarSlider {
+  UIView *_fillClipView;
+  UILabel *_darkTitleLabel;
+  UILabel *_darkValueLabel;
+  UILabel *_lightTitleLabel;
+  UILabel *_lightValueLabel;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+  if (self = [super initWithFrame:frame]) {
+    _minimumValue = 0.0f;
+    _maximumValue = 1.0f;
+    _stepValue = 0.05f;
+    self.backgroundColor = [UIColor colorWithWhite:0.06 alpha:0.68];
+    self.layer.cornerRadius = 12.0;
+    self.layer.borderWidth = 0.5;
+    self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    self.clipsToBounds = YES;
+
+    _lightTitleLabel = [self makeLabelAligned:NSTextAlignmentLeft color:[UIColor colorWithWhite:0.96 alpha:0.95]];
+    _lightValueLabel = [self makeLabelAligned:NSTextAlignmentRight color:[UIColor colorWithWhite:0.92 alpha:0.92]];
+    [self addSubview:_lightTitleLabel];
+    [self addSubview:_lightValueLabel];
+
+    _fillClipView = [UIView new];
+    _fillClipView.userInteractionEnabled = NO;
+    _fillClipView.backgroundColor = [UIColor colorWithWhite:0.98 alpha:0.94];
+    _fillClipView.clipsToBounds = YES;
+    [self addSubview:_fillClipView];
+
+    _darkTitleLabel = [self makeLabelAligned:NSTextAlignmentLeft color:[UIColor colorWithWhite:0.08 alpha:0.96]];
+    _darkValueLabel = [self makeLabelAligned:NSTextAlignmentRight color:[UIColor colorWithWhite:0.12 alpha:0.96]];
+    [_fillClipView addSubview:_darkTitleLabel];
+    [_fillClipView addSubview:_darkValueLabel];
+  }
+  return self;
+}
+
+- (UILabel *)makeLabelAligned:(NSTextAlignment)alignment color:(UIColor *)color
+{
+  UILabel *label = [UILabel new];
+  label.userInteractionEnabled = NO;
+  label.textAlignment = alignment;
+  label.textColor = color;
+  label.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightMedium];
+  return label;
+}
+
+- (void)setTitle:(NSString *)title
+{
+  _title = [title copy];
+  _lightTitleLabel.text = title;
+  _darkTitleLabel.text = title;
+}
+
+- (void)setValue:(float)value
+{
+  float clamped = MAX(_minimumValue, MIN(_maximumValue, value));
+  _value = clamped;
+  [self updateTextAndFill];
+}
+
+- (void)updateTextAndFill
+{
+  NSString *text = _valueFormatter ? _valueFormatter(_value) : [NSString stringWithFormat:@"%.1f", _value];
+  _lightValueLabel.text = text;
+  _darkValueLabel.text = text;
+  CGRect b = self.bounds;
+  CGFloat w = CGRectGetWidth(b), h = CGRectGetHeight(b);
+  CGFloat span = MAX(0.0001f, _maximumValue - _minimumValue);
+  CGFloat fraction = MAX(0.0, MIN(1.0, (_value - _minimumValue) / span));
+  CGFloat fillW = w > 0 ? MAX(10.0, fraction * w) : 10.0;
+  _fillClipView.frame = CGRectMake(0, 0, fillW, h);
+  CGRect leftFrame = CGRectMake(14, 0, MAX(0, w - 92), h);
+  CGRect rightFrame = CGRectMake(MAX(14, w - 84), 0, 70, h);
+  _lightTitleLabel.frame = leftFrame;
+  _lightValueLabel.frame = rightFrame;
+  _darkTitleLabel.frame = leftFrame;
+  _darkValueLabel.frame = rightFrame;
+}
+
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  [self updateTextAndFill];
+}
+
+- (void)updateFromTouch:(UITouch *)touch ended:(BOOL)ended
+{
+  CGFloat w = MAX(1.0, CGRectGetWidth(self.bounds));
+  CGFloat x = [touch locationInView:self].x;
+  CGFloat fraction = MAX(0.0, MIN(1.0, x / w));
+  float raw = _minimumValue + (float)fraction * (_maximumValue - _minimumValue);
+  if (_stepValue > 0.0001f) {
+    raw = roundf((raw - _minimumValue) / _stepValue) * _stepValue + _minimumValue;
+  }
+  self.value = raw;
+  [self sendActionsForControlEvents:UIControlEventValueChanged];
+  if (_onValueChanged) _onValueChanged(_value, ended);
+}
+
+- (UIScrollView * _Nullable)enclosingScrollView
+{
+  UIView *view = self.superview;
+  while (view) {
+    if ([view isKindOfClass:UIScrollView.class]) return (UIScrollView *)view;
+    view = view.superview;
+  }
+  return nil;
+}
+
+- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(nullable UIEvent *)event
+{
+  [self enclosingScrollView].scrollEnabled = NO;
+  [self updateFromTouch:touch ended:NO];
+  return YES;
+}
+
+- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(nullable UIEvent *)event
+{
+  [self updateFromTouch:touch ended:NO];
+  return YES;
+}
+
+- (void)endTrackingWithTouch:(nullable UITouch *)touch withEvent:(nullable UIEvent *)event
+{
+  if (touch) [self updateFromTouch:touch ended:YES];
+  else if (_onValueChanged) _onValueChanged(_value, YES);
+  [self enclosingScrollView].scrollEnabled = YES;
+}
+
+- (void)cancelTrackingWithEvent:(nullable UIEvent *)event
+{
+  if (_onValueChanged) _onValueChanged(_value, YES);
+  [self enclosingScrollView].scrollEnabled = YES;
+}
+@end
+
+NS_ASSUME_NONNULL_END

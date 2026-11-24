@@ -11,7 +11,33 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
     expect(method(`- (void)${name}`)).not.toMatch(/\[_player (?:play|pause|stop|setTime)/);
   }
   const panel = method('- (void)renderSubtitlePanel\n');
-  for (const text of ['主字幕', '副字幕', '关闭字幕', '本地字幕', '网络字幕搜索', 'AI 字幕', '字幕样式与同步', '从文件选择', '重新扫描', '智能匹配', '字体大小']) expect(panel).toContain(text);
+  for (const text of [
+    '@"主", @"副"',
+    '字幕开关',
+    '本地字幕',
+    '搜索字幕',
+    'AI 字幕',
+    '字幕设置',
+    '从文件选择',
+    '重新扫描',
+    '智能匹配',
+    '字幕延迟（秒）',
+    '字幕尺寸',
+    '字幕位置',
+    '字幕透明度',
+    '粗体',
+    '斜体',
+    '文字颜色',
+    '描边颜色',
+    '描边粗细',
+    '字幕背景',
+    '重置',
+    'OrvexSubtitleBarSlider',
+  ]) {
+    expect(panel).toContain(text);
+  }
+  expect(source).toContain('#import "OrvexSubtitleStyle.h"');
+  expect(source).toContain('OrvexApplySubtitleStyleOptions(media)');
   expect(panel).toContain('UIScrollView');
   expect(panel).toContain('host.safeAreaInsets');
   expect(panel).toContain('NSLineBreakByTruncatingMiddle');
