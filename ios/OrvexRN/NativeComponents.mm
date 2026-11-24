@@ -74,6 +74,7 @@
 #import <React/RCTBridgeModule.h>
 #import <CommonCrypto/CommonDigest.h>
 #import "OrvexSubtitleMemory.h"
+#import "OrvexOnlineSubtitleService.h"
 #import "OrvexGesturePolicy.h"
 #import "OrvexLandscapeStatus.h"
 #import "OrvexSubtitleSelectionPolicy.h"
@@ -2730,6 +2731,14 @@ static NSString *OrvexFormatRateValue(float rate)
   NSNumber *_secondarySubtitleToken;
   NSArray<NSNumber *> *_lastSyncedObservedSubtitles;
   float _subtitleFontScale;
+  NSString *_onlineSubtitleQuery;
+  NSString *_onlineSubtitleStatus;
+  NSArray<NSDictionary *> *_onlineSubtitleItems;
+  NSMutableDictionary<NSString *, NSNumber *> *_onlineSubtitleTracks;
+  NSString *_pendingOnlineSubtitleId;
+  BOOL _onlineSubtitleSearched;
+  BOOL _onlineSubtitleSearching;
+  NSUInteger _onlineSubtitleSearchGeneration;
 
 }
 
@@ -4889,6 +4898,9 @@ static NSString *OrvexFormatRateValue(float rate)
   NSString *previousPage = _subtitlePanelPage;
   _subtitlePanelPage = page;
   [self renderSubtitlePanel];
+  if ([page isEqualToString:@"online"] && !_onlineSubtitleSearched && !_onlineSubtitleSearching) {
+    [self searchOnlineSubtitlesWithQuery:nil];
+  }
   if (openingPopover && !UIAccessibilityIsReduceMotionEnabled()) {
     _controlPopoverGlass.alpha = 0;
     _controlPopoverGlass.transform = CGAffineTransformMakeScale(0.96, 0.96);
@@ -4934,6 +4946,7 @@ static NSString *OrvexFormatRateValue(float rate)
 
   NSMutableArray<NSNumber *> *mountedAITokens = [NSMutableArray new];
   NSMutableArray<NSNumber *> *mountedLocalTokens = [NSMutableArray new];
+  NSMutableArray<NSNumber *> *mountedOnlineTokens = [NSMutableArray new];
   NSArray<NSNumber *> *sortedTrackTokens = [_subtitleTrackFiles.allKeys sortedArrayUsingSelector:@selector(compare:)];
   NSDictionary *cachedAI = _player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url] : nil;
   NSURL *cachedAIURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
@@ -4949,6 +4962,8 @@ static NSString *OrvexFormatRateValue(float rate)
       }
     } else if ([route isEqual:@"import"] || [route isEqual:@"directory"]) {
       [mountedLocalTokens addObject:token];
+    } else if ([route isEqual:@"online"]) {
+      [mountedOnlineTokens addObject:token];
     }
   }
   BOOL cachedAIActive = cachedMountedAIToken && [cachedMountedAIToken isEqual:currentSlotToken];
@@ -4974,6 +4989,17 @@ static NSString *OrvexFormatRateValue(float rate)
     localSubtitle = @"智能匹配已开启";
   } else if (mountedLocalTokens.count > 0) {
     localSubtitle = [NSString stringWithFormat:@"已加载 %lu 个本地字幕", (unsigned long)mountedLocalTokens.count];
+  }
+
+  NSString *onlineSubtitle = @"按剧集名搜索下载";
+  if (currentSlotToken && [mountedOnlineTokens containsObject:currentSlotToken]) {
+    onlineSubtitle = _subtitleTrackFiles[currentSlotToken][@"name"] ?: @"网络字幕已启用";
+  } else if (_onlineSubtitleSearching) {
+    onlineSubtitle = @"正在搜索网络字幕…";
+  } else if (_onlineSubtitleItems.count > 0) {
+    onlineSubtitle = [NSString stringWithFormat:@"共 %lu 条结果", (unsigned long)_onlineSubtitleItems.count];
+  } else if (mountedOnlineTokens.count > 0) {
+    onlineSubtitle = [NSString stringWithFormat:@"已加载 %lu 个网络字幕", (unsigned long)mountedOnlineTokens.count];
   }
 
   double delaySeconds = (double)_player.currentVideoSubTitleDelay / 1000000.0;
@@ -5003,7 +5029,7 @@ static NSString *OrvexFormatRateValue(float rate)
       @"enabled": @YES,
     }];
   }
-  NSArray<NSString *> *pageSubtitles = @[localSubtitle, @"Phase 2 接入", aiMenuSubtitle, styleSubtitle];
+  NSArray<NSString *> *pageSubtitles = @[localSubtitle, onlineSubtitle, aiMenuSubtitle, styleSubtitle];
   for (NSUInteger i = 0; i < pages.count; i++) {
     NSString *pageId = pages[i];
     BOOL enabled = [pageId isEqual:@"local"] ? [self subtitleExternalActionsAllowed] : (_player.media != nil);
@@ -5175,9 +5201,55 @@ static NSString *OrvexFormatRateValue(float rate)
     }
     [rows addObject:@{@"title":@"从文件选择", @"action":@"import"}];
   } else if ([_subtitlePanelPage isEqualToString:@"online"]) {
-    NSString *episodeQuery = _displayTitle.length > 0 ? _displayTitle : (_mediaName ?: @"未知剧集");
-    [rows addObject:@{@"title":[NSString stringWithFormat:@"当前剧集：%@", episodeQuery], @"info":@YES}];
-    [rows addObject:@{@"title":@"网络字幕搜索（迅雷直链 + 可选 ASSRT）将在 Phase 2 接入", @"info":@YES}];
+    NSString *effectiveQuery = [self effectiveOnlineSubtitleQuery];
+    NSString *tokenState = OrvexOnlineSubtitleReadAssrtToken().length > 0 ? @"已配置" : @"未配置（可选）";
+    if (_onlineSubtitleStatus.length > 0) {
+      [rows addObject:@{@"title":_onlineSubtitleStatus, @"info":@YES}];
+    }
+    [rows addObject:@{
+      @"title":[NSString stringWithFormat:@"关键词：%@", effectiveQuery.length > 0 ? effectiveQuery : @"未识别（点击输入）"],
+      @"action":@"onlineEditQuery",
+    }];
+    [rows addObject:@{
+      @"title":_onlineSubtitleSearching ? @"正在搜索…" : @"重新搜索",
+      @"action":@"onlineSearch",
+      @"disabled":@(_onlineSubtitleSearching),
+    }];
+    NSMutableSet<NSNumber *> *displayedOnlineTokens = [NSMutableSet new];
+    for (NSDictionary *item in _onlineSubtitleItems ?: @[]) {
+      NSString *itemId = item[@"id"];
+      NSNumber *track = itemId.length ? _onlineSubtitleTracks[itemId] : nil;
+      if (track) [displayedOnlineTokens addObject:track];
+      BOOL isCur = track && [track isEqual:currentSlotToken];
+      BOOL isOth = track && [track isEqual:otherSlotToken];
+      NSString *meta = item[@"meta"] ?: @"网络字幕";
+      if (isOth) {
+        meta = [meta stringByAppendingString:(_subtitleSlotIndex == 0 ? @" · 副字幕使用中" : @" · 主字幕使用中")];
+      }
+      [rows addObject:@{
+        @"title":item[@"name"] ?: @"网络字幕",
+        @"subtitle":meta,
+        @"onlineItem":item,
+        @"selected":@(isCur),
+        @"disabled":@(_onlineSubtitleSearching),
+      }];
+    }
+    for (NSNumber *token in mountedOnlineTokens) {
+      if ([displayedOnlineTokens containsObject:token]) continue;
+      NSDictionary *file = _subtitleTrackFiles[token];
+      BOOL isCur = [token isEqual:currentSlotToken];
+      BOOL isOth = [token isEqual:otherSlotToken];
+      NSString *suffix = isOth ? (_subtitleSlotIndex == 0 ? @"（副字幕使用中）" : @"（主字幕使用中）") : @"";
+      [rows addObject:@{
+        @"title":[NSString stringWithFormat:@"%@%@", file[@"name"] ?: @"网络字幕", suffix],
+        @"track":token,
+        @"selected":@(isCur),
+      }];
+    }
+    [rows addObject:@{
+      @"title":[NSString stringWithFormat:@"ASSRT Token：%@", tokenState],
+      @"action":@"onlineConfigAssrt",
+    }];
   } else if ([_subtitlePanelPage isEqualToString:@"ai"]) {
     if (aiBannerText.length > 0) [rows addObject:@{@"title":aiBannerText, @"info":@YES}];
     NSString *asrTitle = [OrvexAISubtitleBridge selectedModelTitle];
@@ -5210,7 +5282,7 @@ static NSString *OrvexFormatRateValue(float rate)
   }
 
   CGFloat totalContentHeight = 0;
-  for (NSDictionary *r in rows) totalContentHeight += (r[@"candidate"] ? 78.0 : 50.0);
+  for (NSDictionary *r in rows) totalContentHeight += (r[@"candidate"] ? 78.0 : (r[@"onlineItem"] ? 74.0 : 50.0));
   CGFloat statusHeight = ([_subtitlePanelPage isEqualToString:@"local"] && _subtitleDirectoryStatus.length) ? 44.0 : 0.0;
   CGFloat height = MIN(50.0 + statusHeight + totalContentHeight + 10.0, CGRectGetHeight(safe));
   // Even a full-height local child leaves a visible parent strip, never a page replacement.
@@ -5227,7 +5299,7 @@ static NSString *OrvexFormatRateValue(float rate)
   back.accessibilityIdentifier = @"subtitle-child-collapse";
   back.frame = CGRectMake(6, 3, width - 12, 44);
   UIButtonConfiguration *header = [UIButtonConfiguration plainButtonConfiguration];
-  BOOL showSlotSuffix = ([_subtitlePanelPage isEqual:@"local"] || [_subtitlePanelPage isEqual:@"ai"]);
+  BOOL showSlotSuffix = ([_subtitlePanelPage isEqual:@"local"] || [_subtitlePanelPage isEqual:@"online"] || [_subtitlePanelPage isEqual:@"ai"]);
   header.title = showSlotSuffix
       ? [NSString stringWithFormat:@"%@ · %@", titles[pageIndex], _subtitleSlotIndex == 1 ? @"副字幕" : @"主字幕"]
       : titles[pageIndex];
@@ -5253,6 +5325,7 @@ static NSString *OrvexFormatRateValue(float rate)
   __block CGFloat rowY = 0;
   [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
     CGFloat itemHeight = row[@"candidate"] ? 78 : 50;
+    if (row[@"onlineItem"]) itemHeight = 74;
     CGRect frame = CGRectMake(4, rowY, width - 24, itemHeight - 2); rowY += itemHeight;
     if ([row[@"action"] isEqualToString:@"smart"]) {
       UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(frame.origin.x + 12, frame.origin.y, frame.size.width - 76, 48)];
@@ -5280,7 +5353,7 @@ static NSString *OrvexFormatRateValue(float rate)
     button.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
     [button setTitleColor:([row[@"destructive"] boolValue] ? UIColor.systemRedColor : OrvexSubtitleForeground(NO)) forState:UIControlStateNormal];
     if ([row[@"destructive"] boolValue]) [button setTitleColor:UIColor.tertiaryLabelColor forState:UIControlStateDisabled];
-    button.accessibilityIdentifier = [@"subtitle-child-" stringByAppendingString:row[@"candidate"] ?: row[@"action"] ?: row[@"page"] ?: @"info"];
+    button.accessibilityIdentifier = [@"subtitle-child-" stringByAppendingString:row[@"onlineItem"] ? ([@"online-" stringByAppendingString:row[@"onlineItem"][@"id"] ?: @"item"]) : (row[@"candidate"] ?: row[@"action"] ?: row[@"page"] ?: @"info")];
     if (row[@"candidate"]) {
       UIButtonConfiguration *candidate = [UIButtonConfiguration plainButtonConfiguration];
       candidate.title = [NSString stringWithFormat:@"%@%@%@", prefix, [row[@"recommended"] boolValue] ? @"推荐 · " : @"", label];
@@ -5290,6 +5363,18 @@ static NSString *OrvexFormatRateValue(float rate)
         NSMutableDictionary *attrs = [incoming mutableCopy]; attrs[NSForegroundColorAttributeName] = OrvexSubtitleForeground(YES); return attrs;
       }; candidate.contentInsets = NSDirectionalEdgeInsetsMake(6, 8, 6, 8);
       button.configuration = candidate; button.titleLabel.numberOfLines = 2;
+    } else if (row[@"onlineItem"]) {
+      UIButtonConfiguration *onlineCfg = [UIButtonConfiguration plainButtonConfiguration];
+      onlineCfg.title = [NSString stringWithFormat:@"%@%@", prefix, label];
+      onlineCfg.subtitle = row[@"subtitle"] ?: @"网络字幕";
+      onlineCfg.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
+      onlineCfg.baseForegroundColor = OrvexSubtitleForeground(NO);
+      onlineCfg.subtitleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
+        NSMutableDictionary *attrs = [incoming mutableCopy]; attrs[NSForegroundColorAttributeName] = OrvexSubtitleForeground(YES); return attrs;
+      };
+      onlineCfg.contentInsets = NSDirectionalEdgeInsetsMake(6, 8, 6, 8);
+      button.configuration = onlineCfg;
+      button.titleLabel.numberOfLines = 2;
     }
     button.accessibilityLabel = row[@"candidate"] ? [NSString stringWithFormat:@"%@%@，%@", [row[@"recommended"] boolValue] ? @"推荐，" : @"", label, row[@"reason"]] : label;
     button.accessibilityTraits |= [row[@"selected"] boolValue] ? UIAccessibilityTraitSelected : 0;
@@ -5304,6 +5389,10 @@ static NSString *OrvexFormatRateValue(float rate)
         [owner requestOverlayControl:@"subtitleTrack" value:[row[@"track"] stringValue]];
 #endif
       } else if (row[@"page"]) [owner showSubtitlePanelPage:row[@"page"]];
+      else if (row[@"onlineItem"]) [owner selectOnlineSubtitleItem:row[@"onlineItem"]];
+      else if ([row[@"action"] isEqualToString:@"onlineEditQuery"]) [owner promptOnlineSubtitleQuery];
+      else if ([row[@"action"] isEqualToString:@"onlineSearch"]) [owner searchOnlineSubtitlesWithQuery:nil];
+      else if ([row[@"action"] isEqualToString:@"onlineConfigAssrt"]) [owner promptOnlineSubtitleAssrtToken];
       else if ([row[@"action"] isEqualToString:@"scan"]) [owner scanSubtitleDirectory];
       else if ([row[@"action"] isEqualToString:@"import"]) [owner requestOverlayControl:@"externalSubtitlePick" value:@""];
       else if ([row[@"action"] isEqualToString:@"cycleFontScale"]) {
@@ -5726,6 +5815,10 @@ static NSString *OrvexFormatRateValue(float rate)
     if (!_subtitleTrackFiles) _subtitleTrackFiles = [NSMutableDictionary new];
     if (_pendingSubtitleFileURL) _subtitleTrackFiles[@(actual)] = @{@"url":_pendingSubtitleFileURL,
       @"name":_pendingSubtitleFileName ?: @"字幕", @"route":_pendingSubtitleRoute ?: @"import"};
+    if ([_pendingSubtitleRoute isEqualToString:@"online"] && _pendingOnlineSubtitleId.length) {
+      if (!_onlineSubtitleTracks) _onlineSubtitleTracks = [NSMutableDictionary new];
+      _onlineSubtitleTracks[_pendingOnlineSubtitleId] = @(actual);
+    }
     if (_pendingSubtitleRemember && !_pendingSubtitleRestore && _subtitleSlotIndex == 0) [self rememberSubtitleTrack:actual];
     [self finishExternalSubtitleRequest:requestId error:nil value:candidate]; return;
   }
@@ -7634,7 +7727,7 @@ static NSString *OrvexFormatRateValue(float rate)
 #endif
   _pendingSubtitleApplied = NO;
   _pendingSubtitleBaseline = nil;
-  _pendingSubtitleFileURL = nil; _pendingSubtitleFileName = nil; _pendingSubtitleRoute = nil;
+  _pendingSubtitleFileURL = nil; _pendingSubtitleFileName = nil; _pendingSubtitleRoute = nil; _pendingOnlineSubtitleId = nil;
   _pendingSubtitleRemember = NO; _pendingSubtitleRestore = NO;
   UIDocumentPickerViewController *picker = _subtitleDocumentPicker;
   _subtitleDocumentPicker = nil;
@@ -7675,13 +7768,19 @@ static NSString *OrvexFormatRateValue(float rate)
   _pendingSubtitleRegistered = NO;
   _pendingSubtitleApplied = NO;
   _pendingSubtitleRemember = NO; _pendingSubtitleRestore = NO;
+  NSString *finishedRoute = _pendingSubtitleRoute;
   _pendingSubtitleBaseline = nil;
   _pendingSubtitleFileURL = nil; _pendingSubtitleFileName = nil; _pendingSubtitleRoute = nil;
+  _pendingOnlineSubtitleId = nil;
   _pendingSubtitleCandidate = nil;
   _pendingSubtitleRequestId = nil;
   _pendingSubtitleSessionId = nil;
   _pendingSubtitleGeneration = 0;
-  _subtitleDirectoryStatus = error.length ? error : (_subtitleMemoryWarning ?: @"已应用所选字幕");
+  if ([finishedRoute isEqualToString:@"online"]) {
+    _onlineSubtitleStatus = error.length ? error : (_subtitleMemoryWarning ?: @"已加载并启用网络字幕");
+  } else {
+    _subtitleDirectoryStatus = error.length ? error : (_subtitleMemoryWarning ?: @"已应用所选字幕");
+  }
   [self renderSubtitlePanel];
   _activeControlType = @"externalSubtitlePick";
   [self emitControlEvent:error.length ? @"controlFailed" : @"controlApplied"
@@ -7698,6 +7797,208 @@ static NSString *OrvexFormatRateValue(float rate)
       [self emitTrackSnapshot];
     });
   }
+}
+
+- (NSString *)effectiveOnlineSubtitleQuery
+{
+  if (_onlineSubtitleQuery.length > 0) return _onlineSubtitleQuery;
+  return OrvexOnlineSubtitleDefaultQuery(_displayTitle, _mediaName);
+}
+
+- (void)searchOnlineSubtitlesWithQuery:(nullable NSString *)customQuery
+{
+  if (_player == nil || _player.media == nil) return;
+  if (customQuery != nil) {
+    _onlineSubtitleQuery = [customQuery stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  }
+  NSString *query = [self effectiveOnlineSubtitleQuery];
+  _onlineSubtitleSearched = YES;
+  if (!query.length) {
+    _onlineSubtitleSearching = NO;
+    _onlineSubtitleItems = @[];
+    _onlineSubtitleStatus = @"无法识别剧集名，请点击关键词手动输入";
+    [self renderSubtitlePanel];
+    return;
+  }
+  _onlineSubtitleQuery = query;
+  _onlineSubtitleSearching = YES;
+  _onlineSubtitleSearchGeneration += 1;
+  _onlineSubtitleStatus = [NSString stringWithFormat:@"正在搜索「%@」…", query];
+  [self renderSubtitlePanel];
+
+  NSUInteger generation = _viewGeneration;
+  NSString *session = [_sessionId copy];
+  NSUInteger searchGen = _onlineSubtitleSearchGeneration;
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  OrvexOnlineSubtitleSearch(query, ^(NSArray<NSDictionary *> *items, NSString * _Nullable error) {
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session] ||
+        owner->_onlineSubtitleSearchGeneration != searchGen || !owner->_player.media) return;
+    owner->_onlineSubtitleSearching = NO;
+    owner->_onlineSubtitleItems = items ?: @[];
+    if (owner->_onlineSubtitleItems.count > 0) {
+      owner->_onlineSubtitleStatus = nil;
+    } else {
+      owner->_onlineSubtitleStatus = error.length
+          ? error
+          : [NSString stringWithFormat:@"未找到「%@」相关字幕，可点击关键词修改重试", query];
+    }
+    if ([owner->_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+      [owner renderSubtitlePanel];
+    }
+  });
+}
+
+- (void)selectOnlineSubtitleItem:(NSDictionary *)item
+{
+  if (![item isKindOfClass:NSDictionary.class] || _player == nil || _player.media == nil) return;
+  NSString *itemId = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : @"";
+  NSNumber *loaded = itemId.length ? _onlineSubtitleTracks[itemId] : nil;
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+  NSURL *loadedCopy = _subtitleTrackFiles[loaded ?: @0][@"url"];
+  if (loaded && loadedCopy && [loaded isEqual:[[self modernProductionTracks] verifiedSubtitleTokenForCopiedURL:loadedCopy]]) {
+    [self selectSubtitleTokenForCurrentSlot:loaded];
+    _onlineSubtitleStatus = @"已应用所选网络字幕";
+    [self renderSubtitlePanel];
+    return;
+  }
+#endif
+  if (_onlineSubtitleSearching) return;
+  if (_subtitleDirectoryQuarantined) {
+    _onlineSubtitleStatus = @"先前字幕轨道尚未确认，请重新打开本视频后再试";
+    [self renderSubtitlePanel];
+    return;
+  }
+  if (![self subtitleExternalActionsAllowed]) {
+    _onlineSubtitleStatus = _subtitleInventoryResolved ? @"当前无法加载外挂字幕" : @"正在确认内置字幕，请稍后重试";
+    [self renderSubtitlePanel];
+    return;
+  }
+  if (_pendingSubtitleRequestId.length > 0) {
+    _onlineSubtitleStatus = @"已有字幕正在加载，请稍候";
+    [self renderSubtitlePanel];
+    return;
+  }
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+  if (![self modernTrackWritesAvailable] || [self modernSubtitleMutationInProgress]) {
+    _onlineSubtitleStatus = @"请等待上一项轨道操作完成";
+    [self renderSubtitlePanel];
+    return;
+  }
+#endif
+  _onlineSubtitleSearching = YES;
+  _onlineSubtitleSearchGeneration += 1;
+  _onlineSubtitleStatus = [NSString stringWithFormat:@"正在下载「%@」…", item[@"name"] ?: @"字幕"];
+  [self renderSubtitlePanel];
+
+  NSUInteger generation = _viewGeneration;
+  NSString *session = [_sessionId copy];
+  NSUInteger searchGen = _onlineSubtitleSearchGeneration;
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  OrvexOnlineSubtitleDownload(item, ^(NSURL * _Nullable fileURL, NSString * _Nullable error) {
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session] ||
+        owner->_onlineSubtitleSearchGeneration != searchGen || !owner->_player.media) return;
+    owner->_onlineSubtitleSearching = NO;
+    if (error.length || !fileURL) {
+      owner->_onlineSubtitleStatus = error.length ? error : @"字幕下载失败";
+      [owner renderSubtitlePanel];
+      return;
+    }
+    if (owner->_pendingSubtitleRequestId.length > 0 || owner->_subtitleDirectoryQuarantined ||
+        ![owner subtitleExternalActionsAllowed]) {
+      owner->_onlineSubtitleStatus = @"字幕加载状态已变化，请重试";
+      [owner renderSubtitlePanel];
+      return;
+    }
+    owner->_subtitleRestorePending = NO;
+    [owner invalidateSubtitleDirectoryContext:YES];
+    owner->_subtitleManualIntent = YES;
+    owner->_subtitleIntentRevision += 1;
+    owner->_subtitleDirectoryToken = nil;
+    owner->_pendingSubtitleRequestId = [@"online-" stringByAppendingString:NSUUID.UUID.UUIDString];
+    owner->_pendingSubtitleSessionId = [session copy];
+    owner->_pendingSubtitleGeneration = generation;
+    owner->_pendingSubtitleIntent = owner->_subtitleIntentRevision;
+    owner->_pendingSubtitleRemember = (owner->_subtitleSlotIndex == 0);
+    owner->_pendingSubtitleRestore = NO;
+    owner->_pendingSubtitleRoute = @"online";
+    owner->_pendingSubtitleFileName = [item[@"name"] isKindOfClass:NSString.class] && [item[@"name"] length]
+        ? item[@"name"] : @"网络字幕";
+    owner->_pendingOnlineSubtitleId = itemId;
+    owner->_onlineSubtitleStatus = @"正在挂载字幕…";
+    [owner renderSubtitlePanel];
+    [owner importExternalSubtitleAtURL:fileURL directoryScope:nil];
+  });
+}
+
+- (void)promptOnlineSubtitleQuery
+{
+  UIViewController *presenter = [self topViewController];
+  if (!presenter || presenter.presentedViewController != nil) return;
+  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"搜索网络字幕"
+                                                                 message:@"输入剧集名、英文名或集数关键词"
+                                                          preferredStyle:UIAlertControllerStyleAlert];
+  NSString *currentQuery = [self effectiveOnlineSubtitleQuery];
+  [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+    textField.text = currentQuery;
+    textField.placeholder = @"例如：名侦探柯南 723";
+    textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    textField.returnKeyType = UIReturnKeySearch;
+  }];
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  __weak UIAlertController *weakAlert = alert;
+  NSUInteger generation = _viewGeneration;
+  NSString *session = [_sessionId copy];
+  [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"搜索" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    UIAlertController *a = weakAlert;
+    if (!owner || !a || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+    NSString *text = a.textFields.firstObject.text ?: @"";
+    [owner searchOnlineSubtitlesWithQuery:text];
+  }]];
+  [presenter presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)promptOnlineSubtitleAssrtToken
+{
+  UIViewController *presenter = [self topViewController];
+  if (!presenter || presenter.presentedViewController != nil) return;
+  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"配置 ASSRT Token（可选）"
+                                                                 message:@"已内置免配置迅雷字幕源；填入 assrt.net Token 可额外扩充日漫/冷门番外挂字幕搜索结果"
+                                                          preferredStyle:UIAlertControllerStyleAlert];
+  NSString *existing = OrvexOnlineSubtitleReadAssrtToken();
+  [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+    textField.text = existing;
+    textField.placeholder = @"留空则仅使用迅雷公开字幕源";
+    textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    textField.autocorrectionType = UITextAutocorrectionTypeNo;
+    textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+  }];
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  __weak UIAlertController *weakAlert = alert;
+  [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+  if (existing.length > 0) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"清除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+      OrvexOnlineSubtitleWriteAssrtToken(nil);
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (owner) {
+        owner->_onlineSubtitleStatus = @"已清除 ASSRT Token";
+        [owner renderSubtitlePanel];
+      }
+    }]];
+  }
+  [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    UIAlertController *a = weakAlert;
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || !a) return;
+    NSString *token = [a.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    OrvexOnlineSubtitleWriteAssrtToken(token);
+    owner->_onlineSubtitleStatus = token.length ? @"ASSRT Token 已保存，点击重新搜索生效" : @"已清除 ASSRT Token";
+    [owner renderSubtitlePanel];
+  }]];
+  [presenter presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)importExternalSubtitleAtURL:(NSURL *)url
@@ -7847,7 +8148,9 @@ static NSString *OrvexFormatRateValue(float rate)
       }
       strongSelf->_pendingSubtitleRegistered = YES;
       strongSelf->_pendingSubtitleFileURL = destination;
-      if (!strongSelf->_pendingSubtitleRestore) strongSelf->_pendingSubtitleFileName = url.lastPathComponent;
+      if (!strongSelf->_pendingSubtitleRestore && ![strongSelf->_pendingSubtitleRoute isEqualToString:@"online"]) {
+        strongSelf->_pendingSubtitleFileName = url.lastPathComponent;
+      }
       strongSelf->_externalSubtitleDirectoryURL = sessionDirectory;
       if (strongSelf->_externalSubtitleURLs == nil) strongSelf->_externalSubtitleURLs = [NSMutableArray new];
       [strongSelf->_externalSubtitleURLs addObject:destination];
@@ -8297,8 +8600,9 @@ static NSString *OrvexFormatRateValue(float rate)
     [audioTracks addObject:@{@"id": row[@"id"], @"name": [row[@"name"] length] ? row[@"name"] : @"音轨"}];
   for (NSDictionary *row in [owner rowsForSubtitles:YES]) {
     NSDictionary *trackedFile = _subtitleTrackFiles[row[@"id"]];
-    NSString *aiTitle = [trackedFile[@"route"] isEqual:@"ai"] ? trackedFile[@"name"] : nil;
-    [subtitleTracks addObject:@{@"id": row[@"id"], @"name": aiTitle.length ? aiTitle : ([row[@"name"] length] ? row[@"name"] : @"字幕")}];
+    NSString *customTitle = ([trackedFile[@"route"] isEqual:@"ai"] || [trackedFile[@"route"] isEqual:@"online"])
+        ? trackedFile[@"name"] : nil;
+    [subtitleTracks addObject:@{@"id": row[@"id"], @"name": customTitle.length ? customTitle : ([row[@"name"] length] ? row[@"name"] : @"字幕")}];
   }
   // A track can disappear during the separate backend inventory reads.
   if ((selectedAudio.intValue >= 0 && ![[audioTracks valueForKey:@"id"] containsObject:selectedAudio]) ||
@@ -9149,6 +9453,9 @@ static NSString *OrvexFormatRateValue(float rate)
   _subtitleMemoryKey = nil; _subtitleRestoreRecord = nil; _subtitleRestorePending = NO;
   _subtitleInventoryResolved = NO; _embeddedSubtitleTracks = nil; _subtitleTrackFiles = nil;
   _subtitleSlotIndex = 0; _primarySubtitleToken = nil; _secondarySubtitleToken = nil; _lastSyncedObservedSubtitles = nil;
+  _onlineSubtitleQuery = nil; _onlineSubtitleStatus = nil; _onlineSubtitleItems = nil;
+  _onlineSubtitleTracks = nil; _pendingOnlineSubtitleId = nil;
+  _onlineSubtitleSearched = NO; _onlineSubtitleSearching = NO; _onlineSubtitleSearchGeneration += 1;
   VLCMediaPlayer *playerToStop = nil;
   _avResyncGeneration += 1;
   @synchronized(self) {

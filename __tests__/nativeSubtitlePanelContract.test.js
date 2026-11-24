@@ -108,3 +108,21 @@ test('recommendation reasons are visible but selection remains the guarded manua
   expect(load).toContain('_subtitleDirectoryToken = nil');
   expect(load).not.toContain('_subtitleDirectoryTrust = nil');
 });
+
+test('online subtitle search supports both primary and secondary slots and uses isolated route', () => {
+  const serviceHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.h'), 'utf8');
+  expect(serviceHeader).toContain('api-shoulei-ssl.xunlei.com/oracle/subtitle');
+  expect(serviceHeader).toContain('api.assrt.net/v1/sub/search');
+  expect(serviceHeader).toContain('OrvexOnlineSubtitleDownload');
+  expect(source).toContain('#import "OrvexOnlineSubtitleService.h"');
+  const panel = method('- (void)renderSubtitlePanel\n');
+  for (const token of ['onlineEditQuery', 'onlineSearch', 'onlineConfigAssrt', 'selectOnlineSubtitleItem:', 'promptOnlineSubtitleQuery']) {
+    expect(panel).toContain(token);
+  }
+  expect(panel).toContain('[_subtitlePanelPage isEqual:@"online"]');
+  const selectOnline = method('- (void)selectOnlineSubtitleItem:');
+  expect(selectOnline).toContain('OrvexOnlineSubtitleDownload');
+  expect(selectOnline).toContain('_pendingSubtitleRoute = @"online"');
+  expect(selectOnline).toContain('_pendingSubtitleRemember = (owner->_subtitleSlotIndex == 0)');
+  expect(selectOnline).toContain('importExternalSubtitleAtURL:fileURL directoryScope:nil');
+});

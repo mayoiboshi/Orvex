@@ -2,11 +2,11 @@
 
 - 等级及依据：L；横跨 VLCKit 4.x 双轨渲染 API（`selectTextTracks:` / `currentSubTitleFontScale` / 自由类型字体与边距选项）、播放器两级原生悬浮菜单重构、RN/原生设置持久化以及外部网络字幕接口搜索下载缓存。
 - 状态：开发中
-- 当前阶段：Phase 1（扁平化菜单 + 主副双字幕 + 本地字幕统一）
+- 当前阶段：Phase 2（网络字幕搜索与主副槽位挂载）
 - 工作树/分支/基线：`feature/subtitle-system-v2`（基于 `main` @ `33af926`）
 - 负责人及并发占用：单线程执行
 - 阻碍：无
-- 下一步：完成 Phase 1 实现、合约测试更新、`make check` 与真机安装，交用户验证扁平菜单与主副双字幕后再进入 Phase 2。
+- 下一步：完成 Phase 2 真机验收后进入 Phase 3（完整字幕样式配置与设置页同步）。
 
 ## 需求与验收标准
 
@@ -32,12 +32,13 @@
 
 ## 分阶段实施计划
 
-- [ ] **Phase 1**：扁平化字幕菜单 + 顶部 `主 | 副` 切换 + VLCKit 4.x 主副双字幕引擎 + 统一 `本地字幕`（解除内置字幕阻塞）+ 基础实时字号/延迟调整 + 合约测试更新。
-- [ ] **Phase 2**：`OrvexOnlineSubtitleService`（迅雷公开直链 + 可选 ASSRT Token 搜索/下载）+ 设置页 ASSRT Token 配置 + 播放器「网络字幕搜索」二级菜单。
+- [x] **Phase 1**：扁平化字幕菜单 + 顶部 `主 | 副` 切换 + VLCKit 4.x 主副双字幕引擎 + 统一 `本地字幕`（解除内置字幕阻塞）+ 基础实时字号/延迟调整 + 合约测试更新。
+- [x] **Phase 2**：`OrvexOnlineSubtitleService`（迅雷公开直链 + 可选 ASSRT Token 搜索/下载）+ 播放器内嵌关键词修改与 ASSRT Token 配置 + 「网络字幕搜索」主副双槽位下载挂载与记忆。
 - [ ] **Phase 3**：全局字幕样式存储与设置页分组 + 完整字号/位置/字体/颜色描边选项 + 无缝生效链路。
 
 ## 验收与交接
 
 | 标准/场景 | 环境与版本 | 准确命令/操作 | 通过/失败/未验证 | 截图或报告链接 |
 | --- | --- | --- | --- | --- |
-| Phase 1 静态检查与真机安装 | — | `make check` / `xcodebuild` | 进行中 | — |
+| Phase 1 静态检查与真机安装 | iPhone 17 Pro Max (`OrvexRN-Test`) | `make check` / `xcodebuild` / `devicectl install` | 通过 | commits `b4a9b3d`, `b71c0e50` |
+| Phase 2 静态检查与真机安装 | iPhone 17 Pro Max (`OrvexRN-Test`) | `make check` / `xcodebuild` / `devicectl install` | 进行中 | — |
