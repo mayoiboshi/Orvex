@@ -5669,6 +5669,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _videoView.transform = CGAffineTransformIdentity;
   [_videoView setNeedsLayout];
   [_videoView layoutIfNeeded];
+  [self layoutOverlayControls];
+  OrvexRefreshManagedGlassDescendants(self->_controlsContainer);
   [self layoutVolumeFeedback];
   _lastFullscreenVideoSize = host.bounds.size;
 #if ORVEX_TEST_DIAGNOSTICS
@@ -5720,6 +5722,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self layoutIfNeeded];
   [_videoView setNeedsLayout];
   [_videoView layoutIfNeeded];
+  [self layoutOverlayControls];
+  OrvexRefreshManagedGlassDescendants(self->_controlsContainer);
 #if ORVEX_TEST_DIAGNOSTICS
   OrvexTraceManagedGlassDescendants(_controlsContainer, OrvexGlassTraceReturnHost, nullptr);
   OrvexGlassTraceFlush();
@@ -6174,7 +6178,6 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _fullscreenControlsAnimationGeneration += 1;
   [_controlsContainer.layer removeAllAnimations];
   [UIView performWithoutAnimation:^{
-    if (changed) OrvexInvalidateManagedGlassDescendants(self->_controlsContainer);
     self->_controlsContainer.alpha = 1;
     self->_controlsContainer.hidden = !visible;
     self->_controlsContainer.userInteractionEnabled = visible;

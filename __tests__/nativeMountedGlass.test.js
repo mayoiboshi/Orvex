@@ -25,6 +25,7 @@ test('first native effect waits for window and nonzero geometry, then applies me
   expect(helper).toContain('self.window != nil && CGRectGetWidth(self.bounds) > 0 && CGRectGetHeight(self.bounds) > 0');
   expect(helper).toContain('return [self initWithEffect:nil]');
   expect(helper).toContain('_materialWindow != self.window');
+  expect(helper).toContain('if (_materialState.enabled && _materialState.applied && !attachmentChanged && geometryReady)');
   expect(helper).toContain('[UIView performWithoutAnimation:^{\n      [super setEffect:nil];\n      [super setEffect:OrvexRegularGlassEffect()]');
   expect(helper).toContain('- (void)didMoveToWindow');
   expect(helper).toContain('- (void)layoutSubviews');

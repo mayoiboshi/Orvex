@@ -28,7 +28,7 @@ test('first show and retained reopen reuse the same bounded setter and timer', (
   expect(show).toContain('scheduledTimerWithTimeInterval:3.0');
   expect(show).toContain('!_portraitSettingsOpen && _controlPopover == nil && _episodePickerOverlay == nil');
   expect(setter).toContain('BOOL changed = _controlsContainer.hidden == visible');
-  expect(setter).toContain('if (changed) OrvexInvalidateManagedGlassDescendants(self->_controlsContainer)');
+  expect(setter).not.toContain('OrvexInvalidateManagedGlassDescendants');
   expect(setter).toContain('OrvexRefreshManagedGlassDescendants(_controlsContainer)');
   expect(setter.indexOf('[self layoutOverlayControls]')).toBeLessThan(setter.indexOf('OrvexRefreshManagedGlassDescendants(_controlsContainer)'));
 });

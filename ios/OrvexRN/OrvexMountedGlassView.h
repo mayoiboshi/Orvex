@@ -138,8 +138,14 @@ static BOOL OrvexGlassPresentationReady(UIView *view)
 {
   BOOL attachmentChanged = _materialWindow != self.window;
   _materialWindow = self.window;
-  BOOL ready = self.window != nil && CGRectGetWidth(self.bounds) > 0 && CGRectGetHeight(self.bounds) > 0 &&
-      OrvexGlassPresentationReady(self);
+  BOOL geometryReady = self.window != nil && CGRectGetWidth(self.bounds) > 0 && CGRectGetHeight(self.bounds) > 0;
+  // Once mounted glass is active in the same window with valid bounds, do not
+  // tear down UIGlassEffect during transient controlsContainer fade/hide cycles;
+  // explicit route transitions still clear via invalidateMountedMaterial.
+  if (_materialState.enabled && _materialState.applied && !attachmentChanged && geometryReady) {
+    return;
+  }
+  BOOL ready = geometryReady && OrvexGlassPresentationReady(self);
   OrvexMountedGlassPolicy::Action action = _materialState.update(_materialState.enabled, ready, attachmentChanged);
   if (action == OrvexMountedGlassPolicy::Clear) {
     [super setEffect:nil];
