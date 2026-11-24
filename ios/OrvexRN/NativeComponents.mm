@@ -2583,6 +2583,7 @@ static NSString *OrvexFormatRateValue(float rate)
   NSInteger _gestureSpeedBaseIndex;
   NSInteger _gestureSpeedCurrentIndex;
   BOOL _gestureSpeedLockArmed;
+  NSUInteger _avResyncGeneration;
   UISelectionFeedbackGenerator *_speedSelectionFeedback;
   NSInteger _gestureAxis;
   CGPoint _gestureStartPoint;
@@ -2929,7 +2930,9 @@ static NSString *OrvexFormatRateValue(float rate)
       if (generation != self->_viewGeneration || ![sessionId isEqualToString:self->_sessionId] || self->_player.media == nil) return;
       if (preferredRateChanged) {
         self->_activeControlType = @"rate";
-        self->_player.rate = self->_preferredRate;
+        if (fabs(self->_player.rate - self->_preferredRate) > 0.01f) {
+          self->_player.rate = self->_preferredRate;
+        }
         float actualRate = self->_player.rate;
         BOOL applied = fabs(actualRate - self->_preferredRate) <= 0.01;
         [self emitControlEvent:applied ? @"controlApplied" : @"controlFailed"
@@ -3144,7 +3147,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [self hideSpeedBoostHUD];
     if (shouldLock) {
       _gestureTemporaryRateActive = NO;
-      _player.rate = chosenRate;
+      if (fabs(_player.rate - chosenRate) > 0.01f) _player.rate = chosenRate;
       _preferredRate = chosenRate;
       [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(chosenRate)] forState:UIControlStateNormal];
       self->_activeControlType = @"rate";
@@ -3152,14 +3155,43 @@ static NSString *OrvexFormatRateValue(float rate)
       NSString *lockedText = [NSString stringWithFormat:@"已锁定 %@×", OrvexFormatRateValue(chosenRate)];
       if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showTapTransportFeedback:lockedText];
       else [self showGestureFeedback:lockedText persistent:NO];
+      [self scheduleAudioVideoResyncIfNeeded];
     } else if (_gestureTemporaryRateActive) {
-      _player.rate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+      float restoreRate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+      if (fabs(_player.rate - restoreRate) > 0.01f) _player.rate = restoreRate;
       _gestureTemporaryRateActive = NO;
       NSString *restoredText = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(self->_player.rate)];
       if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showTapTransportFeedback:restoredText];
       else [self showGestureFeedback:restoredText persistent:NO];
+      [self scheduleAudioVideoResyncIfNeeded];
     }
   }
+}
+
+- (void)scheduleAudioVideoResyncIfNeeded
+{
+  _avResyncGeneration += 1;
+  NSUInteger resyncGen = _avResyncGeneration;
+  NSUInteger viewGen = _viewGeneration;
+  NSString *session = [_sessionId copy];
+  VLCMediaPlayer *player = _player;
+  NSTimeInterval manualSeekAt = _resumeManualSubmittedAt;
+  if (!player || !session.length) return;
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_avResyncGeneration != resyncGen ||
+        owner->_viewGeneration != viewGen || ![owner->_sessionId isEqualToString:session] ||
+        owner->_player != player || player.media == nil || !player.isPlaying || !player.isSeekable ||
+        owner->_isSeeking || owner->_gestureLongPressActive || owner->_naturalEndReached ||
+        owner->_resumeManualSubmittedAt != manualSeekAt) {
+      return;
+    }
+    int curMs = player.time.intValue;
+    if (curMs > 0) {
+      player.time = [VLCTime timeWithInt:curMs];
+    }
+  });
 }
 
 - (void)handleGesturePan:(UIPanGestureRecognizer *)recognizer
@@ -3363,9 +3395,15 @@ static NSString *OrvexFormatRateValue(float rate)
   [self hideSpeedBoostHUD];
   BOOL ownsCurrentSession = [self gestureSessionIsCurrent];
   if (restoreRate && ownsCurrentSession && _gestureTemporaryRateActive && _player != nil && _player.media != nil) {
-    _player.rate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+    float restoreTarget = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+    if (fabs(_player.rate - restoreTarget) > 0.01f) {
+      _player.rate = restoreTarget;
+    }
+    _gestureTemporaryRateActive = NO;
+    [self scheduleAudioVideoResyncIfNeeded];
+  } else {
+    _gestureTemporaryRateActive = NO;
   }
-  _gestureTemporaryRateActive = NO;
   _gestureSessionId = nil;
   _gestureViewGeneration = 0;
 }
@@ -7732,6 +7770,10 @@ static NSString *OrvexFormatRateValue(float rate)
   // Pinned VLC input.c loads automatic sidecars before playback. Disable only
   // that implicit scan: app-authorized directory/manual/remembered routes own slaves.
   [media addOption:@":sub-autodetect-file=0"];
+  if (url.isFileURL) {
+    [media addOption:@":file-caching=300"];
+    [media addOption:@":clock-jitter=0"];
+  }
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   media.delegate = self;
 #endif
@@ -8203,12 +8245,18 @@ static NSString *OrvexFormatRateValue(float rate)
         [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"不支持此播放速度"];
         return;
       }
-      self->_player.rate = rate.floatValue;
+      BOOL rateChanged = fabs(self->_player.rate - rate.floatValue) > 0.01f;
+      if (rateChanged) {
+        self->_player.rate = rate.floatValue;
+      }
       float actualRate = self->_player.rate;
       if (fabs(actualRate - rate.floatValue) > 0.01) {
         [self emitControlEvent:@"controlFailed" requestId:requestId value:OrvexFormatRateValue(actualRate) error:@"VLC 未应用所选速度"];
       } else {
         [self emitControlEvent:@"controlApplied" requestId:requestId value:OrvexFormatRateValue(actualRate) error:nil];
+        if (rateChanged && self->_player.isPlaying) {
+          [self scheduleAudioVideoResyncIfNeeded];
+        }
       }
       return;
     }
@@ -8508,6 +8556,13 @@ static NSString *OrvexFormatRateValue(float rate)
     [self stageEndedReplayPosition:(NSInteger)(slider.value * _player.media.length.intValue)];
     return;
   }
+  if (_isSeeking) {
+    if (_player.media != nil && _player.media.length.intValue > 0) {
+      NSInteger previewSec = MAX(0, llround(slider.value * (double)_player.media.length.intValue)) / 1000;
+      _timeLabel.text = [NSString stringWithFormat:@"%02ld:%02ld", (long)(previewSec / 60), (long)(previewSec % 60)];
+    }
+    return;
+  }
   if (_player.media != nil && _player.isSeekable && _player.media.length.intValue>0) {
     [self cancelPendingResumeForManualSeek];
 #if ORVEX_CANONICAL_ASS_SEEK
@@ -8524,7 +8579,11 @@ static NSString *OrvexFormatRateValue(float rate)
 
 - (void)endSeeking
 {
+  BOOL wasSeeking = _isSeeking;
   _isSeeking = NO;
+  if (wasSeeking) {
+    [self seekToValue:_timeline];
+  }
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
   else [self showInlineControlsAndScheduleHide];
 }
@@ -8618,7 +8677,8 @@ static NSString *OrvexFormatRateValue(float rate)
     case VLCMediaPlayerStatePlaying:
       [self advanceResumeRestoreObservedAt:0 position:0];
       if (!(UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && self->_gestureTemporaryRateActive) &&
-          fabs(self->_preferredRate - 1.0f) > 0.001f) {
+          fabs(self->_preferredRate - 1.0f) > 0.001f &&
+          fabs(self->_player.rate - self->_preferredRate) > 0.01f) {
         self->_activeControlType = @"rate";
         self->_player.rate = self->_preferredRate;
         float actualRate = self->_player.rate;
@@ -8782,6 +8842,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _subtitleMemoryKey = nil; _subtitleRestoreRecord = nil; _subtitleRestorePending = NO;
   _subtitleInventoryResolved = NO; _embeddedSubtitleTracks = nil; _subtitleTrackFiles = nil;
   VLCMediaPlayer *playerToStop = nil;
+  _avResyncGeneration += 1;
   @synchronized(self) {
     playerToStop = _player;
     _player = nil;
