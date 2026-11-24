@@ -377,7 +377,7 @@ static UIVisualEffect *OrvexSubtitleGlassEffect(void)
 {
   if (@available(iOS 26.0, *)) {
     UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-    effect.interactive = YES;
+    effect.interactive = NO;
     effect.tintColor = [UIColor colorWithWhite:0.08 alpha:0.68];
     return effect;
   }
@@ -388,7 +388,7 @@ static UIVisualEffect *OrvexSubtitleChildGlassEffect(void)
 {
   if (@available(iOS 26.0, *)) {
     UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-    effect.interactive = YES;
+    effect.interactive = NO;
     effect.tintColor = [UIColor colorWithWhite:0.06 alpha:0.78];
     return effect;
   }
@@ -399,6 +399,7 @@ static UIVisualEffect *OrvexSubtitleChildGlassEffect(void)
 // No panel-wide tint/black wash and no reduction of the effect view's alpha.
 static void OrvexSubtitleGlyphContrast(UIView *view, BOOL clearMaterial)
 {
+  if ([view isKindOfClass:OrvexSubtitleBarSlider.class]) return;
   if ([view isKindOfClass:UILabel.class] || [view isKindOfClass:UIImageView.class]) {
     view.layer.shadowColor = UIColor.blackColor.CGColor;
     view.layer.shadowOpacity = clearMaterial ? 0.85f : 0;
@@ -2743,6 +2744,8 @@ static NSString *OrvexFormatRateValue(float rate)
   NSNumber *_lastEnabledPrimaryToken;
   NSNumber *_lastEnabledSecondaryToken;
   BOOL _pickingOutlineColor;
+  NSDictionary *_lastOpenMemoryScope;
+  NSUInteger _subtitleStyleReloadGeneration;
 
 }
 
@@ -5198,10 +5201,10 @@ static NSString *OrvexFormatRateValue(float rate)
   if (!_subtitleChildGlass) {
     _subtitleChildGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexSubtitleChildGlassEffect()];
     _subtitleChildGlass.layer.cornerRadius = 24; _subtitleChildGlass.clipsToBounds = YES;
+    _subtitleChildGlass.contentView.clipsToBounds = YES;
     _subtitleChildGlass.accessibilityViewIsModal = YES;
     [_controlPopover addSubview:_subtitleChildGlass];
   }
-  [self updateControlGlass:_subtitleChildGlass];
   BOOL sameChildPage = [_subtitleChildGlass.accessibilityIdentifier isEqual:_subtitlePanelPage];
   UIScrollView *oldScroll = (UIScrollView *)[_subtitleChildGlass.contentView viewWithTag:201];
   CGPoint oldOffset = sameChildPage ? oldScroll.contentOffset : CGPointZero;
@@ -5360,6 +5363,7 @@ static NSString *OrvexFormatRateValue(float rate)
   }
   UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 50 + statusHeight, width - 16, height - 50 - statusHeight)];
   scroll.tag = 201;
+  scroll.clipsToBounds = YES;
   [content addSubview:scroll];
   scroll.contentSize = CGSizeMake(width - 16, totalContentHeight);
   if ([_subtitlePanelPage isEqualToString:@"style"]) {
@@ -5454,8 +5458,8 @@ static NSString *OrvexFormatRateValue(float rate)
     OrvexSubtitleBarSlider *posSlider = [[OrvexSubtitleBarSlider alloc] initWithFrame:CGRectMake(4, 110, innerW, 42)];
     posSlider.title = @"字幕位置";
     posSlider.minimumValue = 0.0f;
-    posSlider.maximumValue = 120.0f;
-    posSlider.stepValue = 10.0f;
+    posSlider.maximumValue = 240.0f;
+    posSlider.stepValue = 20.0f;
     posSlider.accessibilityIdentifier = @"subtitle-style-position";
     posSlider.valueFormatter = ^NSString *(float v) {
       NSInteger m = (NSInteger)llroundf(v);
@@ -5671,7 +5675,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [scroll addSubview:resetCard];
 
     UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(8, 474, MAX(0, innerW - 8), 28)];
-    hint.text = @"字号与延迟即时生效，颜色/位置/描边等将在重开或切集后生效";
+    hint.text = @"字号与延迟即时生效；位置/颜色/描边等会自动刷新画面（ASS 特效字幕由脚本控制）";
     hint.font = [UIFont systemFontOfSize:11];
     hint.textColor = OrvexSubtitleForeground(YES);
     hint.numberOfLines = 2;
@@ -6423,7 +6427,9 @@ static NSString *OrvexFormatRateValue(float rate)
     BOOL clearMaterial = NO;
     if (@available(iOS 26.0, *)) clearMaterial = !opaque;
     glass.overrideUserInterfaceStyle = clearMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-    glass.effect = opaque ? nil : (glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect());
+    if (opaque || glass.effect == nil) {
+      glass.effect = opaque ? nil : (glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect());
+    }
     glass.backgroundColor = opaque ? UIColor.secondarySystemGroupedBackgroundColor : UIColor.clearColor;
     [glass.contentView layoutIfNeeded];
     OrvexSubtitleGlyphContrast(glass.contentView, clearMaterial);
@@ -7632,11 +7638,37 @@ static NSString *OrvexFormatRateValue(float rate)
 #endif
 }
 
+- (void)scheduleReloadForSubtitleStyleChange
+{
+  if (_player.media == nil || _player.media.url == nil || _sessionId.length == 0) return;
+  _subtitleStyleReloadGeneration += 1;
+  NSUInteger reloadGen = _subtitleStyleReloadGeneration;
+  NSUInteger generation = _viewGeneration;
+  NSString *session = [_sessionId copy];
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session] ||
+        owner->_subtitleStyleReloadGeneration != reloadGen || owner->_player.media == nil ||
+        owner->_player.media.url == nil) return;
+    NSURL *url = owner->_player.media.url;
+    OrvexFolderScope *scope = owner->_folderPlaybackScope;
+    NSString *relPath = [owner->_relativePath copy];
+    NSString *mid = [owner->_mediaId copy];
+    NSString *sid = [owner->_sessionId copy];
+    NSDictionary *memScope = [owner->_lastOpenMemoryScope copy];
+    int curMs = MAX(0, owner->_player.time.intValue);
+    [owner openResolvedURL:url scope:scope sourceError:nil relativePath:relPath mediaId:mid
+                 sessionId:sid startPositionMs:curMs externalSource:(scope != nil) memoryScope:memScope];
+  });
+}
+
 - (void)applyLiveStyleOptionsToCurrentMedia
 {
   OrvexSubtitleStyle style = OrvexSubtitleStyleLoad();
   [self applySubtitleFontScale:style.fontScale];
   if (_player.media) OrvexApplySubtitleStyleOptions(_player.media);
+  [self scheduleReloadForSubtitleStyleChange];
 }
 
 - (void)presentSubtitleColorPickerForOutline:(BOOL)outline
@@ -7660,13 +7692,14 @@ static NSString *OrvexFormatRateValue(float rate)
   if (_pickingOutlineColor) style.outlineColorHex = hex;
   else style.textColorHex = hex;
   OrvexSubtitleStyleSave(style);
-  [self applyLiveStyleOptionsToCurrentMedia];
+  [self applySubtitleFontScale:style.fontScale];
   if ([_controlPopoverKind isEqualToString:@"subtitlePanel"]) [self renderSubtitlePanel];
 }
 
 - (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)viewController
 {
   [self colorPickerViewControllerDidSelectColor:viewController];
+  [self applyLiveStyleOptionsToCurrentMedia];
 }
 
 - (void)resetAllSubtitleStyleSettings
@@ -7677,6 +7710,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _activeControlType = @"subtitleDelay";
   [self emitControlEvent:@"controlRequested" requestId:@"" value:@"0" error:nil];
   [self renderSubtitlePanel];
+  [self scheduleReloadForSubtitleStyleChange];
   NSUInteger generation = _viewGeneration;
   NSString *session = [_sessionId copy];
   __weak RCTOrvexVLCPlayer *weakSelf = self;
@@ -8806,6 +8840,7 @@ static NSString *OrvexFormatRateValue(float rate)
   }
 
   [self releaseCurrentMedia];
+  _lastOpenMemoryScope = [memoryScope copy];
   _folderPlaybackScope = nextFolderScope;
   _externalSubtitleSessionFolderName = NSUUID.UUID.UUIDString.lowercaseString;
   _relativePath = relativePath;
@@ -9924,6 +9959,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _onlineSubtitleQuery = nil; _onlineSubtitleStatus = nil; _onlineSubtitleItems = nil;
   _onlineSubtitleTracks = nil; _pendingOnlineSubtitleId = nil;
   _onlineSubtitleSearched = NO; _onlineSubtitleSearching = NO; _onlineSubtitleSearchGeneration += 1;
+  _subtitleStyleReloadGeneration += 1;
   VLCMediaPlayer *playerToStop = nil;
   _avResyncGeneration += 1;
   @synchronized(self) {

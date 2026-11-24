@@ -49,7 +49,7 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleLoad(void)
   }
   if ([defaults objectForKey:OrvexSubtitleStyleMarginBottomKey] != nil) {
     NSInteger raw = [defaults integerForKey:OrvexSubtitleStyleMarginBottomKey];
-    style.marginBottom = MAX(0, MIN(120, raw));
+    style.marginBottom = MAX(0, MIN(240, raw));
   }
   if ([defaults objectForKey:OrvexSubtitleStyleOpacityKey] != nil) {
     float raw = [defaults floatForKey:OrvexSubtitleStyleOpacityKey];
@@ -80,7 +80,7 @@ static inline void OrvexSubtitleStyleSave(OrvexSubtitleStyle style)
 {
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
   [defaults setFloat:MAX(0.5f, MIN(2.0f, style.fontScale)) forKey:OrvexSubtitleStyleFontScaleKey];
-  [defaults setInteger:MAX(0, MIN(120, style.marginBottom)) forKey:OrvexSubtitleStyleMarginBottomKey];
+  [defaults setInteger:MAX(0, MIN(240, style.marginBottom)) forKey:OrvexSubtitleStyleMarginBottomKey];
   [defaults setFloat:MAX(0.3f, MIN(1.0f, style.opacity)) forKey:OrvexSubtitleStyleOpacityKey];
   [defaults setBool:style.bold forKey:OrvexSubtitleStyleBoldKey];
   [defaults setBool:style.italic forKey:OrvexSubtitleStyleItalicKey];
@@ -229,32 +229,33 @@ static inline void OrvexApplySubtitleStyleOptions(id _Nullable media)
     self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
     self.clipsToBounds = YES;
 
-    _lightTitleLabel = [self makeLabelAligned:NSTextAlignmentLeft color:[UIColor colorWithWhite:0.96 alpha:0.95]];
-    _lightValueLabel = [self makeLabelAligned:NSTextAlignmentRight color:[UIColor colorWithWhite:0.92 alpha:0.92]];
+    _lightTitleLabel = [self makeLabelAligned:NSTextAlignmentLeft color:[UIColor colorWithWhite:0.96 alpha:0.95] weight:UIFontWeightMedium];
+    _lightValueLabel = [self makeLabelAligned:NSTextAlignmentRight color:[UIColor colorWithWhite:0.92 alpha:0.92] weight:UIFontWeightMedium];
     [self addSubview:_lightTitleLabel];
     [self addSubview:_lightValueLabel];
 
     _fillClipView = [UIView new];
     _fillClipView.userInteractionEnabled = NO;
-    _fillClipView.backgroundColor = [UIColor colorWithWhite:0.98 alpha:0.94];
+    _fillClipView.backgroundColor = [UIColor colorWithWhite:0.98 alpha:0.95];
     _fillClipView.clipsToBounds = YES;
     [self addSubview:_fillClipView];
 
-    _darkTitleLabel = [self makeLabelAligned:NSTextAlignmentLeft color:[UIColor colorWithWhite:0.08 alpha:0.96]];
-    _darkValueLabel = [self makeLabelAligned:NSTextAlignmentRight color:[UIColor colorWithWhite:0.12 alpha:0.96]];
+    _darkTitleLabel = [self makeLabelAligned:NSTextAlignmentLeft color:[UIColor colorWithWhite:0.08 alpha:1.0] weight:UIFontWeightSemibold];
+    _darkValueLabel = [self makeLabelAligned:NSTextAlignmentRight color:[UIColor colorWithWhite:0.08 alpha:1.0] weight:UIFontWeightSemibold];
     [_fillClipView addSubview:_darkTitleLabel];
     [_fillClipView addSubview:_darkValueLabel];
   }
   return self;
 }
 
-- (UILabel *)makeLabelAligned:(NSTextAlignment)alignment color:(UIColor *)color
+- (UILabel *)makeLabelAligned:(NSTextAlignment)alignment color:(UIColor *)color weight:(UIFontWeight)weight
 {
   UILabel *label = [UILabel new];
   label.userInteractionEnabled = NO;
   label.textAlignment = alignment;
   label.textColor = color;
-  label.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightMedium];
+  label.font = [UIFont systemFontOfSize:13.5 weight:weight];
+  label.layer.shadowOpacity = 0;
   return label;
 }
 
