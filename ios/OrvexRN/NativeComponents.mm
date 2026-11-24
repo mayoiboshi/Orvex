@@ -370,12 +370,13 @@ static UIGlassEffect *OrvexRegularGlassEffect(void)
 
 #import "OrvexMountedGlassView.h"
 
-// Subtitle parent uses clear glass; its child is denser native regular glass.
+// Subtitle parent and child popovers use dark-tinted native regular glass for readability over bright video.
 static UIVisualEffect *OrvexSubtitleGlassEffect(void)
 {
   if (@available(iOS 26.0, *)) {
-    UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleClear];
+    UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
     effect.interactive = YES;
+    effect.tintColor = [UIColor colorWithWhite:0.08 alpha:0.68];
     return effect;
   }
   return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
@@ -386,6 +387,7 @@ static UIVisualEffect *OrvexSubtitleChildGlassEffect(void)
   if (@available(iOS 26.0, *)) {
     UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
     effect.interactive = YES;
+    effect.tintColor = [UIColor colorWithWhite:0.06 alpha:0.78];
     return effect;
   }
   return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
