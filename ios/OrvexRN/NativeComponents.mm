@@ -2725,6 +2725,11 @@ static NSString *OrvexFormatRateValue(float rate)
   NSString *_pendingSubtitleFileName;
   NSString *_pendingSubtitleRoute;
   NSString *_aiSubtitleStatusNotice;
+  NSInteger _subtitleSlotIndex;
+  NSNumber *_primarySubtitleToken;
+  NSNumber *_secondarySubtitleToken;
+  NSArray<NSNumber *> *_lastSyncedObservedSubtitles;
+  float _subtitleFontScale;
 
 }
 
@@ -2735,6 +2740,7 @@ static NSString *OrvexFormatRateValue(float rate)
     _props = defaultProps;
     _preferredFit = @"full";
     _currentFit = @"full";
+    _subtitleFontScale = 1.0f;
     _touchGesturesEnabled = YES;
     _playerVisible = YES;
     _audioSession = AVAudioSession.sharedInstance;
@@ -4828,6 +4834,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [self cancelPendingExternalSubtitlePicker];
   }
   if (_controlPopover == nil) return;
+  _subtitleSlotIndex = 0;
   [_controlPopover removeFromSuperview]; _controlPopover = nil; _controlPopoverGlass = nil; _subtitleChildGlass = nil; _subtitlePanelPage = nil; _controlPopoverKind = nil;
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
   else [self showInlineControlsAndScheduleHide];
@@ -4840,7 +4847,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [self hideVolumeFeedback];
   }
   if (!_isFullscreen || !_fullscreenPresented || _player.media == nil) return;
-  if (([page isEqual:@"directory"] || [page isEqual:@"import"]) && ![self subtitleExternalActionsAllowed]) return;
+  if ([page isEqual:@"local"] && ![self subtitleExternalActionsAllowed]) return;
   if (![_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
     [self closeControlPopover]; [self closeEpisodePickerOverlay];
     [_fullscreenHideTimer invalidate]; _fullscreenHideTimer = nil;
@@ -4868,7 +4875,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [host addSubview:_controlPopover];
   }
   BOOL openingPopover = (_subtitlePanelPage == nil);
-  if ([_subtitlePanelPage isEqualToString:@"directory"] && ![page isEqualToString:@"directory"]) {
+  if ([_subtitlePanelPage isEqualToString:@"local"] && ![page isEqualToString:@"local"]) {
     [self settleAppliedManualSubtitleBeforeDismiss];
     [self invalidateSubtitleDirectoryContext:YES];
     _subtitleDirectoryToken = nil;
@@ -4891,7 +4898,7 @@ static NSString *OrvexFormatRateValue(float rate)
     } completion:nil];
   }
   if (![previousPage isEqual:page]) {
-    NSArray *pages = @[@"settings", @"directory", @"import", @"ai"];
+    NSArray *pages = @[@"local", @"online", @"ai", @"style"];
     NSUInteger index = [pages indexOfObject:previousPage ?: @""];
     UIView *focus = [page isEqual:@"root"] ? [_controlPopoverGlass.contentView viewWithTag:100 + (index == NSNotFound ? 0 : index)] : [_subtitleChildGlass.contentView viewWithTag:200];
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, focus);
@@ -4905,12 +4912,112 @@ static NSString *OrvexFormatRateValue(float rate)
   UIView *host = _fullscreenController.view;
   CGRect safe = UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets);
   safe = CGRectInset(safe, 10, 10);
-  CGFloat width = MIN(286, CGRectGetWidth(safe));
-  CGFloat rowHeight = MAX(52, MIN(72, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize * 3));
-  NSArray *pages = @[@"settings", @"directory", @"import", @"ai"];
-  NSArray *titles = @[@"字幕设置", @"同目录字幕", @"导入字幕", @"AI 字幕"];
-  NSArray *symbols = @[@"captions.bubble", @"folder", @"doc.badge.plus", @"sparkles"];
-  CGFloat rootHeight = MIN(rowHeight * pages.count + 12, CGRectGetHeight(safe));
+  CGFloat width = MIN(300, CGRectGetWidth(safe));
+  CGFloat rowHeight = MAX(50, MIN(66, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize * 2.8));
+  CGFloat slotHeaderHeight = 50.0;
+  NSArray *pages = @[@"local", @"online", @"ai", @"style"];
+  NSArray *titles = @[@"本地字幕", @"网络字幕搜索", @"AI 字幕", @"字幕样式与同步"];
+  NSArray *symbols = @[@"folder", @"magnifyingglass", @"sparkles", @"textformat.size"];
+
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+  [self reconcileActiveSubtitleSlots];
+  NSArray<NSNumber *> *selectedSubtitles = [[self modernProductionTracks] observedSelectedSubtitleTokens];
+  NSNumber *currentSlotToken = [self activeObservedSubtitleTokenForSlot:_subtitleSlotIndex];
+  NSNumber *otherSlotToken = [self activeObservedSubtitleTokenForSlot:(_subtitleSlotIndex == 1 ? 0 : 1)];
+#else
+  int legacySelected = _player.currentVideoSubTitleIndex;
+  NSArray<NSNumber *> *selectedSubtitles = legacySelected >= 0 ? @[@(legacySelected)] : @[];
+  NSNumber *currentSlotToken = (_subtitleSlotIndex == 0 && legacySelected >= 0) ? @(legacySelected) : nil;
+  NSNumber *otherSlotToken = (_subtitleSlotIndex == 1 && legacySelected >= 0) ? @(legacySelected) : nil;
+#endif
+  BOOL currentSlotOff = (currentSlotToken == nil);
+
+  NSMutableArray<NSNumber *> *mountedAITokens = [NSMutableArray new];
+  NSMutableArray<NSNumber *> *mountedLocalTokens = [NSMutableArray new];
+  NSArray<NSNumber *> *sortedTrackTokens = [_subtitleTrackFiles.allKeys sortedArrayUsingSelector:@selector(compare:)];
+  NSDictionary *cachedAI = _player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url] : nil;
+  NSURL *cachedAIURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
+  NSNumber *cachedMountedAIToken = nil;
+  for (NSNumber *token in sortedTrackTokens) {
+    NSDictionary *tracked = _subtitleTrackFiles[token];
+    NSString *route = tracked[@"route"];
+    if ([route isEqual:@"ai"]) {
+      [mountedAITokens addObject:token];
+      NSURL *trackedURL = [tracked[@"url"] isKindOfClass:NSURL.class] ? tracked[@"url"] : nil;
+      if (cachedAIURL && trackedURL && [trackedURL.URLByStandardizingPath isEqual:cachedAIURL.URLByStandardizingPath]) {
+        cachedMountedAIToken = token;
+      }
+    } else if ([route isEqual:@"import"] || [route isEqual:@"directory"]) {
+      [mountedLocalTokens addObject:token];
+    }
+  }
+  BOOL cachedAIActive = cachedMountedAIToken && [cachedMountedAIToken isEqual:currentSlotToken];
+  BOOL aiGenerating = [OrvexAISubtitleBridge isGenerating];
+  NSDictionary *aiJob = [OrvexAISubtitleBridge jobStateDictionary];
+  NSString *aiStatusMessage = [aiJob[@"statusMessage"] isKindOfClass:NSString.class] ? aiJob[@"statusMessage"] : @"";
+  NSString *aiLastError = [aiJob[@"lastError"] isKindOfClass:NSString.class] ? aiJob[@"lastError"] : @"";
+  NSString *aiBannerText = aiGenerating
+      ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成 AI 字幕…")
+      : (_aiSubtitleStatusNotice.length ? _aiSubtitleStatusNotice : aiLastError);
+  NSString *aiMenuSubtitle = aiGenerating
+      ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成中…")
+      : (cachedAIURL != nil
+          ? [NSString stringWithFormat:@"%@ · 本地已保存", [OrvexAISubtitleBridge selectedModelTitle]]
+          : [OrvexAISubtitleBridge selectedModelTitle]);
+
+  NSString *localSubtitle = @"扫描同目录或导入文件";
+  if (!_subtitleInventoryResolved) {
+    localSubtitle = _subtitleParseRequested ? @"正在检测内置字幕…" : @"检测未完成，请重开菜单";
+  } else if (currentSlotToken && [mountedLocalTokens containsObject:currentSlotToken]) {
+    localSubtitle = _subtitleTrackFiles[currentSlotToken][@"name"] ?: @"本地字幕已启用";
+  } else if (_subtitleSmartMatching) {
+    localSubtitle = @"智能匹配已开启";
+  } else if (mountedLocalTokens.count > 0) {
+    localSubtitle = [NSString stringWithFormat:@"已加载 %lu 个本地字幕", (unsigned long)mountedLocalTokens.count];
+  }
+
+  double delaySeconds = (double)_player.currentVideoSubTitleDelay / 1000000.0;
+  float fontScale = _subtitleFontScale > 0 ? _subtitleFontScale : 1.0f;
+  NSString *styleSubtitle = [NSString stringWithFormat:@"%.0f%% · %+.1fs", fontScale * 100.0f, delaySeconds];
+
+  NSMutableArray<NSDictionary *> *rootRows = [NSMutableArray new];
+  [rootRows addObject:@{
+    @"title": @"关闭字幕",
+    @"subtitle": (_subtitleSlotIndex == 1 ? @"仅关闭副字幕" : @"关闭当前主字幕"),
+    @"symbol": @"xmark.circle",
+    @"action": @"off",
+    @"selected": @(currentSlotOff),
+    @"enabled": @YES,
+  }];
+  for (NSDictionary *track in _embeddedSubtitleTracks ?: @[]) {
+    NSNumber *trackId = track[@"id"];
+    BOOL isCurrent = [trackId isEqual:currentSlotToken];
+    BOOL isOther = [trackId isEqual:otherSlotToken];
+    NSString *sub = isOther ? (_subtitleSlotIndex == 0 ? @"当前为副字幕" : @"当前为主字幕") : @"内置字幕";
+    [rootRows addObject:@{
+      @"title": track[@"name"] ?: @"内置字幕",
+      @"subtitle": sub,
+      @"symbol": @"captions.bubble",
+      @"track": trackId,
+      @"selected": @(isCurrent),
+      @"enabled": @YES,
+    }];
+  }
+  NSArray<NSString *> *pageSubtitles = @[localSubtitle, @"Phase 2 接入", aiMenuSubtitle, styleSubtitle];
+  for (NSUInteger i = 0; i < pages.count; i++) {
+    NSString *pageId = pages[i];
+    BOOL enabled = [pageId isEqual:@"local"] ? [self subtitleExternalActionsAllowed] : (_player.media != nil);
+    [rootRows addObject:@{
+      @"title": titles[i],
+      @"subtitle": pageSubtitles[i],
+      @"symbol": symbols[i],
+      @"page": pageId,
+      @"pageIndex": @(i),
+      @"enabled": @(enabled),
+    }];
+  }
+
+  CGFloat rootHeight = MIN(slotHeaderHeight + rowHeight * rootRows.count + 12, CGRectGetHeight(safe));
   CGRect anchor = [_subtitleGlass convertRect:_subtitleGlass.bounds toView:host];
   CGFloat rootX = MIN(MAX(CGRectGetMidX(anchor) - width * .65, CGRectGetMinX(safe)), CGRectGetMaxX(safe) - width);
   CGFloat rootY = MIN(MAX(CGRectGetMinY(anchor) - rootHeight - 8, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - rootHeight);
@@ -4920,87 +5027,105 @@ static NSString *OrvexFormatRateValue(float rate)
   _controlPopoverGlass.alpha = 1;
   _controlPopoverGlass.contentView.alpha = root ? 1 : .64;
   _controlPopoverGlass.accessibilityElementsHidden = !root;
-#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
-  OrvexModernProductionTracks *tracks = [self modernProductionTracks];
-  NSNumber *observed = [tracks observedSelectionForSubtitles:YES];
-  int selected = observed ? observed.intValue : -2;
-  BOOL selectedOff = selected == -1;
-  NSString *active = !observed ? @"当前字幕尚未确认" : (selectedOff ? @"字幕已关闭" : @"字幕已开启");
-  for (NSDictionary *row in [tracks rowsForSubtitles:YES])
-    if ([row[@"id"] isEqual:observed]) {
-      NSDictionary *trackedFile = _subtitleTrackFiles[row[@"id"]];
-      NSString *aiTitle = [trackedFile[@"route"] isEqual:@"ai"] ? trackedFile[@"name"] : nil;
-      if (aiTitle.length) active = aiTitle;
-      else if ([row[@"name"] length]) active = row[@"name"];
-    }
-#else
-  int selected = _player.currentVideoSubTitleIndex;
-  BOOL selectedOff = selected < 0;
-  NSString *active = selectedOff ? @"字幕已关闭" : @"字幕已开启";
-  NSArray *ids = _player.videoSubTitlesIndexes, *names = _player.videoSubTitlesNames;
-  for (NSUInteger i = 0; i < MIN(ids.count, names.count); i++) if ([ids[i] intValue] == selected && selected >= 0) active = [names[i] description];
-#endif
-  for (NSDictionary *track in _embeddedSubtitleTracks) if ([track[@"id"] intValue] == selected && selected >= 0)
-    active = [@"内置字幕 · " stringByAppendingString:track[@"name"]];
-  if (!_subtitleInventoryResolved && selected < 0 && ![_subtitleRestoreRecord[@"kind"] isEqual:@"off"]) active = _subtitleParseRequested ? @"正在检测内置字幕" : @"检测未完成，请重开菜单";
-  BOOL aiGenerating = [OrvexAISubtitleBridge isGenerating];
-  NSDictionary *aiJob = [OrvexAISubtitleBridge jobStateDictionary];
-  NSString *aiStatusMessage = [aiJob[@"statusMessage"] isKindOfClass:NSString.class] ? aiJob[@"statusMessage"] : @"";
-  NSString *aiLastError = [aiJob[@"lastError"] isKindOfClass:NSString.class] ? aiJob[@"lastError"] : @"";
-  NSString *aiBannerText = aiGenerating
-      ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成 AI 字幕…")
-      : (_aiSubtitleStatusNotice.length ? _aiSubtitleStatusNotice : aiLastError);
-  NSDictionary *cachedAI = _player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url] : nil;
-  NSURL *cachedAIURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
+
   __weak RCTOrvexVLCPlayer *weakSelf = self;
+  NSString *session = [_sessionId copy];
+  NSUInteger generation = _viewGeneration;
+
+  UISegmentedControl *slotControl = (UISegmentedControl *)[_controlPopoverGlass.contentView viewWithTag:88];
+  if (!slotControl) {
+    slotControl = [[UISegmentedControl alloc] initWithItems:@[@"主字幕", @"副字幕"]];
+    slotControl.tag = 88;
+    slotControl.accessibilityIdentifier = @"subtitle-slot-segmented";
+    slotControl.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    slotControl.selectedSegmentTintColor = [UIColor colorWithWhite:1.0 alpha:0.26];
+    [slotControl setTitleTextAttributes:@{NSForegroundColorAttributeName: OrvexSubtitleForeground(YES),
+                                          NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightMedium]}
+                               forState:UIControlStateNormal];
+    [slotControl setTitleTextAttributes:@{NSForegroundColorAttributeName: OrvexSubtitleForeground(NO),
+                                          NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]}
+                               forState:UIControlStateSelected];
+    [slotControl addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || !owner->_player.media || ![owner->_controlPopoverKind isEqual:@"subtitlePanel"]) return;
+      owner->_subtitleSlotIndex = ((UISegmentedControl *)action.sender).selectedSegmentIndex == 1 ? 1 : 0;
+      [owner renderSubtitlePanel];
+    }] forControlEvents:UIControlEventValueChanged];
+    [_controlPopoverGlass.contentView addSubview:slotControl];
+  }
+  slotControl.selectedSegmentIndex = (_subtitleSlotIndex == 1) ? 1 : 0;
+  slotControl.frame = CGRectMake(12, 10, width - 24, 32);
+
   UIScrollView *parentScroll = (UIScrollView *)[_controlPopoverGlass.contentView viewWithTag:90];
+  CGPoint parentOldOffset = parentScroll ? parentScroll.contentOffset : CGPointZero;
   if (!parentScroll) {
     parentScroll = [UIScrollView new]; parentScroll.tag = 90;
     [_controlPopoverGlass.contentView addSubview:parentScroll];
-    NSString *rootSession = [_sessionId copy]; NSUInteger rootGeneration = _viewGeneration;
-    for (NSUInteger i = 0; i < pages.count; i++) {
-      UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem]; button.tag = 100 + i;
-      button.accessibilityIdentifier = [@"subtitle-root-" stringByAppendingString:pages[i]];
-      NSString *page = pages[i];
-      [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
-        RCTOrvexVLCPlayer *owner = weakSelf;
-        if (!owner || owner->_viewGeneration != rootGeneration || ![owner->_sessionId isEqual:rootSession] || ![owner->_controlPopoverKind isEqual:@"subtitlePanel"]) return;
-        [owner showSubtitlePanelPage:[owner->_subtitlePanelPage isEqual:page] ? @"root" : page];
-      }] forControlEvents:UIControlEventTouchUpInside];
-      [parentScroll addSubview:button];
-    }
   }
-  parentScroll.frame = _controlPopoverGlass.contentView.bounds;
-  parentScroll.contentSize = CGSizeMake(width, rowHeight * pages.count + 12);
-  for (NSUInteger i = 0; i < pages.count; i++) {
-    UIButton *button = (UIButton *)[parentScroll viewWithTag:100 + i];
-    button.frame = CGRectMake(8, 6 + i * rowHeight, width - 16, rowHeight);
-    button.enabled = i == 0 || [self subtitleExternalActionsAllowed];
-    if (i == 3) button.enabled = _player.media != nil;
-    button.accessibilityHint = (i == 0 || i == 3 || button.enabled) ? nil : (_subtitleInventoryResolved ? @"视频含内置字幕，请在字幕设置中选择" : @"等待内置字幕检测");
+  for (UIView *subview in parentScroll.subviews) [subview removeFromSuperview];
+  parentScroll.frame = CGRectMake(0, slotHeaderHeight, width, MAX(0, rootHeight - slotHeaderHeight));
+  parentScroll.contentSize = CGSizeMake(width, rowHeight * rootRows.count + 12);
+
+  [rootRows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger idx, BOOL *stop) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.frame = CGRectMake(8, 6 + idx * rowHeight, width - 16, rowHeight);
+    if (row[@"pageIndex"]) button.tag = 100 + [row[@"pageIndex"] unsignedIntegerValue];
+    NSString *idSuffix = row[@"page"] ?: (row[@"track"] ? [NSString stringWithFormat:@"track-%@", row[@"track"]] : row[@"action"]);
+    button.accessibilityIdentifier = [@"subtitle-root-" stringByAppendingString:idSuffix ?: @"row"];
+    button.enabled = [row[@"enabled"] boolValue];
+    BOOL isSelected = [row[@"selected"] boolValue];
     UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-    config.image = [UIImage systemImageNamed:symbols[i]]; config.imagePadding = 12;
-    config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:20];
-    config.title = titles[i];
-    NSString *aiMenuSubtitle = aiGenerating
-        ? (aiStatusMessage.length ? aiStatusMessage : @"正在生成中…")
-        : (cachedAIURL != nil
-            ? [NSString stringWithFormat:@"%@ · 本地已保存", [OrvexAISubtitleBridge selectedModelTitle]]
-            : [OrvexAISubtitleBridge selectedModelTitle]);
-    config.subtitle = i == 0 ? active : (i == 1 && _subtitleSmartMatching ? @"智能匹配已开启" : (i == 3 ? aiMenuSubtitle : nil));
+    config.image = [UIImage systemImageNamed:row[@"symbol"]];
+    config.imagePadding = 12;
+    config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:19];
+    config.title = [NSString stringWithFormat:@"%@%@", isSelected ? @"✓  " : @"", row[@"title"]];
+    config.subtitle = row[@"subtitle"];
     config.baseForegroundColor = OrvexSubtitleForeground(NO);
     config.subtitleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
       NSMutableDictionary *attrs = [incoming mutableCopy]; attrs[NSForegroundColorAttributeName] = OrvexSubtitleForeground(YES); return attrs;
     };
-    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 10, 6, 30);
+    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 10, 6, row[@"page"] ? 30 : 12);
     config.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
-    button.configuration = config; button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    button.accessibilityLabel = config.subtitle.length ? [NSString stringWithFormat:@"%@，%@", titles[i], config.subtitle] : titles[i];
-    UIImageView *chevron = (UIImageView *)[button viewWithTag:110];
-    if (!chevron) { chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]]; chevron.tag = 110; chevron.userInteractionEnabled = NO; [button addSubview:chevron]; }
-    chevron.tintColor = UIColor.secondaryLabelColor; chevron.frame = CGRectMake(CGRectGetWidth(button.bounds) - 22, (rowHeight - 14)/2, 9, 14);
-  }
+    button.configuration = config;
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    button.accessibilityTraits |= isSelected ? UIAccessibilityTraitSelected : 0;
+    button.accessibilityLabel = config.subtitle.length ? [NSString stringWithFormat:@"%@，%@", row[@"title"], config.subtitle] : row[@"title"];
+    if (row[@"page"]) {
+      UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+      chevron.tag = 110; chevron.userInteractionEnabled = NO;
+      chevron.tintColor = UIColor.secondaryLabelColor;
+      chevron.frame = CGRectMake(CGRectGetWidth(button.bounds) - 22, (rowHeight - 14) / 2, 9, 14);
+      [button addSubview:chevron];
+    }
+    [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqual:session] ||
+          ![owner->_controlPopoverKind isEqual:@"subtitlePanel"]) return;
+      if (row[@"page"]) {
+        NSString *targetPage = row[@"page"];
+        [owner showSubtitlePanelPage:[owner->_subtitlePanelPage isEqual:targetPage] ? @"root" : targetPage];
+      } else if ([row[@"action"] isEqualToString:@"off"]) {
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+        [owner selectSubtitleTokenForCurrentSlot:nil];
+#else
+        [owner invalidateSubtitleDirectoryContext:YES];
+        owner->_subtitleManualIntent = YES; owner->_subtitleIntentRevision += 1; owner->_subtitleDirectoryToken = nil;
+        owner->_subtitleDirectoryStatus = nil; owner->_activeControlType = @"subtitleTrack";
+        [owner emitControlEvent:@"controlRequested" requestId:@"" value:@"-1" error:nil];
+#endif
+      } else if (row[@"track"]) {
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+        [owner selectSubtitleTokenForCurrentSlot:row[@"track"]];
+#else
+        [owner requestOverlayControl:@"subtitleTrack" value:[row[@"track"] stringValue]];
+#endif
+      }
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [parentScroll addSubview:button];
+  }];
+  parentScroll.contentOffset = CGPointMake(0, MIN(MAX(0, parentOldOffset.y), MAX(0, parentScroll.contentSize.height - CGRectGetHeight(parentScroll.bounds))));
   [self updateControlGlass:_controlPopoverGlass];
+
   if (root) { [_subtitleChildGlass removeFromSuperview]; _subtitleChildGlass = nil; return; }
   NSUInteger pageIndex = [pages indexOfObject:_subtitlePanelPage];
   if (pageIndex == NSNotFound) return;
@@ -5019,79 +5144,40 @@ static NSString *OrvexFormatRateValue(float rate)
   _subtitleChildGlass.accessibilityIdentifier = _subtitlePanelPage;
   for (UIView *child in _subtitleChildGlass.contentView.subviews) [child removeFromSuperview];
   UIView *content = _subtitleChildGlass.contentView;
-  NSUInteger aiSettingsCount = 0;
-  BOOL cachedAIMounted = NO;
-  BOOL cachedAIActive = NO;
-  for (NSNumber *token in _subtitleTrackFiles) {
-    NSDictionary *tracked = _subtitleTrackFiles[token];
-    if ([tracked[@"route"] isEqual:@"ai"]) {
-      aiSettingsCount += 1;
-      if (token.intValue == selected) cachedAIActive = YES;
-      NSURL *trackedURL = [tracked[@"url"] isKindOfClass:NSURL.class] ? tracked[@"url"] : nil;
-      if (cachedAIURL && trackedURL && [trackedURL.URLByStandardizingPath isEqual:cachedAIURL.URLByStandardizingPath]) {
-        cachedAIMounted = YES;
-      }
-    }
-  }
-  if (cachedAIURL && !cachedAIMounted) aiSettingsCount += 1;
-  NSUInteger aiRowCount = (aiBannerText.length > 0 ? 1 : 0) + (cachedAIURL != nil ? 2 : 0) + 5;
-  // Content-sized short panes; long directory lists alone scroll inside the safe area.
-  NSUInteger rowCount = [_subtitlePanelPage isEqual:@"directory"] ? 4 + MAX((NSUInteger)1, _subtitleDirectoryItems.count) : ([_subtitlePanelPage isEqual:@"ai"] ? aiRowCount : 1 + ([_subtitlePanelPage isEqual:@"settings"] ? _embeddedSubtitleTracks.count + aiSettingsCount : 0));
-  CGFloat candidateExtraHeight = [_subtitlePanelPage isEqual:@"directory"] ? _subtitleDirectoryItems.count * 28 : 0;
-  CGFloat statusHeight = _subtitleDirectoryStatus.length ? 44 : 0;
-  CGFloat height = MIN(50 + statusHeight + rowCount * 50 + candidateExtraHeight + 8, CGRectGetHeight(safe));
-  // Even a full-height directory child leaves a visible parent strip, never a page replacement.
-  CGFloat childRight = CGRectGetMaxX(_controlPopoverGlass.frame) - 36;
-  CGFloat childWidth = MIN(width + 16, childRight - CGRectGetMinX(safe));
-  CGFloat childX = childRight - childWidth;
-  CGFloat childY = rootY + 6 + pageIndex * rowHeight - parentScroll.contentOffset.y;
-  childY = MIN(MAX(childY, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - height);
-  _subtitleChildGlass.frame = CGRectMake(childX, childY, childWidth, height);
-  width = childWidth;
-  UIButton *back = [UIButton buttonWithType:UIButtonTypeSystem]; back.tag = 200;
-  back.accessibilityIdentifier = @"subtitle-child-collapse";
-  back.frame = CGRectMake(6, 3, width - 12, 44);
-  UIButtonConfiguration *header = [UIButtonConfiguration plainButtonConfiguration];
-  header.title = titles[pageIndex]; header.image = [UIImage systemImageNamed:symbols[pageIndex]];
-  header.imagePadding = 10; header.baseForegroundColor = OrvexSubtitleForeground(NO);
-  header.contentInsets = NSDirectionalEdgeInsetsMake(4, 10, 4, 34);
-  back.configuration = header; back.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-  back.accessibilityLabel = [NSString stringWithFormat:@"收起%@", titles[pageIndex]];
-  UIImageView *collapse = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down"]];
-  collapse.tintColor = UIColor.secondaryLabelColor; collapse.frame = CGRectMake(width - 42, 16, 14, 9); [back addSubview:collapse];
-  [back addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf showSubtitlePanelPage:@"root"]; }] forControlEvents:UIControlEventTouchUpInside];
-  [content addSubview:back];
-  UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(16, 48, width - 32, .5)]; separator.backgroundColor = UIColor.separatorColor; [content addSubview:separator];
-  if (statusHeight) {
-    UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(16, 50, width - 32, statusHeight)];
-    status.text = _subtitleDirectoryStatus; status.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
-    status.textColor = OrvexSubtitleForeground(YES); status.numberOfLines = 2; [content addSubview:status];
-  }
-  UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 50 + statusHeight, width - 16, height - 50 - statusHeight)];
-  scroll.tag = 201;
-  [content addSubview:scroll];
+
   NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
-  if (root) {
-    for (NSArray *pair in @[@[@"字幕设置", @"settings"], @[@"同目录字幕", @"directory"], @[@"导入字幕", @"import"], @[@"AI 字幕", @"ai"]])
-      [rows addObject:@{@"title":pair[0], @"page":pair[1]}];
-  } else if ([_subtitlePanelPage isEqualToString:@"settings"]) {
-    [rows addObject:@{@"title":@"关闭字幕", @"action":@"off", @"selected":@(selectedOff)}];
-    for (NSDictionary *track in _embeddedSubtitleTracks) [rows addObject:@{@"title":track[@"name"], @"track":track[@"id"], @"selected":@([track[@"id"] intValue] == selected)}];
-    for (NSNumber *token in _subtitleTrackFiles) {
+  if ([_subtitlePanelPage isEqualToString:@"local"]) {
+    for (NSNumber *token in mountedLocalTokens) {
       NSDictionary *file = _subtitleTrackFiles[token];
-      if ([file[@"route"] isEqual:@"ai"]) {
-        [rows addObject:@{@"title":file[@"name"] ?: @"AI 字幕", @"track":token, @"selected":@(token.intValue == selected)}];
-      }
-    }
-    if (cachedAIURL && !cachedAIMounted) {
+      BOOL isCur = [token isEqual:currentSlotToken];
+      BOOL isOth = [token isEqual:otherSlotToken];
+      NSString *suffix = isOth ? (_subtitleSlotIndex == 0 ? @"（副字幕使用中）" : @"（主字幕使用中）") : @"";
       [rows addObject:@{
-        @"title":[NSString stringWithFormat:@"%@（本地已缓存）", cachedAI[@"displayName"] ?: @"AI 字幕"],
-        @"action":@"aiAttachCached",
-        @"selected":@NO,
+        @"title": [NSString stringWithFormat:@"%@%@", file[@"name"] ?: @"本地字幕", suffix],
+        @"track": token,
+        @"selected": @(isCur),
       }];
     }
-  } else if ([_subtitlePanelPage isEqualToString:@"import"]) {
+    [rows addObject:@{@"title":@"重新扫描", @"action":@"scan"}];
+    [rows addObject:@{@"title":@"智能匹配", @"action":@"smart"}];
+    if (_subtitleDirectoryItems.count == 0) {
+      [rows addObject:@{@"title":_subtitleDirectoryScanned ? @"没有可选同目录字幕，可从文件导入" : @"扫描当前视频所在目录，或从文件选择", @"info":@YES}];
+    }
+    for (NSDictionary *item in _subtitleDirectoryItems ?: @[]) {
+      NSNumber *track = _subtitleDirectoryTracks[item[@"id"]];
+      [rows addObject:@{
+        @"title":item[@"name"],
+        @"candidate":item[@"id"],
+        @"reason":item[@"reason"] ?: @"",
+        @"recommended":item[@"recommended"] ?: @NO,
+        @"selected":@(track && [track isEqual:currentSlotToken]),
+      }];
+    }
     [rows addObject:@{@"title":@"从文件选择", @"action":@"import"}];
+  } else if ([_subtitlePanelPage isEqualToString:@"online"]) {
+    NSString *episodeQuery = _displayTitle.length > 0 ? _displayTitle : (_mediaName ?: @"未知剧集");
+    [rows addObject:@{@"title":[NSString stringWithFormat:@"当前剧集：%@", episodeQuery], @"info":@YES}];
+    [rows addObject:@{@"title":@"网络字幕搜索（迅雷直链 + 可选 ASSRT）将在 Phase 2 接入", @"info":@YES}];
   } else if ([_subtitlePanelPage isEqualToString:@"ai"]) {
     if (aiBannerText.length > 0) [rows addObject:@{@"title":aiBannerText, @"info":@YES}];
     NSString *asrTitle = [OrvexAISubtitleBridge selectedModelTitle];
@@ -5114,18 +5200,56 @@ static NSString *OrvexFormatRateValue(float rate)
     if (cachedAIURL != nil) {
       [rows addObject:@{@"title":@"删除本集 AI 字幕", @"action":@"aiDeleteCached", @"destructive":@YES, @"disabled":@(aiGenerating)}];
     }
-  } else {
-    [rows addObject:@{@"title":@"重新扫描", @"action":@"scan"}];
-    [rows addObject:@{@"title":@"智能匹配", @"action":@"smart"}];
-    if (_subtitleDirectoryItems.count == 0) [rows addObject:@{@"title":_subtitleDirectoryScanned ? @"没有可选字幕，请尝试手动导入" : @"扫描已授权的当前视频所在目录", @"info":@YES}];
-    for (NSDictionary *item in _subtitleDirectoryItems ?: @[]) {
-      NSNumber *track = _subtitleDirectoryTracks[item[@"id"]];
-      [rows addObject:@{@"title":item[@"name"], @"candidate":item[@"id"], @"reason":item[@"reason"] ?: @"", @"recommended":item[@"recommended"] ?: @NO, @"selected":@(track && selected >= 0 && track.intValue == selected)}];
-    }
-    [rows addObject:@{@"title":@"手动导入字幕", @"page":@"import"}];
+  } else if ([_subtitlePanelPage isEqualToString:@"style"]) {
+    int fontPct = (int)llroundf(fontScale * 100.0f);
+    [rows addObject:@{@"title":[NSString stringWithFormat:@"字体大小：%d%%（点击切换）", fontPct], @"action":@"cycleFontScale"}];
+    [rows addObject:@{@"title":[NSString stringWithFormat:@"当前字幕同步：%+.1f 秒", delaySeconds], @"info":@YES}];
+    [rows addObject:@{@"title":@"提前 0.5 秒", @"action":@"subtitleDelay", @"delayValue":[NSString stringWithFormat:@"%.1f", MAX(-10.0, delaySeconds - 0.5)]}];
+    [rows addObject:@{@"title":@"恢复同步", @"action":@"subtitleDelay", @"delayValue":@"0"}];
+    [rows addObject:@{@"title":@"延后 0.5 秒", @"action":@"subtitleDelay", @"delayValue":[NSString stringWithFormat:@"%.1f", MIN(10.0, delaySeconds + 0.5)]}];
   }
-  scroll.contentSize = CGSizeMake(width - 16, rows.count * 50 + candidateExtraHeight);
-  NSString *session = [_sessionId copy]; NSUInteger generation = _viewGeneration;
+
+  CGFloat totalContentHeight = 0;
+  for (NSDictionary *r in rows) totalContentHeight += (r[@"candidate"] ? 78.0 : 50.0);
+  CGFloat statusHeight = ([_subtitlePanelPage isEqualToString:@"local"] && _subtitleDirectoryStatus.length) ? 44.0 : 0.0;
+  CGFloat height = MIN(50.0 + statusHeight + totalContentHeight + 10.0, CGRectGetHeight(safe));
+  // Even a full-height local child leaves a visible parent strip, never a page replacement.
+  CGFloat childRight = CGRectGetMaxX(_controlPopoverGlass.frame) - 36;
+  CGFloat childWidth = MIN(width + 16, childRight - CGRectGetMinX(safe));
+  CGFloat childX = childRight - childWidth;
+  NSUInteger rootPageRowIndex = 1 + _embeddedSubtitleTracks.count + pageIndex;
+  CGFloat childY = rootY + slotHeaderHeight + 6 + rootPageRowIndex * rowHeight - parentScroll.contentOffset.y;
+  childY = MIN(MAX(childY, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - height);
+  _subtitleChildGlass.frame = CGRectMake(childX, childY, childWidth, height);
+  width = childWidth;
+
+  UIButton *back = [UIButton buttonWithType:UIButtonTypeSystem]; back.tag = 200;
+  back.accessibilityIdentifier = @"subtitle-child-collapse";
+  back.frame = CGRectMake(6, 3, width - 12, 44);
+  UIButtonConfiguration *header = [UIButtonConfiguration plainButtonConfiguration];
+  BOOL showSlotSuffix = ([_subtitlePanelPage isEqual:@"local"] || [_subtitlePanelPage isEqual:@"ai"]);
+  header.title = showSlotSuffix
+      ? [NSString stringWithFormat:@"%@ · %@", titles[pageIndex], _subtitleSlotIndex == 1 ? @"副字幕" : @"主字幕"]
+      : titles[pageIndex];
+  header.image = [UIImage systemImageNamed:symbols[pageIndex]];
+  header.imagePadding = 10; header.baseForegroundColor = OrvexSubtitleForeground(NO);
+  header.contentInsets = NSDirectionalEdgeInsetsMake(4, 10, 4, 34);
+  back.configuration = header; back.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+  back.accessibilityLabel = [NSString stringWithFormat:@"收起%@", titles[pageIndex]];
+  UIImageView *collapse = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down"]];
+  collapse.tintColor = UIColor.secondaryLabelColor; collapse.frame = CGRectMake(width - 42, 16, 14, 9); [back addSubview:collapse];
+  [back addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf showSubtitlePanelPage:@"root"]; }] forControlEvents:UIControlEventTouchUpInside];
+  [content addSubview:back];
+  UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(16, 48, width - 32, .5)]; separator.backgroundColor = UIColor.separatorColor; [content addSubview:separator];
+  if (statusHeight) {
+    UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(16, 50, width - 32, statusHeight)];
+    status.text = _subtitleDirectoryStatus; status.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+    status.textColor = OrvexSubtitleForeground(YES); status.numberOfLines = 2; [content addSubview:status];
+  }
+  UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 50 + statusHeight, width - 16, height - 50 - statusHeight)];
+  scroll.tag = 201;
+  [content addSubview:scroll];
+  scroll.contentSize = CGSizeMake(width - 16, totalContentHeight);
   __block CGFloat rowY = 0;
   [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
     CGFloat itemHeight = row[@"candidate"] ? 78 : 50;
@@ -5173,16 +5297,36 @@ static NSString *OrvexFormatRateValue(float rate)
     [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
-      if (row[@"track"]) [owner requestOverlayControl:@"subtitleTrack" value:[row[@"track"] stringValue]];
-      else if (row[@"page"]) [owner showSubtitlePanelPage:row[@"page"]];
+      if (row[@"track"]) {
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+        [owner selectSubtitleTokenForCurrentSlot:row[@"track"]];
+#else
+        [owner requestOverlayControl:@"subtitleTrack" value:[row[@"track"] stringValue]];
+#endif
+      } else if (row[@"page"]) [owner showSubtitlePanelPage:row[@"page"]];
       else if ([row[@"action"] isEqualToString:@"scan"]) [owner scanSubtitleDirectory];
-      else if ([row[@"action"] isEqualToString:@"off"]) {
-        [owner invalidateSubtitleDirectoryContext:YES];
-        owner->_subtitleManualIntent = YES; owner->_subtitleIntentRevision += 1; owner->_subtitleDirectoryToken = nil;
-        owner->_subtitleDirectoryStatus = nil; owner->_activeControlType = @"subtitleTrack";
-        [owner emitControlEvent:@"controlRequested" requestId:@"" value:@"-1" error:nil];
-      } else if ([row[@"action"] isEqualToString:@"import"]) [owner requestOverlayControl:@"externalSubtitlePick" value:@""];
-      else if ([row[@"action"] isEqualToString:@"aiCycleModel"]) {
+      else if ([row[@"action"] isEqualToString:@"import"]) [owner requestOverlayControl:@"externalSubtitlePick" value:@""];
+      else if ([row[@"action"] isEqualToString:@"cycleFontScale"]) {
+        NSArray<NSNumber *> *scales = @[@0.75, @0.85, @1.0, @1.2, @1.4, @1.6];
+        float cur = owner->_subtitleFontScale > 0 ? owner->_subtitleFontScale : 1.0f;
+        NSUInteger closest = 2;
+        float bestDiff = 99.0f;
+        for (NSUInteger si = 0; si < scales.count; si++) {
+          float diff = fabsf(scales[si].floatValue - cur);
+          if (diff < bestDiff) { bestDiff = diff; closest = si; }
+        }
+        [owner applySubtitleFontScale:scales[(closest + 1) % scales.count].floatValue];
+        [owner renderSubtitlePanel];
+      } else if ([row[@"action"] isEqualToString:@"subtitleDelay"]) {
+        owner->_activeControlType = @"subtitleDelay";
+        [owner emitControlEvent:@"controlRequested" requestId:@"" value:row[@"delayValue"] error:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+          if (owner && owner->_viewGeneration == generation && [owner->_sessionId isEqualToString:session] &&
+              [owner->_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+            [owner renderSubtitlePanel];
+          }
+        });
+      } else if ([row[@"action"] isEqualToString:@"aiCycleModel"]) {
         NSArray *models = @[@"small-q5_1", @"kotoba-v2-q5_0", @"large-v3-turbo-q5_0"];
         NSUInteger mIdx = [models indexOfObject:[OrvexAISubtitleBridge selectedModelId] ?: @"small-q5_1"];
         NSString *nextModel = models[(mIdx == NSNotFound ? 0 : mIdx + 1) % models.count];
@@ -5213,7 +5357,13 @@ static NSString *OrvexFormatRateValue(float rate)
       } else if ([row[@"action"] isEqualToString:@"aiAttachCached"]) {
         NSDictionary *cached = owner->_player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:owner->_player.media.url] : nil;
         NSURL *cachedURL = [cached[@"url"] isKindOfClass:NSURL.class] ? cached[@"url"] : nil;
-        if (cachedURL) {
+        if (cachedMountedAIToken != nil) {
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+          [owner selectSubtitleTokenForCurrentSlot:cachedMountedAIToken];
+#else
+          [owner requestOverlayControl:@"subtitleTrack" value:cachedMountedAIToken.stringValue];
+#endif
+        } else if (cachedURL) {
           [owner invalidateSubtitleDirectoryContext:YES];
           owner->_subtitleManualIntent = YES;
           owner->_subtitleIntentRevision += 1;
@@ -5221,7 +5371,7 @@ static NSString *OrvexFormatRateValue(float rate)
           [owner renderSubtitlePanel];
           [owner attachGeneratedAISubtitleAtURL:cachedURL
                                      displayName:cached[@"displayName"] ?: @"AI 字幕"
-                                        remember:YES];
+                                        remember:(owner->_subtitleSlotIndex == 0)];
         } else {
           owner->_aiSubtitleStatusNotice = @"未找到本地缓存的 AI 字幕";
           [owner renderSubtitlePanel];
@@ -5236,15 +5386,25 @@ static NSString *OrvexFormatRateValue(float rate)
           if ([tracked[@"route"] isEqual:@"ai"]) [aiTokens addObject:token];
         }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
-        NSNumber *observedTrack = [[owner modernProductionTracks] observedSelectionForSubtitles:YES];
-        int currentTrack = observedTrack ? observedTrack.intValue : -2;
+        BOOL aiInPrimary = owner->_primarySubtitleToken && [aiTokens containsObject:owner->_primarySubtitleToken];
+        BOOL aiInSecondary = owner->_secondarySubtitleToken && [aiTokens containsObject:owner->_secondarySubtitleToken];
+        for (NSNumber *token in aiTokens) [owner->_subtitleTrackFiles removeObjectForKey:token];
+        [owner invalidateSubtitleDirectoryContext:YES];
+        owner->_subtitleManualIntent = YES;
+        owner->_subtitleIntentRevision += 1;
+        if (aiInPrimary) [owner applySubtitleToken:nil toSecondarySlot:NO session:session generation:generation];
+        if (aiInSecondary) [owner applySubtitleToken:nil toSecondarySlot:YES session:session generation:generation];
+        NSDictionary *remembered = owner->_subtitleMemoryKey.length ? OrvexSubtitleMemoryRead(owner->_subtitleMemoryKey) : nil;
+        if ([remembered[@"route"] isEqual:@"ai"]) {
+          OrvexSubtitleMemoryWrite(owner->_subtitleMemoryKey, @{@"kind":@"default"}, nil);
+        }
+        if ([owner->_subtitleRestoreRecord[@"route"] isEqual:@"ai"]) {
+          owner->_subtitleRestoreRecord = nil;
+        }
 #else
         int currentTrack = owner->_player.currentVideoSubTitleIndex;
-#endif
         BOOL aiActive = currentTrack >= 0 && [aiTokens containsObject:@(currentTrack)];
-        for (NSNumber *token in aiTokens) {
-          [owner->_subtitleTrackFiles removeObjectForKey:token];
-        }
+        for (NSNumber *token in aiTokens) [owner->_subtitleTrackFiles removeObjectForKey:token];
         [owner invalidateSubtitleDirectoryContext:YES];
         owner->_subtitleManualIntent = YES;
         owner->_subtitleIntentRevision += 1;
@@ -5260,6 +5420,7 @@ static NSString *OrvexFormatRateValue(float rate)
             owner->_subtitleRestoreRecord = nil;
           }
         }
+#endif
         owner->_lastTracksJSON = nil;
         [owner emitTrackSnapshot];
         owner->_aiSubtitleStatusNotice = deleted ? @"已删除本集 AI 字幕" : @"未找到可删除的 AI 字幕缓存";
@@ -5291,7 +5452,7 @@ static NSString *OrvexFormatRateValue(float rate)
 {
   NSDictionary *result = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
   if (![result isKindOfClass:NSDictionary.class] || ![result[@"token"] isEqual:_subtitleDirectoryToken] ||
-      ![_controlPopoverKind isEqualToString:@"subtitlePanel"] || ![_subtitlePanelPage isEqual:@"directory"]) return;
+      ![_controlPopoverKind isEqualToString:@"subtitlePanel"] || ![_subtitlePanelPage isEqual:@"local"]) return;
   _subtitleDirectoryStatus = [result[@"error"] isKindOfClass:NSString.class] ? result[@"error"] : nil;
   NSMutableArray *items = [NSMutableArray new];
   for (id item in [result[@"items"] isKindOfClass:NSArray.class] ? result[@"items"] : @[]) {
@@ -5339,13 +5500,16 @@ static NSString *OrvexFormatRateValue(float rate)
       [self modernSelectBackgroundSubtitle:loaded unavailable:NO];
       return;
     }
+    [self selectSubtitleTokenForCurrentSlot:loaded];
+    return;
+  }
 #else
   if (loaded && [_player.videoSubTitlesIndexes containsObject:loaded]) {
     if (automatic) { _player.currentVideoSubTitleIndex = loaded.intValue; [self emitTrackSnapshot]; return; }
-#endif
     _activeControlType = @"subtitleTrack";
     [self emitControlEvent:@"controlRequested" requestId:@"" value:loaded.stringValue error:nil]; return;
   }
+#endif
   // No filename provenance API exists for generic VLC subtitle names. Only a clean,
   // serial addition after intrinsic tracks are enumerated may use the new-track ID.
   if (_subtitleDirectoryQuarantined) {
@@ -5468,6 +5632,10 @@ static NSString *OrvexFormatRateValue(float rate)
     NSNumber *actual = [[owner modernProductionTracks] observedSelectionForSubtitles:YES];
     if ([actual isEqual:target]) {
       owner->_modernRememberedSubtitleRequest = nil;
+      if (target.integerValue > 0) owner->_primarySubtitleToken = target;
+      else owner->_primarySubtitleToken = nil;
+      owner->_secondarySubtitleToken = nil;
+      owner->_lastSyncedObservedSubtitles = target.integerValue > 0 ? @[target] : @[];
       owner->_lastTracksJSON = nil;
       [owner emitTrackSnapshot];
       [owner renderSubtitlePanel];
@@ -5525,8 +5693,8 @@ static NSString *OrvexFormatRateValue(float rate)
     [self revokeCanonicalPictureInPictureForSubtitleMutation];
 #endif
     _modernPendingSubtitleTarget = identified;
-    _pendingSubtitleApplied = [tracks submitToken:identified.integerValue subtitles:YES
-                                          session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
+    _pendingSubtitleApplied = [self applySubtitleToken:identified toSecondarySlot:(_subtitleSlotIndex == 1)
+                                               session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
     if (!_pendingSubtitleApplied) {
       [self finishExternalSubtitleRequest:requestId error:@"字幕身份变化，VLC 未提交选择" value:nil];
       return;
@@ -5545,10 +5713,10 @@ static NSString *OrvexFormatRateValue(float rate)
     return;
   }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
-  NSNumber *observed = [tracks observedSelectionForSubtitles:YES];
-  int actual = observed.intValue;
+  NSArray<NSNumber *> *observedTokens = [tracks observedSelectedSubtitleTokens];
+  int actual = identified ? identified.intValue : -1;
   if (_pendingSubtitleApplied && identified && [identified isEqual:_modernPendingSubtitleTarget] &&
-      [observed isEqual:identified]) {
+      [observedTokens containsObject:identified]) {
 #else
   int actual = _player.currentVideoSubTitleIndex;
   if (newTracks.count == 1 && actual == newTracks.firstObject.intValue) {
@@ -5558,13 +5726,14 @@ static NSString *OrvexFormatRateValue(float rate)
     if (!_subtitleTrackFiles) _subtitleTrackFiles = [NSMutableDictionary new];
     if (_pendingSubtitleFileURL) _subtitleTrackFiles[@(actual)] = @{@"url":_pendingSubtitleFileURL,
       @"name":_pendingSubtitleFileName ?: @"字幕", @"route":_pendingSubtitleRoute ?: @"import"};
-    if (_pendingSubtitleRemember && !_pendingSubtitleRestore) [self rememberSubtitleTrack:actual];
+    if (_pendingSubtitleRemember && !_pendingSubtitleRestore && _subtitleSlotIndex == 0) [self rememberSubtitleTrack:actual];
     [self finishExternalSubtitleRequest:requestId error:nil value:candidate]; return;
   }
   if (attempts <= 0) {
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     if (_pendingSubtitleApplied)
-      [tracks submitToken:previous subtitles:YES session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
+      [self applySubtitleToken:(previous > 0 ? @(previous) : nil) toSecondarySlot:(_subtitleSlotIndex == 1)
+                       session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
     [self finishExternalSubtitleRequest:requestId error:@"VLC 未确认字幕选中，请重新打开本视频后再选择" value:nil]; return;
 #else
     _player.currentVideoSubTitleIndex = previous;
@@ -5620,7 +5789,10 @@ static NSString *OrvexFormatRateValue(float rate)
     title = audio ? @"音轨" : @"字幕";
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     OrvexModernProductionTracks *tracks = [self modernProductionTracks];
-    NSNumber *selected = [tracks observedSelectionForSubtitles:!audio];
+    if (!audio) [self reconcileActiveSubtitleSlots];
+    NSNumber *selected = audio
+        ? [tracks observedSelectionForSubtitles:NO]
+        : ([tracks observedSelectionForSubtitles:YES] ?: [self activeObservedSubtitleTokenForSlot:0] ?: @(-1));
     NSString *type = audio ? @"audioTrack" : @"subtitleTrack";
     [rows addObject:@{@"title": @"关闭", @"type":type, @"value":@"-1", @"selected":@([selected isEqual:@(-1)])}];
     for (NSDictionary *row in [tracks rowsForSubtitles:!audio]) {
@@ -6683,7 +6855,7 @@ static NSString *OrvexFormatRateValue(float rate)
 // commits; metadata writes are synchronous/atomic so immediate close cannot lose it.
 - (BOOL)subtitleExternalActionsAllowed
 {
-  return _subtitleInventoryResolved && _embeddedSubtitleTracks.count == 0;
+  return _subtitleInventoryResolved;
 }
 
 - (BOOL)rememberSubtitleTrack:(int)track
@@ -6832,17 +7004,123 @@ static NSString *OrvexFormatRateValue(float rate)
   if ([token isEqual:@(-1)]) return YES;
   if (!_subtitleInventoryResolved) return NO;
   NSDictionary *trackedFile = _subtitleTrackFiles[token];
-  if ([trackedFile[@"route"] isEqual:@"ai"]) {
-    NSURL *copied = trackedFile[@"url"];
-    return copied && [token isEqual:[[self modernProductionTracks] verifiedSubtitleTokenForCopiedURL:copied]];
-  }
-  if (_embeddedSubtitleTracks.count == 0) {
+  if (trackedFile) {
     NSURL *copied = trackedFile[@"url"];
     return copied && [token isEqual:[[self modernProductionTracks] verifiedSubtitleTokenForCopiedURL:copied]];
   }
   for (NSDictionary *row in _embeddedSubtitleTracks)
     if ([row[@"id"] isEqual:token]) return YES;
   return NO;
+}
+
+- (NSArray<NSNumber *> *)liveSubtitleTokenList
+{
+  NSMutableArray<NSNumber *> *tokens = [NSMutableArray new];
+  for (NSDictionary *row in [[self modernProductionTracks] rowsForSubtitles:YES]) {
+    if (row[@"id"]) [tokens addObject:row[@"id"]];
+  }
+  return tokens;
+}
+
+- (void)reconcileActiveSubtitleSlots
+{
+  if (!_player.media) return;
+  OrvexModernProductionTracks *tracks = [self modernProductionTracks];
+  NSArray<NSNumber *> *liveTokens = [self liveSubtitleTokenList];
+  NSArray<NSNumber *> *selected = [tracks observedSelectedSubtitleTokens];
+  if (_primarySubtitleToken && ![liveTokens containsObject:_primarySubtitleToken]) _primarySubtitleToken = nil;
+  if (_secondarySubtitleToken &&
+      (![liveTokens containsObject:_secondarySubtitleToken] || [_secondarySubtitleToken isEqual:_primarySubtitleToken])) {
+    _secondarySubtitleToken = nil;
+  }
+  NSArray<NSNumber *> *previous = _lastSyncedObservedSubtitles ?: @[];
+  for (NSNumber *token in previous) {
+    if (![selected containsObject:token]) {
+      if ([_primarySubtitleToken isEqual:token]) _primarySubtitleToken = nil;
+      if ([_secondarySubtitleToken isEqual:token]) _secondarySubtitleToken = nil;
+    }
+  }
+  for (NSNumber *token in selected) {
+    if ([token isEqual:_primarySubtitleToken] || [token isEqual:_secondarySubtitleToken]) continue;
+    if (![previous containsObject:token]) {
+      if (!_primarySubtitleToken) _primarySubtitleToken = token;
+      else if (!_secondarySubtitleToken) _secondarySubtitleToken = token;
+    }
+  }
+  _lastSyncedObservedSubtitles = selected;
+}
+
+- (nullable NSNumber *)activeObservedSubtitleTokenForSlot:(NSInteger)slot
+{
+  [self reconcileActiveSubtitleSlots];
+  NSArray<NSNumber *> *selected = [[self modernProductionTracks] observedSelectedSubtitleTokens];
+  NSNumber *candidate = (slot == 1) ? _secondarySubtitleToken : _primarySubtitleToken;
+  if (candidate && [selected containsObject:candidate]) return candidate;
+  if (slot == 0 && !_primarySubtitleToken && !_secondarySubtitleToken && selected.count > 0) {
+    return selected.firstObject;
+  }
+  return nil;
+}
+
+- (BOOL)applySubtitleToken:(nullable NSNumber *)token toSecondarySlot:(BOOL)secondary
+                   session:(NSString *)session generation:(NSUInteger)generation
+{
+  if (!_player.media || ![self modernTrackWritesAvailable]) return NO;
+  [self reconcileActiveSubtitleSlots];
+  NSNumber *normalized = (token && token.integerValue > 0) ? token : nil;
+  if (normalized && ![self modernSubtitleTokenAuthorized:normalized]) return NO;
+  if (secondary) {
+    _secondarySubtitleToken = normalized;
+    if (normalized && [_primarySubtitleToken isEqual:normalized]) _primarySubtitleToken = nil;
+  } else {
+    _primarySubtitleToken = normalized;
+    if (normalized && [_secondarySubtitleToken isEqual:normalized]) _secondarySubtitleToken = nil;
+  }
+  NSMutableArray<NSNumber *> *desired = [NSMutableArray new];
+  if (_primarySubtitleToken) [desired addObject:_primarySubtitleToken];
+  if (_secondarySubtitleToken && ![_secondarySubtitleToken isEqual:_primarySubtitleToken]) {
+    [desired addObject:_secondarySubtitleToken];
+  }
+  return [[self modernProductionTracks] submitSubtitleTokens:desired session:session generation:generation];
+}
+
+- (void)selectSubtitleTokenForCurrentSlot:(nullable NSNumber *)token
+{
+  if (!_player.media || ![self modernTrackWritesAvailable] || [self modernSubtitleMutationInProgress]) return;
+  BOOL secondary = (_subtitleSlotIndex == 1);
+  _subtitleRestorePending = NO;
+  [self invalidateSubtitleDirectoryContext:YES];
+  _subtitleManualIntent = YES;
+  _subtitleIntentRevision += 1;
+  _subtitleDirectoryToken = nil;
+  if (_pendingSubtitleRequestId.length) [self cancelPendingExternalSubtitlePicker];
+  _subtitleDirectoryStatus = nil;
+  NSString *session = [_sessionId copy];
+  NSUInteger generation = _viewGeneration;
+  if (![self applySubtitleToken:token toSecondarySlot:secondary session:session generation:generation]) return;
+  if (!secondary) {
+    [self rememberSubtitleTrack:(token && token.integerValue > 0) ? token.intValue : -1];
+  }
+  _lastTracksJSON = nil;
+  [self emitTrackSnapshot];
+  [self renderSubtitlePanel];
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  for (NSNumber *delay in @[@0.15, @0.35]) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+      owner->_lastTracksJSON = nil;
+      [owner emitTrackSnapshot];
+      if ([owner->_controlPopoverKind isEqualToString:@"subtitlePanel"]) [owner renderSubtitlePanel];
+    });
+  }
+}
+
+- (void)applySubtitleFontScale:(float)scale
+{
+  float clamped = MAX(0.5f, MIN(2.0f, scale));
+  _subtitleFontScale = clamped;
+  if (_player) _player.currentSubTitleFontScale = clamped;
 }
 
 - (void)applyModernProductionTrackCommand:(NSDictionary *)command type:(NSString *)type requestId:(NSString *)requestId
@@ -6883,12 +7161,19 @@ static NSString *OrvexFormatRateValue(float rate)
         applied = NO;
         error = @"字幕操作已被更新";
       } else if (automatic) {
+        NSInteger defTrack = host->_defaultSubtitleTrackIndex;
+        host->_primarySubtitleToken = defTrack > 0 ? @(defTrack) : nil;
+        host->_secondarySubtitleToken = nil;
+        host->_lastSyncedObservedSubtitles = defTrack > 0 ? @[@(defTrack)] : @[];
         NSError *writeError = nil;
         if (host->_subtitleMemoryKey.length && !OrvexSubtitleMemoryWrite(host->_subtitleMemoryKey, @{@"kind":@"default"}, &writeError))
           host->_subtitleDirectoryStatus = @"默认字幕已应用，但无法清除上次记忆";
         else { host->_subtitleRestoreRecord = nil; host->_subtitleManualIntent = NO; }
       } else {
         int track = actualValue.intValue;
+        host->_primarySubtitleToken = track > 0 ? @(track) : nil;
+        host->_secondarySubtitleToken = nil;
+        host->_lastSyncedObservedSubtitles = track > 0 ? @[@(track)] : @[];
         [host rememberSubtitleTrack:track];
         if (track == -1 && !host->_subtitleInventoryResolved) {
           host->_subtitleRestoreRecord = @{@"kind":@"off"}; host->_subtitleRestorePending = YES;
@@ -7188,7 +7473,8 @@ static NSString *OrvexFormatRateValue(float rate)
   if (identified && !applied) {
     if (!_subtitleTrackFiles) _subtitleTrackFiles = [NSMutableDictionary new];
     _subtitleTrackFiles[identified] = @{@"url":srtURL, @"name":displayName ?: @"AI 字幕", @"route":@"ai"};
-    BOOL submitted = [tracks submitToken:identified.integerValue subtitles:YES session:session generation:generation];
+    BOOL submitted = [self applySubtitleToken:identified toSecondarySlot:(_subtitleSlotIndex == 1)
+                                      session:session generation:generation];
     if (!submitted) {
       _aiSubtitleStatusNotice = @"VLC 未能切换到生成的 AI 字幕";
       [self renderSubtitlePanel];
@@ -7202,10 +7488,10 @@ static NSString *OrvexFormatRateValue(float rate)
     });
     return;
   }
-  NSNumber *observed = [tracks observedSelectionForSubtitles:YES];
-  if (applied && target && identified && [identified isEqual:target] && [observed isEqual:target]) {
+  NSArray<NSNumber *> *observedTokens = [tracks observedSelectedSubtitleTokens];
+  if (applied && target && identified && [identified isEqual:target] && [observedTokens containsObject:target]) {
     if (remember) {
-      [self rememberSubtitleTrack:observed.intValue];
+      if (_subtitleSlotIndex == 0) [self rememberSubtitleTrack:target.intValue];
       int curMs = _player.time.intValue;
       if (_player.isSeekable && curMs > 0) {
         _player.time = [VLCTime timeWithInt:curMs];
@@ -7327,8 +7613,9 @@ static NSString *OrvexFormatRateValue(float rate)
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     if (_player == _modernPendingSubtitlePlayer && _player.media == _modernPendingSubtitleMedia &&
         [self modernTrackWritesAvailable])
-      [[self modernProductionTracks] submitToken:_pendingSubtitlePreviousTrack subtitles:YES
-                                         session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
+      [self applySubtitleToken:(_pendingSubtitlePreviousTrack > 0 ? @(_pendingSubtitlePreviousTrack) : nil)
+               toSecondarySlot:(_subtitleSlotIndex == 1)
+                       session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
 #else
     _player.currentVideoSubTitleIndex = _pendingSubtitlePreviousTrack;
 #endif
@@ -7514,8 +7801,9 @@ static NSString *OrvexFormatRateValue(float rate)
 
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
       OrvexModernProductionTracks *tracks = [strongSelf modernProductionTracks];
-      NSNumber *selected = [tracks observedSelectionForSubtitles:YES];
-      if (!selected || ![strongSelf modernTrackWritesAvailable] ||
+      [strongSelf reconcileActiveSubtitleSlots];
+      NSNumber *selected = [strongSelf activeObservedSubtitleTokenForSlot:strongSelf->_subtitleSlotIndex];
+      if (![strongSelf modernTrackWritesAvailable] ||
           [tracks verifiedSubtitleTokenForCopiedURL:destination] != nil) {
         [fileManager removeItemAtURL:destination error:nil];
         if (![strongSelf->_externalSubtitleDirectoryURL isEqual:sessionDirectory])
@@ -7524,7 +7812,7 @@ static NSString *OrvexFormatRateValue(float rate)
         return;
       }
       NSArray *baselineTracks = [[tracks rowsForSubtitles:YES] valueForKey:@"id"];
-      int previousSubtitleIndex = selected.intValue;
+      int previousSubtitleIndex = selected ? selected.intValue : -1;
       strongSelf->_modernPendingSubtitlePlayer = ownerPlayer;
       strongSelf->_modernPendingSubtitleMedia = ownerMedia;
 #else
@@ -7716,6 +8004,10 @@ static NSString *OrvexFormatRateValue(float rate)
   _subtitleTracksReady = NO;
   _audioDefaultCaptured = NO;
   _subtitleDefaultCaptured = NO;
+  _subtitleSlotIndex = 0;
+  _primarySubtitleToken = nil;
+  _secondarySubtitleToken = nil;
+  _lastSyncedObservedSubtitles = @[];
   if (url == nil) {
     OrvexTestDiagnostic(@"media_open_unavailable");
     [self releaseCurrentMedia];
@@ -7765,6 +8057,8 @@ static NSString *OrvexFormatRateValue(float rate)
   _lastProgressEvent = 0;
   [self startProgressTimerIfNeeded];
   [self createPlayerForCurrentSession];
+  _subtitleFontScale = _subtitleFontScale > 0 ? _subtitleFontScale : 1.0f;
+  _player.currentSubTitleFontScale = _subtitleFontScale;
   VLCMedia *media = [VLCMedia mediaWithURL:url];
   OrvexConfigureASSFallback(media);
   // Pinned VLC input.c loads automatic sidecars before playback. Disable only
@@ -7896,7 +8190,8 @@ static NSString *OrvexFormatRateValue(float rate)
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   OrvexModernProductionTracks *owner = [self modernProductionTracks];
   NSNumber *audio = [owner observedSelectionForSubtitles:NO];
-  NSNumber *subtitle = [owner observedSelectionForSubtitles:YES];
+  NSArray<NSNumber *> *selectedSubtitles = [owner observedSelectedSubtitleTokens];
+  NSNumber *subtitle = [owner observedSelectionForSubtitles:YES] ?: selectedSubtitles.firstObject;
   BOOL hasAudio = [owner rowsForSubtitles:NO].count != 0;
   BOOL hasSubtitle = [owner rowsForSubtitles:YES].count != 0;
   // A parse result can establish an empty list only once a real A/V input
@@ -7981,10 +8276,15 @@ static NSString *OrvexFormatRateValue(float rate)
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   [self refreshEmbeddedSubtitleInventory];
   [self refreshTrackReadinessWithParseComplete:[self subtitleInventoryParseCompleted]];
+  [self reconcileActiveSubtitleSlots];
   OrvexModernProductionTracks *owner = [self modernProductionTracks];
   NSNumber *selectedAudio = [owner observedSelectionForSubtitles:NO];
-  NSNumber *selectedSubtitle = [owner observedSelectionForSubtitles:YES];
-  if (!selectedAudio || !selectedSubtitle || (!_audioTracksReady && !_subtitleTracksReady)) return;
+  NSArray<NSNumber *> *selectedSubtitles = [owner observedSelectedSubtitleTokens];
+  NSNumber *selectedSubtitle = [owner observedSelectionForSubtitles:YES]
+      ?: (_primarySubtitleToken && [selectedSubtitles containsObject:_primarySubtitleToken]
+          ? _primarySubtitleToken
+          : (selectedSubtitles.firstObject ?: @(-1)));
+  if (!selectedAudio || (!_audioTracksReady && !_subtitleTracksReady)) return;
   NSMutableArray *audioTracks = [NSMutableArray array], *subtitleTracks = [NSMutableArray array];
   for (NSDictionary *row in [owner rowsForSubtitles:NO])
     [audioTracks addObject:@{@"id": row[@"id"], @"name": [row[@"name"] length] ? row[@"name"] : @"音轨"}];
@@ -8841,6 +9141,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _aiSubtitleStatusNotice = nil;
   _subtitleMemoryKey = nil; _subtitleRestoreRecord = nil; _subtitleRestorePending = NO;
   _subtitleInventoryResolved = NO; _embeddedSubtitleTracks = nil; _subtitleTrackFiles = nil;
+  _subtitleSlotIndex = 0; _primarySubtitleToken = nil; _secondarySubtitleToken = nil; _lastSyncedObservedSubtitles = nil;
   VLCMediaPlayer *playerToStop = nil;
   _avResyncGeneration += 1;
   @synchronized(self) {

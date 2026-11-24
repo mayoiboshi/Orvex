@@ -20,7 +20,8 @@ test('intrinsic inventory waits for actual parse Done and excludes injected acti
   expect(inventory).toContain('trackID.intValue < 0');
   expect(inventory).toContain('index == NSNotFound) return');
   expect(inventory).toContain('_subtitleInventoryResolved = YES');
-  expect(method('- (BOOL)subtitleExternalActionsAllowed')).toContain('_subtitleInventoryResolved && _embeddedSubtitleTracks.count == 0');
+  expect(method('- (BOOL)subtitleExternalActionsAllowed')).toContain('_subtitleInventoryResolved');
+  expect(method('- (BOOL)subtitleExternalActionsAllowed')).not.toContain('_embeddedSubtitleTracks.count == 0');
   for (const entry of ['- (void)loadDirectorySubtitle:', '- (void)scanSubtitleDirectory\n', '- (void)pickExternalSubtitleForRequestId:', '- (void)importExternalSubtitleAtURL:(NSURL *)url directoryScope:']) expect(method(entry)).toContain('subtitleExternalActionsAllowed');
 });
 test('all external paths confirm actual selected unique new track before persisting', () => {
@@ -47,14 +48,18 @@ test('only explicit successes are saved and reset follows successful native appl
   expect(method('- (void)restoreRememberedSubtitleIfReady')).not.toContain('OrvexSubtitleMemoryWrite');
   expect(control).not.toContain('rememberSubtitleTrack:default');
 });
-test('embedded source disables both external root rows even while Off, settings stays enabled', () => {
+test('embedded source allows external routes alongside direct embedded rows and dual subtitle slots', () => {
   const panel = method('- (void)renderSubtitlePanel\n');
-  expect(panel).toContain('button.enabled = i == 0 || [self subtitleExternalActionsAllowed]');
-  expect(panel).toContain('视频含内置字幕，请在字幕设置中选择');
-  expect(panel).toContain('for (NSDictionary *track in _embeddedSubtitleTracks)');
-  expect(panel).toContain('@"track":track[@"id"]');
-  expect(panel).toContain('内置字幕 · ');
-  expect(panel).toContain('字幕已关闭');
+  expect(panel).toContain('[pageId isEqual:@"local"] ? [self subtitleExternalActionsAllowed]');
+  expect(panel).toContain('for (NSDictionary *track in _embeddedSubtitleTracks ?: @[])');
+  expect(panel).toContain('@"track": trackId');
+  expect(panel).toContain('关闭字幕');
+  const auth = method('- (BOOL)modernSubtitleTokenAuthorized:');
+  expect(auth).toContain('NSDictionary *trackedFile = _subtitleTrackFiles[token];');
+  expect(auth).toContain('verifiedSubtitleTokenForCopiedURL:copied');
+  const tracksAdapter = fs.readFileSync('prototypes/modern-rn-adapter/OrvexModernProductionTracks.mm', 'utf8');
+  expect(tracksAdapter).toContain('selectTextTracks:');
+  expect(tracksAdapter).toContain('deselectAllTextTracks');
 });
 test('softer foregrounds stay Clear-only and preserve system high contrast', () => {
   const palette = source.slice(source.indexOf('static UIColor *OrvexSubtitleForeground'), source.indexOf('static NSURL *OrvexURLForRelativePath'));

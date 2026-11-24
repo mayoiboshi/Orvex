@@ -11,7 +11,7 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
     expect(method(`- (void)${name}`)).not.toMatch(/\[_player (?:play|pause|stop|setTime)/);
   }
   const panel = method('- (void)renderSubtitlePanel\n');
-  for (const text of ['字幕设置', '同目录字幕', '导入字幕', '关闭字幕', '从文件选择', '重新扫描', '智能匹配']) expect(panel).toContain(text);
+  for (const text of ['主字幕', '副字幕', '关闭字幕', '本地字幕', '网络字幕搜索', 'AI 字幕', '字幕样式与同步', '从文件选择', '重新扫描', '智能匹配', '字体大小']) expect(panel).toContain(text);
   expect(panel).toContain('UIScrollView');
   expect(panel).toContain('host.safeAreaInsets');
   expect(panel).toContain('NSLineBreakByTruncatingMiddle');
@@ -59,10 +59,10 @@ test('compact chrome keeps root mounted beneath a separate row-anchored child', 
   expect(panel).toContain('[_subtitleGlass convertRect:_subtitleGlass.bounds toView:host]');
   expect(panel).toContain('if (!parentScroll)');
   expect(panel).toContain('[_controlPopover addSubview:_subtitleChildGlass]');
-  expect(panel).toContain('pageIndex * rowHeight - parentScroll.contentOffset.y');
+  expect(panel).toContain('rootPageRowIndex * rowHeight - parentScroll.contentOffset.y');
   expect(panel).toContain('CGRectGetMaxX(_controlPopoverGlass.frame) - 36');
   expect(source).toContain('accessibilityPerformEscape');
-  expect(panel).toContain('rowCount * 50');
+  expect(panel).toContain('totalContentHeight');
   expect(panel).toContain('_controlPopoverGlass.contentView.alpha = root ? 1 : .64');
   expect(panel).not.toContain('for (UIView *child in _controlPopoverGlass.contentView.subviews)');
   expect(panel).not.toContain('heading.text = title');

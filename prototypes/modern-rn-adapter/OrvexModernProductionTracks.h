@@ -19,6 +19,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSArray<NSDictionary *> *)intrinsicSubtitleRowsAfterLocalParse;
 // Selection is nil while ambiguous, or -1 for known no selection.
 - (nullable NSNumber *)observedSelectionForSubtitles:(BOOL)subtitles;
+- (NSArray<NSNumber *> *)observedSelectedSubtitleTokens;
 // Unique typed ES derived by the pinned engine from the exact file URI.
 - (nullable NSNumber *)verifiedSubtitleTokenForCopiedURL:(NSURL *)url;
 - (void)forgetTrackID:(NSString *)trackID subtitles:(BOOL)subtitles;
@@ -27,6 +28,8 @@ NS_ASSUME_NONNULL_BEGIN
 // update is permitted until the caller correlates a real selection result.
 - (BOOL)submitToken:(NSInteger)token subtitles:(BOOL)subtitles
             session:(NSString *)session generation:(NSUInteger)generation;
+- (BOOL)submitSubtitleTokens:(NSArray<NSNumber *> *)tokens
+                     session:(NSString *)session generation:(NSUInteger)generation;
 @end
 
 NS_ASSUME_NONNULL_END

@@ -236,6 +236,52 @@ static NSString *OrvexPrivateSlaveSubtitlePrefix(NSURL *url)
   track.selectedExclusively = YES;
   return YES;
 }
+- (NSArray<NSNumber *> *)observedSelectedSubtitleTokens
+{
+  VLCMediaPlayer *player = [self currentPlayer];
+  if (!player) return @[];
+  NSDictionary<NSNumber *, VLCMediaPlayerTrack *> *rows =
+      [self currentRows:YES player:player order:nil tracks:NULL];
+  NSMutableArray<NSNumber *> *selected = [NSMutableArray new];
+  NSArray<NSNumber *> *keys = [rows.allKeys sortedArrayUsingSelector:@selector(compare:)];
+  for (NSNumber *token in keys) {
+    if (rows[token].selected) [selected addObject:token];
+  }
+  return selected;
+}
+- (BOOL)submitSubtitleTokens:(NSArray<NSNumber *> *)tokens
+                     session:(NSString *)session generation:(NSUInteger)generation
+{
+  VLCMediaPlayer *player = [self currentPlayer];
+  if (!player || generation != _generation || ![_session isEqualToString:session]) return NO;
+  NSMutableArray<NSNumber *> *targets = [NSMutableArray new];
+  for (NSNumber *item in tokens) {
+    NSInteger val = item.integerValue;
+    if (val == -1) continue;
+    if (val <= 0 || val > INT_MAX) return NO;
+    if (![targets containsObject:item]) [targets addObject:item];
+  }
+  if (targets.count == 0) {
+    [player deselectAllTextTracks];
+    return YES;
+  }
+  // Capture whether every token existed before refreshing the live list.
+  // A caller cannot target a new numeric ID by guessing the next token.
+  for (NSNumber *item in targets) {
+    if (![_subtitleTokens.allValues containsObject:item]) return NO;
+  }
+  NSDictionary<NSNumber *, VLCMediaPlayerTrack *> *rows =
+      [self currentRows:YES player:player order:nil tracks:NULL];
+  if ([self currentPlayer] != player) return NO;
+  NSMutableArray<VLCMediaPlayerTrack *> *tracks = [NSMutableArray new];
+  for (NSNumber *item in targets) {
+    VLCMediaPlayerTrack *track = rows[item];
+    if (!track) return NO;
+    [tracks addObject:track];
+  }
+  [player selectTextTracks:tracks];
+  return YES;
+}
 - (void)invalidate
 {
   NSAssert(NSThread.isMainThread, @"Production track ownership is main-thread scoped");
