@@ -5694,7 +5694,7 @@ static NSString *OrvexFormatRateValue(float rate)
 #endif
     _modernPendingSubtitleTarget = identified;
     _pendingSubtitleApplied = [self applySubtitleToken:identified toSecondarySlot:(_subtitleSlotIndex == 1)
-                                               session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
+                                         preauthorized:YES session:_pendingSubtitleSessionId generation:_pendingSubtitleGeneration];
     if (!_pendingSubtitleApplied) {
       [self finishExternalSubtitleRequest:requestId error:@"字幕身份变化，VLC 未提交选择" value:nil];
       return;
@@ -7065,10 +7065,17 @@ static NSString *OrvexFormatRateValue(float rate)
 - (BOOL)applySubtitleToken:(nullable NSNumber *)token toSecondarySlot:(BOOL)secondary
                    session:(NSString *)session generation:(NSUInteger)generation
 {
+  return [self applySubtitleToken:token toSecondarySlot:secondary preauthorized:NO
+                          session:session generation:generation];
+}
+
+- (BOOL)applySubtitleToken:(nullable NSNumber *)token toSecondarySlot:(BOOL)secondary
+             preauthorized:(BOOL)preauthorized session:(NSString *)session generation:(NSUInteger)generation
+{
   if (!_player.media || ![self modernTrackWritesAvailable]) return NO;
   [self reconcileActiveSubtitleSlots];
   NSNumber *normalized = (token && token.integerValue > 0) ? token : nil;
-  if (normalized && ![self modernSubtitleTokenAuthorized:normalized]) return NO;
+  if (normalized && !preauthorized && ![self modernSubtitleTokenAuthorized:normalized]) return NO;
   if (secondary) {
     _secondarySubtitleToken = normalized;
     if (normalized && [_primarySubtitleToken isEqual:normalized]) _primarySubtitleToken = nil;

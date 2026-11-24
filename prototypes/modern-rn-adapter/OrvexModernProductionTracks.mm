@@ -279,7 +279,11 @@ static NSString *OrvexPrivateSlaveSubtitlePrefix(NSURL *url)
     if (!track) return NO;
     [tracks addObject:track];
   }
-  [player selectTextTracks:tracks];
+  if (tracks.count == 1) {
+    tracks.firstObject.selectedExclusively = YES;
+  } else {
+    [player selectTextTracks:tracks];
+  }
   return YES;
 }
 - (void)invalidate

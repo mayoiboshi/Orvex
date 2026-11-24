@@ -31,6 +31,7 @@ test('all external paths confirm actual selected unique new track before persist
   expect(add).toContain('[requestId isEqualToString:strongSelf->_pendingSubtitleRequestId]');
   expect(add).toContain('[strongSelf confirmDirectorySubtitle:requestId');
   const confirm = method('- (void)confirmDirectorySubtitle:');
+  expect(confirm).toContain('preauthorized:YES');
   expect(confirm).toContain('newTracks.count == 1 && actual == newTracks.firstObject.intValue');
   expect(confirm.indexOf('[self rememberSubtitleTrack:actual]')).toBeGreaterThan(confirm.indexOf('newTracks.count == 1 && actual'));
   expect(confirm).toContain('_pendingSubtitleRemember && !_pendingSubtitleRestore');
