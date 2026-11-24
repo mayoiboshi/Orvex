@@ -19,13 +19,13 @@ test('picker keeps actual thumbnail cache identity and late-result guards', () =
   expect(source).toContain('episodeLabel:[item[@"episodeLabel"]');
   expect(source).toContain('_episodeLabel.text = episodeLabel');
 });
-test('utility buttons flatten only on phone fullscreen, keeping primary and top glass', () => {
+test('all player overlay buttons use unified flat icons with soft shadow while popovers keep glass', () => {
   const update = method('- (void)updateControlGlass:');
-  expect(update).toContain('_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone');
-  expect(update).toContain('_episodesGlass, _speedGlass, _previousGlass');
-  expect(update).not.toContain('_playGlass');
-  expect(update).not.toContain('_fullscreenGlass');
-  expect(update).toMatch(/if \(flatUtility\) \{\s*glass.effect = nil;\s*glass.backgroundColor = UIColor.clearColor;/);
+  expect(update).toContain('glass.effect = nil;');
+  expect(update).toContain('glass.backgroundColor = UIColor.clearColor;');
+  expect(update).toContain('glass.clipsToBounds = NO;');
+  expect(update).toContain('subview.layer.shadowOpacity = 0.65;');
+  expect(update).not.toContain('setRegularGlassEnabled:YES');
   expect(source).toContain('overlayButton:@"选集" symbol:@"list.bullet"');
   expect(method('- (UIVisualEffectView *)overlayButton:')).toContain('[button setTitle:nil');
 });

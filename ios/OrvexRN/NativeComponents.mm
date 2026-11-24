@@ -3938,8 +3938,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _overlayGlasses = @[_lockGlass, _pickGlass, _playGlass, _fullscreenGlass, _episodesGlass, _previousGlass, _nextGlass,
     _backGlass, _forwardGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
     _portraitReturnGlass, _portraitMoreGlass];
-  UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
-  UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+  UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+  UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
   UIImageSymbolConfiguration *utilityConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
   for (UIVisualEffectView *glass in @[_lockGlass, _pickGlass, _fullscreenGlass, _fitGlass, _portraitReturnGlass, _portraitMoreGlass]) {
     UIButton *btn = (UIButton *)glass.contentView.subviews.firstObject;
@@ -5400,10 +5400,14 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 
   OrvexMountedGlassView *glass = [OrvexMountedGlassView new];
   glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-  [glass setRegularGlassEnabled:YES];
   glass.translatesAutoresizingMaskIntoConstraints = NO;
-  glass.layer.cornerRadius = 20;
-  glass.clipsToBounds = YES;
+  glass.effect = nil;
+  glass.backgroundColor = UIColor.clearColor;
+  glass.clipsToBounds = NO;
+  button.layer.shadowColor = UIColor.blackColor.CGColor;
+  button.layer.shadowOpacity = 0.65;
+  button.layer.shadowRadius = 4;
+  button.layer.shadowOffset = CGSizeMake(0, 1);
   [glass.contentView addSubview:button];
   [NSLayoutConstraint activateConstraints:@[
     [button.leadingAnchor constraintEqualToAnchor:glass.contentView.leadingAnchor constant:0],
@@ -5427,6 +5431,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 {
   _flatFullscreenControls = _isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone;
   for (UIVisualEffectView *glass in _overlayGlasses) [self updateControlGlass:glass];
+#if ORVEX_CANONICAL_ASS_MANUAL
+  [self updateControlGlass:_canonicalPiPGlass];
+#endif
 #if ORVEX_NATIVE_PIP_DRAWABLE
   [self updateControlGlass:_pipGlass];
 #endif
@@ -5448,36 +5455,15 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     OrvexSubtitleGlyphContrast(glass.contentView, clearMaterial);
     return;
   }
-  BOOL flatUtility = _isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-      [@[_episodesGlass, _speedGlass, _previousGlass, _nextGlass, _backGlass, _forwardGlass,
-         _subtitleGlass, _audioGlass, _settingsGlass] containsObject:glass];
-  if (flatUtility) {
-    glass.effect = nil;
-    glass.backgroundColor = UIColor.clearColor;
-    glass.clipsToBounds = NO;
-    for (UIView *subview in glass.contentView.subviews) {
-      subview.layer.shadowColor = UIColor.blackColor.CGColor;
-      subview.layer.shadowOpacity = 0.65;
-      subview.layer.shadowRadius = 4;
-      subview.layer.shadowOffset = CGSizeMake(0, 1);
-    }
-    return;
-  }
   glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-  glass.clipsToBounds = YES;
+  glass.effect = nil;
+  glass.backgroundColor = UIColor.clearColor;
+  glass.clipsToBounds = NO;
   for (UIView *subview in glass.contentView.subviews) {
-    subview.layer.shadowOpacity = 0;
-  }
-  if (_reduceTransparency) {
-    glass.effect = nil;
-    glass.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1.0];
-  } else {
-    glass.backgroundColor = UIColor.clearColor;
-    if ([glass isKindOfClass:OrvexMountedGlassView.class]) {
-      [(OrvexMountedGlassView *)glass setRegularGlassEnabled:YES];
-    } else {
-      glass.effect = OrvexRegularGlassEffect();
-    }
+    subview.layer.shadowColor = UIColor.blackColor.CGColor;
+    subview.layer.shadowOpacity = 0.65;
+    subview.layer.shadowRadius = 4;
+    subview.layer.shadowOffset = CGSizeMake(0, 1);
   }
 }
 
