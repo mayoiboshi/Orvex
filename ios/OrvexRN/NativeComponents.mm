@@ -370,12 +370,13 @@ static UIGlassEffect *OrvexRegularGlassEffect(void)
 
 #import "OrvexMountedGlassView.h"
 
-// Subtitle parent uses clear glass; its child is denser native regular glass.
+// Subtitle parent and child popovers use dark-tinted native regular glass for readability over bright video.
 static UIVisualEffect *OrvexSubtitleGlassEffect(void)
 {
   if (@available(iOS 26.0, *)) {
-    UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleClear];
+    UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
     effect.interactive = YES;
+    effect.tintColor = [UIColor colorWithWhite:0.08 alpha:0.68];
     return effect;
   }
   return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
@@ -386,6 +387,7 @@ static UIVisualEffect *OrvexSubtitleChildGlassEffect(void)
   if (@available(iOS 26.0, *)) {
     UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
     effect.interactive = YES;
+    effect.tintColor = [UIColor colorWithWhite:0.06 alpha:0.78];
     return effect;
   }
   return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
@@ -2208,6 +2210,214 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 - (BOOL)accessibilityPerformEscape { if (!self.onEscape) return NO; self.onEscape(); return YES; }
 @end
 
+static NSString *OrvexFormatRateValue(float rate)
+{
+  double rounded = round((double)(rate > 0 ? rate : 1.0f) * 100.0) / 100.0;
+  return [NSString stringWithFormat:@"%.3g", rounded];
+}
+
+// Dynamic long-press speed HUD with animated alternating double arrows and lock state.
+@interface OrvexSpeedBoostHUD : UIView
+- (void)updateSelectedIndex:(NSInteger)index lockArmed:(BOOL)lockArmed;
+- (void)stopAnimations;
+@end
+
+@implementation OrvexSpeedBoostHUD {
+  UIStackView *_pillStack;
+  UILabel *_hintLabel;
+  NSArray<NSNumber *> *_rates;
+  NSMutableArray<UIView *> *_pills;
+  NSMutableArray<UILabel *> *_rateLabels;
+  NSMutableArray<UIView *> *_arrowContainers;
+  NSMutableArray<UIImageView *> *_leftArrows;
+  NSMutableArray<UIImageView *> *_rightArrows;
+  NSInteger _activeIndex;
+  BOOL _lockArmed;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+  if (!(self = [super initWithFrame:frame])) return nil;
+  self.userInteractionEnabled = NO;
+  self.accessibilityElementsHidden = YES;
+  _rates = @[@1.25, @1.5, @2.0, @3.0, @4.0];
+  NSArray<NSString *> *labels = @[@"1.25x", @"1.5x", @"2.0x", @"3.0x", @"4.0x"];
+  _pills = [NSMutableArray new];
+  _rateLabels = [NSMutableArray new];
+  _arrowContainers = [NSMutableArray new];
+  _leftArrows = [NSMutableArray new];
+  _rightArrows = [NSMutableArray new];
+  _activeIndex = -1;
+
+  _pillStack = [UIStackView new];
+  _pillStack.translatesAutoresizingMaskIntoConstraints = NO;
+  _pillStack.axis = UILayoutConstraintAxisHorizontal;
+  _pillStack.alignment = UIStackViewAlignmentCenter;
+  _pillStack.distribution = UIStackViewDistributionFill;
+  _pillStack.spacing = 6;
+  [self addSubview:_pillStack];
+
+  UIImageSymbolConfiguration *arrowConfig = [UIImageSymbolConfiguration configurationWithPointSize:8.5 weight:UIImageSymbolWeightBold];
+  UIImage *arrowImage = [UIImage systemImageNamed:@"play.fill" withConfiguration:arrowConfig];
+
+  [labels enumerateObjectsUsingBlock:^(NSString *text, NSUInteger idx, BOOL *stop) {
+    UIView *pill = [UIView new];
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+    pill.layer.cornerRadius = 14;
+    pill.clipsToBounds = YES;
+    [pill.heightAnchor constraintEqualToConstant:28].active = YES;
+
+    UIStackView *inner = [UIStackView new];
+    inner.translatesAutoresizingMaskIntoConstraints = NO;
+    inner.axis = UILayoutConstraintAxisHorizontal;
+    inner.alignment = UIStackViewAlignmentCenter;
+    inner.spacing = 4;
+    inner.layoutMarginsRelativeArrangement = YES;
+    inner.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 10, 0, 10);
+    [pill addSubview:inner];
+    [NSLayoutConstraint activateConstraints:@[
+      [inner.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor],
+      [inner.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor],
+      [inner.topAnchor constraintEqualToAnchor:pill.topAnchor],
+      [inner.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor],
+    ]];
+
+    UIStackView *arrowBox = [UIStackView new];
+    arrowBox.axis = UILayoutConstraintAxisHorizontal;
+    arrowBox.alignment = UIStackViewAlignmentCenter;
+    arrowBox.spacing = 1;
+    arrowBox.hidden = YES;
+
+    UIImageView *leftArrow = [[UIImageView alloc] initWithImage:arrowImage];
+    leftArrow.tintColor = UIColor.whiteColor;
+    leftArrow.contentMode = UIViewContentModeScaleAspectFit;
+    UIImageView *rightArrow = [[UIImageView alloc] initWithImage:arrowImage];
+    rightArrow.tintColor = UIColor.whiteColor;
+    rightArrow.contentMode = UIViewContentModeScaleAspectFit;
+    [arrowBox addArrangedSubview:leftArrow];
+    [arrowBox addArrangedSubview:rightArrow];
+
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightMedium];
+    label.textAlignment = NSTextAlignmentCenter;
+
+    [inner addArrangedSubview:arrowBox];
+    [inner addArrangedSubview:label];
+
+    [_pillStack addArrangedSubview:pill];
+    [_pills addObject:pill];
+    [_rateLabels addObject:label];
+    [_arrowContainers addObject:arrowBox];
+    [_leftArrows addObject:leftArrow];
+    [_rightArrows addObject:rightArrow];
+  }];
+
+  _hintLabel = [UILabel new];
+  _hintLabel.translatesAutoresizingMaskIntoConstraints = NO;
+  _hintLabel.text = @"下滑锁定";
+  _hintLabel.textColor = [UIColor colorWithWhite:0.96 alpha:0.92];
+  _hintLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+  _hintLabel.textAlignment = NSTextAlignmentCenter;
+  _hintLabel.layer.shadowColor = UIColor.blackColor.CGColor;
+  _hintLabel.layer.shadowOpacity = 0.85;
+  _hintLabel.layer.shadowRadius = 2.5;
+  _hintLabel.layer.shadowOffset = CGSizeMake(0, 1);
+  [self addSubview:_hintLabel];
+
+  [NSLayoutConstraint activateConstraints:@[
+    [_pillStack.topAnchor constraintEqualToAnchor:self.topAnchor],
+    [_pillStack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+    [_pillStack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+    [_hintLabel.topAnchor constraintEqualToAnchor:_pillStack.bottomAnchor constant:6],
+    [_hintLabel.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+    [_hintLabel.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+  ]];
+  [self updateSelectedIndex:2 lockArmed:NO];
+  return self;
+}
+
+- (void)applyArrowAnimationsAtIndex:(NSInteger)index
+{
+  for (NSUInteger i = 0; i < _pills.count; i++) {
+    UIImageView *left = _leftArrows[i];
+    UIImageView *right = _rightArrows[i];
+    [left.layer removeAllAnimations];
+    [right.layer removeAllAnimations];
+    left.alpha = 1.0;
+    right.alpha = 1.0;
+  }
+  if (index < 0 || index >= (NSInteger)_pills.count || UIAccessibilityIsReduceMotionEnabled()) return;
+  CAKeyframeAnimation *leftAnim = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+  leftAnim.values = @[@1.0, @0.25, @0.25, @1.0];
+  leftAnim.keyTimes = @[@0.0, @0.45, @0.55, @1.0];
+  leftAnim.duration = 0.72;
+  leftAnim.repeatCount = HUGE_VALF;
+  leftAnim.removedOnCompletion = NO;
+  [_leftArrows[index].layer addAnimation:leftAnim forKey:@"orvexSpeedPulseLeft"];
+
+  CAKeyframeAnimation *rightAnim = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+  rightAnim.values = @[@0.25, @1.0, @1.0, @0.25];
+  rightAnim.keyTimes = @[@0.0, @0.45, @0.55, @1.0];
+  rightAnim.duration = 0.72;
+  rightAnim.repeatCount = HUGE_VALF;
+  rightAnim.removedOnCompletion = NO;
+  [_rightArrows[index].layer addAnimation:rightAnim forKey:@"orvexSpeedPulseRight"];
+}
+
+- (void)stopAnimations
+{
+  for (NSUInteger i = 0; i < _pills.count; i++) {
+    [_leftArrows[i].layer removeAllAnimations];
+    [_rightArrows[i].layer removeAllAnimations];
+    _leftArrows[i].alpha = 1.0;
+    _rightArrows[i].alpha = 1.0;
+  }
+}
+
+- (void)updateSelectedIndex:(NSInteger)index lockArmed:(BOOL)lockArmed
+{
+  NSInteger clamped = MAX(0, MIN((NSInteger)_pills.count - 1, index));
+  BOOL indexChanged = (_activeIndex != clamped);
+  _activeIndex = clamped;
+  _lockArmed = lockArmed;
+  for (NSUInteger i = 0; i < _pills.count; i++) {
+    BOOL active = ((NSInteger)i == clamped);
+    UIView *pill = _pills[i];
+    UILabel *label = _rateLabels[i];
+    _arrowContainers[i].hidden = !active;
+    if (active) {
+      pill.backgroundColor = lockArmed
+          ? [UIColor colorWithRed:0.18 green:0.48 blue:0.96 alpha:0.86]
+          : [UIColor colorWithWhite:0.95 alpha:0.34];
+      pill.layer.borderWidth = 1.0;
+      pill.layer.borderColor = lockArmed
+          ? [UIColor colorWithWhite:1.0 alpha:0.5].CGColor
+          : [UIColor colorWithWhite:1.0 alpha:0.32].CGColor;
+      label.textColor = UIColor.whiteColor;
+      label.font = [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    } else {
+      pill.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.68];
+      pill.layer.borderWidth = 0.5;
+      pill.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+      label.textColor = [UIColor colorWithWhite:0.92 alpha:0.9];
+      label.font = [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightMedium];
+    }
+  }
+  double chosenRate = _rates[clamped].doubleValue;
+  _hintLabel.text = lockArmed ? [NSString stringWithFormat:@"松手锁定 %.3gx", chosenRate] : @"下滑锁定";
+  _hintLabel.textColor = lockArmed
+      ? [UIColor colorWithRed:0.48 green:0.82 blue:1.0 alpha:1.0]
+      : [UIColor colorWithWhite:0.96 alpha:0.92];
+  _hintLabel.font = [UIFont systemFontOfSize:12 weight:lockArmed ? UIFontWeightSemibold : UIFontWeightMedium];
+  if (indexChanged || _leftArrows[clamped].layer.animationKeys.count == 0) {
+    [self applyArrowAnimationsAtIndex:clamped];
+  }
+  [self invalidateIntrinsicContentSize];
+}
+
+@end
+
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
 // One relay per exact player. Do not expose the VLC 3 notification-shaped
 // state selector to VLC 4, which invokes the same selector with an integer.
@@ -2368,6 +2578,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   BOOL _gestureLongPressActive;
   BOOL _gestureTemporaryRateActive;
   float _gestureRestoreRate;
+  OrvexSpeedBoostHUD *_speedBoostHUD;
+  CGPoint _gestureLongPressStartPoint;
+  NSInteger _gestureSpeedBaseIndex;
+  NSInteger _gestureSpeedCurrentIndex;
+  BOOL _gestureSpeedLockArmed;
+  NSUInteger _avResyncGeneration;
+  UISelectionFeedbackGenerator *_speedSelectionFeedback;
   NSInteger _gestureAxis;
   CGPoint _gestureStartPoint;
   NSString *_gestureSessionId;
@@ -2713,11 +2930,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       if (generation != self->_viewGeneration || ![sessionId isEqualToString:self->_sessionId] || self->_player.media == nil) return;
       if (preferredRateChanged) {
         self->_activeControlType = @"rate";
-        self->_player.rate = self->_preferredRate;
+        if (fabs(self->_player.rate - self->_preferredRate) > 0.01f) {
+          self->_player.rate = self->_preferredRate;
+        }
         float actualRate = self->_player.rate;
         BOOL applied = fabs(actualRate - self->_preferredRate) <= 0.01;
         [self emitControlEvent:applied ? @"controlApplied" : @"controlFailed"
-                     requestId:@"" value:[NSString stringWithFormat:@"%.2g", actualRate]
+                     requestId:@"" value:OrvexFormatRateValue(actualRate)
                          error:applied ? nil : @"VLC 未应用保存的播放速度"];
       }
       if (preferredFitChanged) {
@@ -2817,6 +3036,47 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   else [self showGestureFeedback:requestedAction persistent:NO];
 }
 
+- (NSArray<NSNumber *> *)dynamicSpeedPresets
+{
+  return @[@1.25, @1.5, @2.0, @3.0, @4.0];
+}
+
+- (void)showSpeedBoostHUDWithIndex:(NSInteger)index lockArmed:(BOOL)lockArmed
+{
+  if (_speedBoostHUD == nil) {
+    _speedBoostHUD = [OrvexSpeedBoostHUD new];
+  }
+  _speedBoostHUD.hidden = NO;
+  [_speedBoostHUD updateSelectedIndex:index lockArmed:lockArmed];
+  [self layoutSpeedBoostHUD];
+}
+
+- (void)layoutSpeedBoostHUD
+{
+  if (_speedBoostHUD == nil || _speedBoostHUD.hidden) return;
+  UIView *host = (_isFullscreen && _fullscreenController != nil) ? _fullscreenController.view : self;
+  if (_speedBoostHUD.superview != host) {
+    [_speedBoostHUD removeFromSuperview];
+    [host addSubview:_speedBoostHUD];
+  }
+  _speedBoostHUD.transform = CGAffineTransformIdentity;
+  CGSize size = [_speedBoostHUD systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
+  CGFloat hostW = CGRectGetWidth(host.bounds);
+  CGFloat maxW = MAX(120.0, hostW - 16.0);
+  CGFloat scale = (size.width > maxW && size.width > 0) ? (maxW / size.width) : 1.0;
+  CGFloat topY = MAX(10.0, host.safeAreaInsets.top + 8.0);
+  _speedBoostHUD.bounds = CGRectMake(0, 0, size.width, size.height);
+  _speedBoostHUD.center = CGPointMake(hostW / 2.0, topY + (size.height * scale) / 2.0);
+  _speedBoostHUD.transform = CGAffineTransformMakeScale(scale, scale);
+  [host bringSubviewToFront:_speedBoostHUD];
+}
+
+- (void)hideSpeedBoostHUD
+{
+  [_speedBoostHUD stopAnimations];
+  _speedBoostHUD.hidden = YES;
+}
+
 - (void)handleGestureLongPress:(UILongPressGestureRecognizer *)recognizer
 {
   if (!_touchGesturesEnabled || !_playerVisible || _player == nil || _player.media == nil) return;
@@ -2829,24 +3089,109 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     _gestureLongPressActive = YES;
     _gestureTemporaryRateActive = YES;
     _gestureRestoreRate = _player.rate > 0 ? _player.rate : _preferredRate;
-    _player.rate = 2.0f;
-    [self showGestureFeedback:@"2×" persistent:YES];
+    _gestureLongPressStartPoint = [recognizer locationInView:_videoView];
+    NSArray<NSNumber *> *presets = [self dynamicSpeedPresets];
+    NSInteger initialIndex = 2;
+    if (_gestureRestoreRate >= 2.99f) initialIndex = 4;
+    else if (_gestureRestoreRate >= 1.99f) initialIndex = 3;
+    _gestureSpeedBaseIndex = initialIndex;
+    _gestureSpeedCurrentIndex = initialIndex;
+    _gestureSpeedLockArmed = NO;
+    _player.rate = presets[initialIndex].floatValue;
+    if (_speedSelectionFeedback == nil) _speedSelectionFeedback = [UISelectionFeedbackGenerator new];
+    [_speedSelectionFeedback prepare];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self showSpeedBoostHUDWithIndex:initialIndex lockArmed:NO];
     return;
   }
   if (![self gestureSessionIsCurrent]) {
     [self cancelActiveGestureRestoringRate:YES];
     return;
   }
-  if (recognizer.state == UIGestureRecognizerStateEnded ||
-      recognizer.state == UIGestureRecognizerStateCancelled ||
+  if (recognizer.state == UIGestureRecognizerStateChanged) {
+    if (!_gestureLongPressActive || !_gestureTemporaryRateActive) return;
+    NSArray<NSNumber *> *presets = [self dynamicSpeedPresets];
+    CGPoint location = [recognizer locationInView:_videoView];
+    CGFloat dx = location.x - _gestureLongPressStartPoint.x;
+    CGFloat dy = location.y - _gestureLongPressStartPoint.y;
+    NSInteger targetIndex = MAX(0, MIN((NSInteger)presets.count - 1,
+        _gestureSpeedBaseIndex + (NSInteger)llround(dx / 44.0)));
+    if (targetIndex != _gestureSpeedCurrentIndex) {
+      _gestureSpeedCurrentIndex = targetIndex;
+      _player.rate = presets[targetIndex].floatValue;
+      [_speedSelectionFeedback selectionChanged];
+      [self showSpeedBoostHUDWithIndex:targetIndex lockArmed:_gestureSpeedLockArmed];
+    }
+    BOOL nextLocked = _gestureSpeedLockArmed ? (dy > 32.0) : (dy >= 56.0);
+    if (nextLocked != _gestureSpeedLockArmed) {
+      _gestureSpeedLockArmed = nextLocked;
+      if (nextLocked) {
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+      }
+      [self showSpeedBoostHUDWithIndex:_gestureSpeedCurrentIndex lockArmed:_gestureSpeedLockArmed];
+    }
+    return;
+  }
+  if (recognizer.state == UIGestureRecognizerStateCancelled ||
       recognizer.state == UIGestureRecognizerStateFailed) {
+    [self cancelActiveGestureRestoringRate:YES];
+    return;
+  }
+  if (recognizer.state == UIGestureRecognizerStateEnded) {
+    NSArray<NSNumber *> *presets = [self dynamicSpeedPresets];
+    NSInteger safeIndex = MAX(0, MIN((NSInteger)presets.count - 1, _gestureSpeedCurrentIndex));
+    float chosenRate = presets[safeIndex].floatValue;
+    BOOL shouldLock = _gestureSpeedLockArmed && _gestureTemporaryRateActive;
     _gestureLongPressActive = NO;
-    if (_gestureTemporaryRateActive) {
-      _player.rate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+    _gestureSpeedLockArmed = NO;
+    [self hideSpeedBoostHUD];
+    if (shouldLock) {
       _gestureTemporaryRateActive = NO;
-      [self showGestureFeedback:[NSString stringWithFormat:@"%.2g×", self->_player.rate] persistent:NO];
+      if (fabs(_player.rate - chosenRate) > 0.01f) _player.rate = chosenRate;
+      _preferredRate = chosenRate;
+      [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(chosenRate)] forState:UIControlStateNormal];
+      self->_activeControlType = @"rate";
+      [self emitControlEvent:@"controlRequested" requestId:@"" value:OrvexFormatRateValue(chosenRate) error:nil];
+      NSString *lockedText = [NSString stringWithFormat:@"已锁定 %@×", OrvexFormatRateValue(chosenRate)];
+      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showTapTransportFeedback:lockedText];
+      else [self showGestureFeedback:lockedText persistent:NO];
+      [self scheduleAudioVideoResyncIfNeeded];
+    } else if (_gestureTemporaryRateActive) {
+      float restoreRate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+      if (fabs(_player.rate - restoreRate) > 0.01f) _player.rate = restoreRate;
+      _gestureTemporaryRateActive = NO;
+      NSString *restoredText = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(self->_player.rate)];
+      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showTapTransportFeedback:restoredText];
+      else [self showGestureFeedback:restoredText persistent:NO];
+      [self scheduleAudioVideoResyncIfNeeded];
     }
   }
+}
+
+- (void)scheduleAudioVideoResyncIfNeeded
+{
+  _avResyncGeneration += 1;
+  NSUInteger resyncGen = _avResyncGeneration;
+  NSUInteger viewGen = _viewGeneration;
+  NSString *session = [_sessionId copy];
+  VLCMediaPlayer *player = _player;
+  NSTimeInterval manualSeekAt = _resumeManualSubmittedAt;
+  if (!player || !session.length) return;
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_avResyncGeneration != resyncGen ||
+        owner->_viewGeneration != viewGen || ![owner->_sessionId isEqualToString:session] ||
+        owner->_player != player || player.media == nil || !player.isPlaying || !player.isSeekable ||
+        owner->_isSeeking || owner->_gestureLongPressActive || owner->_naturalEndReached ||
+        owner->_resumeManualSubmittedAt != manualSeekAt) {
+      return;
+    }
+    int curMs = player.time.intValue;
+    if (curMs > 0) {
+      player.time = [VLCTime timeWithInt:curMs];
+    }
+  });
 }
 
 - (void)handleGesturePan:(UIPanGestureRecognizer *)recognizer
@@ -3046,11 +3391,19 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _gestureAxis = OrvexGestureAxisUndecided;
   _gestureVolumeType = nil;
   _gestureLongPressActive = NO;
+  _gestureSpeedLockArmed = NO;
+  [self hideSpeedBoostHUD];
   BOOL ownsCurrentSession = [self gestureSessionIsCurrent];
   if (restoreRate && ownsCurrentSession && _gestureTemporaryRateActive && _player != nil && _player.media != nil) {
-    _player.rate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+    float restoreTarget = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
+    if (fabs(_player.rate - restoreTarget) > 0.01f) {
+      _player.rate = restoreTarget;
+    }
+    _gestureTemporaryRateActive = NO;
+    [self scheduleAudioVideoResyncIfNeeded];
+  } else {
+    _gestureTemporaryRateActive = NO;
   }
-  _gestureTemporaryRateActive = NO;
   _gestureSessionId = nil;
   _gestureViewGeneration = 0;
 }
@@ -3938,8 +4291,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _overlayGlasses = @[_lockGlass, _pickGlass, _playGlass, _fullscreenGlass, _episodesGlass, _previousGlass, _nextGlass,
     _backGlass, _forwardGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
     _portraitReturnGlass, _portraitMoreGlass];
-  UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
-  UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+  UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+  UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
   UIImageSymbolConfiguration *utilityConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
   for (UIVisualEffectView *glass in @[_lockGlass, _pickGlass, _fullscreenGlass, _fitGlass, _portraitReturnGlass, _portraitMoreGlass]) {
     UIButton *btn = (UIButton *)glass.contentView.subviews.firstObject;
@@ -4142,12 +4495,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _audioGlass.frame = CGRectMake(w - 108, bottom, 44, 44);
   _settingsGlass.frame = CGRectMake(w - 56, bottom, 44, 44);
   [self layoutGestureFeedback];
+  [self layoutSpeedBoostHUD];
   BOOL queue = _episodeQueueItems.count > 1 && [_episodeQueueSessionId isEqualToString:_sessionId];
   _previousButton.enabled = queue && _episodeQueueCurrentIndex > 0;
   _nextButton.enabled = queue && _episodeQueueCurrentIndex < (NSInteger)_episodeQueueItems.count - 1;
   _previousGlass.alpha = _previousButton.enabled ? 1 : 0.35;
   _nextGlass.alpha = _nextButton.enabled ? 1 : 0.35;
-  [_speedButton setTitle:[NSString stringWithFormat:@"%.2g×", _player.rate > 0 ? _player.rate : 1] forState:UIControlStateNormal];
+  [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(_player.rate > 0 ? _player.rate : 1)] forState:UIControlStateNormal];
   if (portrait) {
     for (UIView *view in @[_titleLabel, _pickGlass, _episodesGlass, _previousGlass, _nextGlass,
         _backGlass, _forwardGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass]) view.hidden = YES;
@@ -5251,7 +5605,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   NSString *title = @"播放设置";
   if ([kind isEqualToString:@"rate"]) {
     title = @"播放速度";
-    for (NSNumber *rate in @[@0.5, @0.75, @1, @1.25, @1.5, @2]) {
+    for (NSNumber *rate in @[@0.5, @0.75, @1, @1.25, @1.5, @2, @3, @4]) {
       [rows addObject:@{@"title": [NSString stringWithFormat:@"%@×", rate], @"type": @"rate", @"value": rate.stringValue,
         @"selected": @(fabs(_player.rate - rate.floatValue) < .01)}];
     }
@@ -5400,10 +5754,14 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 
   OrvexMountedGlassView *glass = [OrvexMountedGlassView new];
   glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-  [glass setRegularGlassEnabled:YES];
   glass.translatesAutoresizingMaskIntoConstraints = NO;
-  glass.layer.cornerRadius = 20;
-  glass.clipsToBounds = YES;
+  glass.effect = nil;
+  glass.backgroundColor = UIColor.clearColor;
+  glass.clipsToBounds = NO;
+  button.layer.shadowColor = UIColor.blackColor.CGColor;
+  button.layer.shadowOpacity = 0.65;
+  button.layer.shadowRadius = 4;
+  button.layer.shadowOffset = CGSizeMake(0, 1);
   [glass.contentView addSubview:button];
   [NSLayoutConstraint activateConstraints:@[
     [button.leadingAnchor constraintEqualToAnchor:glass.contentView.leadingAnchor constant:0],
@@ -5427,6 +5785,9 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 {
   _flatFullscreenControls = _isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone;
   for (UIVisualEffectView *glass in _overlayGlasses) [self updateControlGlass:glass];
+#if ORVEX_CANONICAL_ASS_MANUAL
+  [self updateControlGlass:_canonicalPiPGlass];
+#endif
 #if ORVEX_NATIVE_PIP_DRAWABLE
   [self updateControlGlass:_pipGlass];
 #endif
@@ -5448,36 +5809,15 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     OrvexSubtitleGlyphContrast(glass.contentView, clearMaterial);
     return;
   }
-  BOOL flatUtility = _isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-      [@[_episodesGlass, _speedGlass, _previousGlass, _nextGlass, _backGlass, _forwardGlass,
-         _subtitleGlass, _audioGlass, _settingsGlass] containsObject:glass];
-  if (flatUtility) {
-    glass.effect = nil;
-    glass.backgroundColor = UIColor.clearColor;
-    glass.clipsToBounds = NO;
-    for (UIView *subview in glass.contentView.subviews) {
-      subview.layer.shadowColor = UIColor.blackColor.CGColor;
-      subview.layer.shadowOpacity = 0.65;
-      subview.layer.shadowRadius = 4;
-      subview.layer.shadowOffset = CGSizeMake(0, 1);
-    }
-    return;
-  }
   glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-  glass.clipsToBounds = YES;
+  glass.effect = nil;
+  glass.backgroundColor = UIColor.clearColor;
+  glass.clipsToBounds = NO;
   for (UIView *subview in glass.contentView.subviews) {
-    subview.layer.shadowOpacity = 0;
-  }
-  if (_reduceTransparency) {
-    glass.effect = nil;
-    glass.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1.0];
-  } else {
-    glass.backgroundColor = UIColor.clearColor;
-    if ([glass isKindOfClass:OrvexMountedGlassView.class]) {
-      [(OrvexMountedGlassView *)glass setRegularGlassEnabled:YES];
-    } else {
-      glass.effect = OrvexRegularGlassEffect();
-    }
+    subview.layer.shadowColor = UIColor.blackColor.CGColor;
+    subview.layer.shadowOpacity = 0.65;
+    subview.layer.shadowRadius = 4;
+    subview.layer.shadowOffset = CGSizeMake(0, 1);
   }
 }
 
@@ -5669,6 +6009,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _videoView.transform = CGAffineTransformIdentity;
   [_videoView setNeedsLayout];
   [_videoView layoutIfNeeded];
+  [self layoutOverlayControls];
+  OrvexRefreshManagedGlassDescendants(self->_controlsContainer);
   [self layoutVolumeFeedback];
   _lastFullscreenVideoSize = host.bounds.size;
 #if ORVEX_TEST_DIAGNOSTICS
@@ -5720,6 +6062,8 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   [self layoutIfNeeded];
   [_videoView setNeedsLayout];
   [_videoView layoutIfNeeded];
+  [self layoutOverlayControls];
+  OrvexRefreshManagedGlassDescendants(self->_controlsContainer);
 #if ORVEX_TEST_DIAGNOSTICS
   OrvexTraceManagedGlassDescendants(_controlsContainer, OrvexGlassTraceReturnHost, nullptr);
   OrvexGlassTraceFlush();
@@ -6174,7 +6518,6 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _fullscreenControlsAnimationGeneration += 1;
   [_controlsContainer.layer removeAllAnimations];
   [UIView performWithoutAnimation:^{
-    if (changed) OrvexInvalidateManagedGlassDescendants(self->_controlsContainer);
     self->_controlsContainer.alpha = 1;
     self->_controlsContainer.hidden = !visible;
     self->_controlsContainer.userInteractionEnabled = visible;
@@ -7427,6 +7770,10 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   // Pinned VLC input.c loads automatic sidecars before playback. Disable only
   // that implicit scan: app-authorized directory/manual/remembered routes own slaves.
   [media addOption:@":sub-autodetect-file=0"];
+  if (url.isFileURL) {
+    [media addOption:@":file-caching=300"];
+    [media addOption:@":clock-jitter=0"];
+  }
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   media.delegate = self;
 #endif
@@ -7890,7 +8237,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
       return;
     }
     if ([type isEqualToString:@"rate"]) {
-      NSArray<NSNumber *> *supported = @[@0.5, @0.75, @1, @1.25, @1.5, @2];
+      NSArray<NSNumber *> *supported = @[@0.5, @0.75, @1, @1.25, @1.5, @2, @3, @4];
       NSNumber *rate = [value isKindOfClass:NSNumber.class] ? value : nil;
       BOOL valid = NO;
       for (NSNumber *candidate in supported) if (fabs(candidate.doubleValue - rate.doubleValue) < 0.001) valid = YES;
@@ -7898,12 +8245,18 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
         [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"不支持此播放速度"];
         return;
       }
-      self->_player.rate = rate.floatValue;
+      BOOL rateChanged = fabs(self->_player.rate - rate.floatValue) > 0.01f;
+      if (rateChanged) {
+        self->_player.rate = rate.floatValue;
+      }
       float actualRate = self->_player.rate;
       if (fabs(actualRate - rate.floatValue) > 0.01) {
-        [self emitControlEvent:@"controlFailed" requestId:requestId value:[NSString stringWithFormat:@"%.2g", actualRate] error:@"VLC 未应用所选速度"];
+        [self emitControlEvent:@"controlFailed" requestId:requestId value:OrvexFormatRateValue(actualRate) error:@"VLC 未应用所选速度"];
       } else {
-        [self emitControlEvent:@"controlApplied" requestId:requestId value:[NSString stringWithFormat:@"%.2g", actualRate] error:nil];
+        [self emitControlEvent:@"controlApplied" requestId:requestId value:OrvexFormatRateValue(actualRate) error:nil];
+        if (rateChanged && self->_player.isPlaying) {
+          [self scheduleAudioVideoResyncIfNeeded];
+        }
       }
       return;
     }
@@ -8203,6 +8556,13 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     [self stageEndedReplayPosition:(NSInteger)(slider.value * _player.media.length.intValue)];
     return;
   }
+  if (_isSeeking) {
+    if (_player.media != nil && _player.media.length.intValue > 0) {
+      NSInteger previewSec = MAX(0, llround(slider.value * (double)_player.media.length.intValue)) / 1000;
+      _timeLabel.text = [NSString stringWithFormat:@"%02ld:%02ld", (long)(previewSec / 60), (long)(previewSec % 60)];
+    }
+    return;
+  }
   if (_player.media != nil && _player.isSeekable && _player.media.length.intValue>0) {
     [self cancelPendingResumeForManualSeek];
 #if ORVEX_CANONICAL_ASS_SEEK
@@ -8219,7 +8579,11 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
 
 - (void)endSeeking
 {
+  BOOL wasSeeking = _isSeeking;
   _isSeeking = NO;
+  if (wasSeeking) {
+    [self seekToValue:_timeline];
+  }
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
   else [self showInlineControlsAndScheduleHide];
 }
@@ -8313,11 +8677,12 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
     case VLCMediaPlayerStatePlaying:
       [self advanceResumeRestoreObservedAt:0 position:0];
       if (!(UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && self->_gestureTemporaryRateActive) &&
-          fabs(self->_preferredRate - 1.0f) > 0.001f) {
+          fabs(self->_preferredRate - 1.0f) > 0.001f &&
+          fabs(self->_player.rate - self->_preferredRate) > 0.01f) {
         self->_activeControlType = @"rate";
         self->_player.rate = self->_preferredRate;
         float actualRate = self->_player.rate;
-        NSString *rateValue = [NSString stringWithFormat:@"%.2g", actualRate];
+        NSString *rateValue = [NSString stringWithFormat:@"%.3g", round((double)(actualRate > 0 ? actualRate : 1.0f) * 100.0) / 100.0];
         BOOL applied = fabs(actualRate - self->_preferredRate) <= 0.01;
         [self emitControlEvent:applied ? @"controlApplied" : @"controlFailed"
                      requestId:@"" value:rateValue
@@ -8477,6 +8842,7 @@ static void OrvexProjectionImages(UIView *view,UIView *exclude,NSMapTable *image
   _subtitleMemoryKey = nil; _subtitleRestoreRecord = nil; _subtitleRestorePending = NO;
   _subtitleInventoryResolved = NO; _embeddedSubtitleTracks = nil; _subtitleTrackFiles = nil;
   VLCMediaPlayer *playerToStop = nil;
+  _avResyncGeneration += 1;
   @synchronized(self) {
     playerToStop = _player;
     _player = nil;

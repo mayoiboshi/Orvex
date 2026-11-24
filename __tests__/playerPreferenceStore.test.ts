@@ -25,6 +25,8 @@ test('invalid settings fall back to supported values', () => {
     autoNext: false,
     touchGestures: true,
   });
+  expect(parsePlayerPreferences('{"rate":3,"fit":"full"}').rate).toBe(3);
+  expect(parsePlayerPreferences('{"rate":4,"fit":"full"}').rate).toBe(4);
   expect(parsePlayerPreferences('broken')).toEqual(defaultPlayerPreferences);
 });
 

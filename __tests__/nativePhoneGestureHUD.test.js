@@ -55,3 +55,30 @@ test('one existing system volume view follows only active foreground fullscreen 
   expect(body).toContain('[_systemVolumeView removeFromSuperview]');
   expect(method('- (void)stopSystemVolumeObservation')).toContain('[_systemVolumeView removeFromSuperview]');
 });
+
+test('long-press speed HUD supports horizontal adjustment, downward lock and alternating arrow animation', () => {
+  expect(source).toContain('@interface OrvexSpeedBoostHUD : UIView');
+  expect(source).toContain('CAKeyframeAnimation');
+  expect(source).toContain('UIAccessibilityIsReduceMotionEnabled()');
+  expect(source).toContain('@"下滑锁定"');
+  const longPress = method('- (void)handleGestureLongPress:');
+  expect(longPress).toContain('UIGestureRecognizerStateChanged');
+  expect(longPress).toContain('_gestureSpeedLockArmed');
+  expect(longPress).toContain('hideSpeedBoostHUD');
+  expect(longPress).toContain('emitControlEvent:@"controlRequested"');
+  expect(longPress).toContain('scheduleAudioVideoResyncIfNeeded');
+  expect(method('- (void)cancelActiveGestureRestoringRate:')).toContain('[self hideSpeedBoostHUD]');
+});
+
+test('timeline scrubbing defers VLC seeks and rate changes coalesce A/V resync', () => {
+  const resync = method('- (void)scheduleAudioVideoResyncIfNeeded\n');
+  expect(resync).toContain('_avResyncGeneration');
+  expect(resync).toContain('owner->_resumeManualSubmittedAt != manualSeekAt');
+  expect(resync).toContain('player.time = [VLCTime timeWithInt:curMs]');
+  const seek = method('- (void)seekToValue:');
+  expect(seek).toContain('if (_isSeeking)');
+  expect(method('- (void)endSeeking\n')).toContain('[self seekToValue:_timeline]');
+  const open = method('- (void)openResolvedURL:');
+  expect(open).toContain(':file-caching=300');
+  expect(open).toContain(':clock-jitter=0');
+});

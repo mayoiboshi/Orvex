@@ -1,10 +1,11 @@
 const fs = require('fs');
 const source = fs.readFileSync('ios/OrvexRN/NativeComponents.mm', 'utf8');
 const part = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
-test('subtitle-only clear material retains availability fallback and regular shared controls', () => {
+test('subtitle popovers retain tinted regular glass availability fallback and regular shared controls', () => {
   const helper = part('static UIVisualEffect *OrvexSubtitleGlassEffect', '// Local glyph shadows');
   expect(helper).toContain('@available(iOS 26.0, *)');
-  expect(helper).toContain('UIGlassEffectStyleClear');
+  expect(helper).toContain('UIGlassEffectStyleRegular');
+  expect(helper).toContain('effect.tintColor');
   expect(helper).toContain('UIBlurEffectStyleSystemMaterial');
   expect(part('static UIGlassEffect *OrvexRegularGlassEffect', '// Subtitle parent')).toContain('UIGlassEffectStyleRegular');
   const panel = part('- (void)showSubtitlePanelPage:', '- (void)scanSubtitleDirectory');
@@ -37,11 +38,14 @@ test('live system and app changes update both existing surfaces without rebuildi
   expect(effects).toContain('[self updateControlGlass:_subtitleChildGlass]');
 });
 
-test('only the subtitle child uses denser regular glass with matching legacy fallback', () => {
+test('both parent and child popovers use dark-tinted regular glass with matching legacy fallback', () => {
+  const parent = part('static UIVisualEffect *OrvexSubtitleGlassEffect', 'static UIVisualEffect *OrvexSubtitleChildGlassEffect');
   const child = part('static UIVisualEffect *OrvexSubtitleChildGlassEffect', '// Local glyph shadows');
-  expect(child).toContain('UIGlassEffectStyleRegular');
-  expect(child).toContain('@available(iOS 26.0, *)');
-  expect(child).toContain('UIBlurEffectStyleSystemMaterial');
-  expect(child).not.toContain('.alpha');
-  expect(part('static UIVisualEffect *OrvexSubtitleGlassEffect', 'static UIVisualEffect *OrvexSubtitleChildGlassEffect')).toContain('UIGlassEffectStyleClear');
+  for (const effect of [parent, child]) {
+    expect(effect).toContain('UIGlassEffectStyleRegular');
+    expect(effect).toContain('effect.tintColor');
+    expect(effect).toContain('@available(iOS 26.0, *)');
+    expect(effect).toContain('UIBlurEffectStyleSystemMaterial');
+    expect(effect).not.toContain('.alpha');
+  }
 });

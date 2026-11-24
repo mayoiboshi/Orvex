@@ -10,21 +10,26 @@ const factory = native.slice(native.indexOf('- (UIVisualEffectView *)glassButton
 const update = native.slice(native.indexOf('- (void)updateControlGlass:(UIVisualEffectView *)glass\n'), native.indexOf('- (void)didMoveToWindow\n', native.indexOf('- (void)updateControlGlass:(UIVisualEffectView *)glass\n')));
 
 // Structural contracts plus executable pure policy tests, not device visual QA.
-test('RN surfaces and overlay button factory share mounted regular-glass readiness', () => {
-  for (const source of [surface, factory]) {
-    expect(source).toContain('[OrvexMountedGlassView new]');
-    expect(source).toContain('setRegularGlassEnabled:YES');
-    expect(source).not.toContain('initWithEffect:OrvexRegularGlassEffect()');
-  }
+test('RN glass surfaces retain mounted regular-glass readiness while player overlay buttons are flat', () => {
+  expect(surface).toContain('[OrvexMountedGlassView new]');
+  expect(surface).toContain('setRegularGlassEnabled:YES');
+  expect(surface).not.toContain('initWithEffect:OrvexRegularGlassEffect()');
   expect(surface).toContain('[_glassView setRegularGlassEnabled:NO]');
   expect(surface).toContain('_glassView.frame = self.bounds');
   expect(surface).toContain('[self sendSubviewToBack:_glassView]');
+
+  expect(factory).toContain('[OrvexMountedGlassView new]');
+  expect(factory).toContain('glass.effect = nil;');
+  expect(factory).toContain('glass.backgroundColor = UIColor.clearColor;');
+  expect(factory).not.toContain('setRegularGlassEnabled:YES');
+  expect(factory).not.toContain('initWithEffect:OrvexRegularGlassEffect()');
 });
 
 test('first native effect waits for window and nonzero geometry, then applies meaningfully', () => {
   expect(helper).toContain('self.window != nil && CGRectGetWidth(self.bounds) > 0 && CGRectGetHeight(self.bounds) > 0');
   expect(helper).toContain('return [self initWithEffect:nil]');
   expect(helper).toContain('_materialWindow != self.window');
+  expect(helper).toContain('if (_materialState.enabled && _materialState.applied && !attachmentChanged && geometryReady)');
   expect(helper).toContain('[UIView performWithoutAnimation:^{\n      [super setEffect:nil];\n      [super setEffect:OrvexRegularGlassEffect()]');
   expect(helper).toContain('- (void)didMoveToWindow');
   expect(helper).toContain('- (void)layoutSubviews');
@@ -37,9 +42,9 @@ test('ordinary nil assignment disables cached regular mode and cannot resurrect 
   expect(helper).toContain('- (void)setEffect:(UIVisualEffect *)effect');
   expect(helper).toContain('_materialState.externalEffectAssigned()');
   expect(policy).toContain('enabled = false; applied = false;');
-  expect(update).toContain('if (flatUtility) {\n    glass.effect = nil;');
-  expect(update).toContain('if (_reduceTransparency) {\n    glass.effect = nil;');
-  expect(update).toContain('[(OrvexMountedGlassView *)glass setRegularGlassEnabled:YES]');
+  expect(update).toContain('glass.effect = nil;');
+  expect(update).toContain('glass.backgroundColor = UIColor.clearColor;');
+  expect(update).not.toContain('setRegularGlassEnabled:YES');
 });
 
 test('subtitle materials and original regular-glass appearance stay outside repair', () => {

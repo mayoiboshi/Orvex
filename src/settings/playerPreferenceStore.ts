@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 export type PlaybackRate = (typeof PLAYBACK_RATES)[number];
 export type VideoFit = 'full' | 'fill';
 export type ReopenBehavior = 'resume' | 'ask' | 'restart';
