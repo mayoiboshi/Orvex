@@ -9,6 +9,43 @@ static BOOL OrvexSettingsBool(id value)
   return [value respondsToSelector:@selector(boolValue)] ? [value boolValue] : NO;
 }
 
+static BOOL OrvexValidSettingsRows(id value);
+static BOOL OrvexValidSettingsSections(id value);
+
+static BOOL OrvexValidSettingsRows(id value)
+{
+  if (![value isKindOfClass:NSArray.class]) return NO;
+  for (id rowItem in (NSArray *)value) {
+    if (![rowItem isKindOfClass:NSDictionary.class]) return NO;
+    NSDictionary *row = (NSDictionary *)rowItem;
+    if (OrvexSettingsString(row[@"id"]).length == 0 ||
+        OrvexSettingsString(row[@"title"]).length == 0) {
+      return NO;
+    }
+    if ([OrvexSettingsString(row[@"kind"]) isEqual:@"subpage"]) {
+      id subSections = row[@"sections"];
+      id subRows = row[@"rows"];
+      BOOL hasSections = [subSections isKindOfClass:NSArray.class] && OrvexValidSettingsSections(subSections);
+      BOOL hasRows = [subRows isKindOfClass:NSArray.class] && OrvexValidSettingsRows(subRows);
+      if (!hasSections && !hasRows) return NO;
+    }
+  }
+  return YES;
+}
+
+static BOOL OrvexValidSettingsSections(id value)
+{
+  if (![value isKindOfClass:NSArray.class]) return NO;
+  NSArray *sections = (NSArray *)value;
+  if (sections.count == 0) return NO;
+  for (id secItem in sections) {
+    if (![secItem isKindOfClass:NSDictionary.class]) return NO;
+    NSDictionary *section = (NSDictionary *)secItem;
+    if (!OrvexValidSettingsRows(section[@"rows"])) return NO;
+  }
+  return YES;
+}
+
 static BOOL OrvexValidSettingsCategories(id value)
 {
   if (![value isKindOfClass:NSArray.class]) return NO;
@@ -18,20 +55,72 @@ static BOOL OrvexValidSettingsCategories(id value)
     if (![item isKindOfClass:NSDictionary.class]) return NO;
     NSDictionary *category = (NSDictionary *)item;
     if (OrvexSettingsString(category[@"id"]).length == 0 ||
-        OrvexSettingsString(category[@"group"]).length == 0 ||
-        ![category[@"rows"] isKindOfClass:NSArray.class]) {
+        OrvexSettingsString(category[@"group"]).length == 0) {
       return NO;
     }
-    for (id rowItem in (NSArray *)category[@"rows"]) {
-      if (![rowItem isKindOfClass:NSDictionary.class]) return NO;
-      NSDictionary *row = (NSDictionary *)rowItem;
-      if (OrvexSettingsString(row[@"id"]).length == 0 ||
-          OrvexSettingsString(row[@"title"]).length == 0) {
-        return NO;
-      }
-    }
+    id sections = category[@"sections"];
+    id rows = category[@"rows"];
+    BOOL hasSections = [sections isKindOfClass:NSArray.class] && OrvexValidSettingsSections(sections);
+    BOOL hasRows = [rows isKindOfClass:NSArray.class] && OrvexValidSettingsRows(rows);
+    if (!hasSections && !hasRows) return NO;
   }
   return YES;
+}
+
+static NSArray<NSDictionary *> *OrvexSettingsFlattenRows(NSDictionary *node)
+{
+  if (![node isKindOfClass:NSDictionary.class]) return @[];
+  id sections = node[@"sections"];
+  if ([sections isKindOfClass:NSArray.class]) {
+    NSMutableArray<NSDictionary *> *collected = [NSMutableArray new];
+    for (id secItem in (NSArray *)sections) {
+      if (![secItem isKindOfClass:NSDictionary.class]) continue;
+      id rows = ((NSDictionary *)secItem)[@"rows"];
+      if ([rows isKindOfClass:NSArray.class]) {
+        for (id rowItem in (NSArray *)rows) {
+          if ([rowItem isKindOfClass:NSDictionary.class]) [collected addObject:rowItem];
+        }
+      }
+    }
+    return collected;
+  }
+  id rows = node[@"rows"];
+  if ([rows isKindOfClass:NSArray.class]) {
+    NSMutableArray<NSDictionary *> *collected = [NSMutableArray new];
+    for (id rowItem in (NSArray *)rows) {
+      if ([rowItem isKindOfClass:NSDictionary.class]) [collected addObject:rowItem];
+    }
+    return collected;
+  }
+  return @[];
+}
+
+static NSDictionary *OrvexSettingsResolveNode(NSArray<NSDictionary *> *categories, NSArray<NSString *> *nodePath)
+{
+  if (nodePath.count == 0 || ![categories isKindOfClass:NSArray.class]) return nil;
+  NSString *rootID = nodePath[0];
+  NSDictionary *current = nil;
+  for (NSDictionary *category in categories) {
+    if ([category isKindOfClass:NSDictionary.class] &&
+        [OrvexSettingsString(category[@"id"]) isEqual:rootID]) {
+      current = category;
+      break;
+    }
+  }
+  if (!current) return nil;
+  for (NSUInteger i = 1; i < nodePath.count; i++) {
+    NSString *childID = nodePath[i];
+    NSDictionary *next = nil;
+    for (NSDictionary *row in OrvexSettingsFlattenRows(current)) {
+      if ([OrvexSettingsString(row[@"id"]) isEqual:childID]) {
+        next = row;
+        break;
+      }
+    }
+    if (!next) return nil;
+    current = next;
+  }
+  return current;
 }
 
 static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
@@ -62,8 +151,8 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
 
 @interface OrvexSettingsTable : UITableViewController
 @property(nonatomic, copy) NSArray<NSDictionary *> *categories;
-@property(nonatomic, copy) NSString *categoryID;
-@property(nonatomic, copy) void (^onOpen)(NSString *categoryID);
+@property(nonatomic, copy) NSArray<NSString *> *nodePath;
+@property(nonatomic, copy) void (^onOpen)(NSArray<NSString *> *path);
 @property(nonatomic, copy) void (^onAction)(NSString *type, NSString *identifier, BOOL value);
 @end
 @implementation OrvexSettingsTable
@@ -74,7 +163,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   self.tableView.rowHeight = UITableViewAutomaticDimension;
   self.tableView.estimatedRowHeight = 60;
   self.tableView.cellLayoutMarginsFollowReadableWidth = NO;
-  if (self.categoryID.length == 0) {
+  if (self.nodePath.count == 0) {
     if (@available(iOS 15.0, *)) {
       self.tableView.sectionHeaderTopPadding = 8;
     }
@@ -92,7 +181,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
 }
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
-  if (self.categoryID.length == 0 && self.tableView.tableHeaderView != nil) {
+  if (self.nodePath.count == 0 && self.tableView.tableHeaderView != nil) {
     UIView *header = self.tableView.tableHeaderView;
     CGFloat targetWidth = CGRectGetWidth(self.tableView.bounds);
     if (targetWidth > 0 && fabs(CGRectGetWidth(header.frame) - targetWidth) > 0.5) {
@@ -104,12 +193,18 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   }
 }
 - (NSDictionary *)category {
-  for (NSDictionary *category in self.categories) {
-    if ([category isKindOfClass:NSDictionary.class] && [OrvexSettingsString(category[@"id"]) isEqual:self.categoryID]) {
-      return category;
-    }
+  return OrvexSettingsResolveNode(self.categories, self.nodePath);
+}
+- (NSArray<NSDictionary *> *)detailSections {
+  if (self.nodePath.count == 0) return @[];
+  NSDictionary *node = [self category];
+  id sections = node[@"sections"];
+  if ([sections isKindOfClass:NSArray.class] && [(NSArray *)sections count] > 0) {
+    return (NSArray<NSDictionary *> *)sections;
   }
-  return nil;
+  id rows = [node[@"rows"] isKindOfClass:NSArray.class] ? node[@"rows"] : @[];
+  NSString *footer = OrvexSettingsString(node[@"footer"]) ?: @"";
+  return @[@{@"rows": rows, @"footer": footer}];
 }
 - (NSArray<NSString *> *)groups {
   NSMutableArray *groups = [NSMutableArray new];
@@ -121,8 +216,10 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   return groups;
 }
 - (NSArray<NSDictionary *> *)rows:(NSInteger)section {
-  if (self.categoryID.length) {
-    id rows = [self category][@"rows"];
+  if (self.nodePath.count > 0) {
+    NSArray<NSDictionary *> *sections = [self detailSections];
+    if (section < 0 || section >= (NSInteger)sections.count) return @[];
+    id rows = sections[section][@"rows"];
     return [rows isKindOfClass:NSArray.class] ? rows : @[];
   }
   NSArray<NSString *> *groups = [self groups];
@@ -132,15 +229,31 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     return [item isKindOfClass:NSDictionary.class] && [OrvexSettingsString(item[@"group"]) isEqual:group];
   }]];
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.categoryID.length ? 1 : [self groups].count; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.nodePath.count ? [self detailSections].count : [self groups].count; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return [self rows:section].count; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-  if (self.categoryID.length) return nil;
+  if (self.nodePath.count > 0) {
+    NSArray<NSDictionary *> *sections = [self detailSections];
+    if (section < 0 || section >= (NSInteger)sections.count) return nil;
+    NSString *title = OrvexSettingsString(sections[section][@"title"]);
+    return title.length ? title : nil;
+  }
   NSArray<NSString *> *groups = [self groups];
   return (section >= 0 && section < (NSInteger)groups.count) ? groups[section] : nil;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-  return self.categoryID.length ? OrvexSettingsString([self category][@"footer"]) : nil;
+  if (self.nodePath.count > 0) {
+    NSArray<NSDictionary *> *sections = [self detailSections];
+    if (section < 0 || section >= (NSInteger)sections.count) return nil;
+    NSString *sectionFooter = OrvexSettingsString(sections[section][@"footer"]);
+    if (sectionFooter.length) return sectionFooter;
+    if (section == (NSInteger)sections.count - 1) {
+      NSString *nodeFooter = OrvexSettingsString([self category][@"footer"]);
+      return nodeFooter.length ? nodeFooter : nil;
+    }
+    return nil;
+  }
+  return nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
   NSArray<NSDictionary *> *sectionRows = [self rows:indexPath.section];
@@ -159,8 +272,9 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   NSString *identifier = OrvexSettingsString(row[@"id"]) ?: @"";
   NSString *kind = OrvexSettingsString(row[@"kind"]);
   BOOL toggle = [kind isEqual:@"toggle"];
+  BOOL isSubpage = [kind isEqual:@"subpage"];
   id rawOptions = row[@"options"];
-  BOOL hasMenu = !toggle && [rawOptions isKindOfClass:NSArray.class] && [(NSArray *)rawOptions count] > 0;
+  BOOL hasMenu = !toggle && !isSubpage && [rawOptions isKindOfClass:NSArray.class] && [(NSArray *)rawOptions count] > 0;
   content.secondaryText = hasMenu
       ? (detail.length ? detail : nil)
       : (value.length && detail.length ? [NSString stringWithFormat:@"%@\n%@", value, detail] : value.length ? value : detail);
@@ -177,7 +291,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   }
   cell.contentConfiguration = content;
   cell.accessibilityIdentifier = [@"settings-row-" stringByAppendingString:identifier];
-  BOOL actionable = !self.categoryID.length || (!hasMenu && [kind isEqual:@"action"]);
+  BOOL actionable = (self.nodePath.count == 0) || isSubpage || (!hasMenu && [kind isEqual:@"action"]);
   cell.accessoryType = actionable ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
   cell.selectionStyle = actionable && enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
   if (toggle) {
@@ -190,11 +304,8 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     [control addAction:[UIAction actionWithHandler:^(UIAction *action) {
       OrvexSettingsTable *owner = weakSelf;
       if (owner == nil || identifier.length == 0) return;
-      id currentRows = [owner category][@"rows"];
-      if (![currentRows isKindOfClass:NSArray.class]) return;
       // Validate against the latest model, not a recycled cell's older enabled state.
-      for (NSDictionary *current in (NSArray *)currentRows) {
-        if (![current isKindOfClass:NSDictionary.class]) continue;
+      for (NSDictionary *current in OrvexSettingsFlattenRows([owner category])) {
         if ([OrvexSettingsString(current[@"id"]) isEqual:identifier] &&
             !OrvexSettingsBool(current[@"disabled"]) &&
             [OrvexSettingsString(current[@"kind"]) isEqual:@"toggle"] &&
@@ -217,10 +328,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
       UIAction *menuAction = [UIAction actionWithTitle:optTitle image:nil identifier:nil handler:^(__kindof UIAction *action) {
         OrvexSettingsTable *owner = weakSelf;
         if (owner == nil || identifier.length == 0) return;
-        id currentRows = [owner category][@"rows"];
-        if (![currentRows isKindOfClass:NSArray.class]) return;
-        for (NSDictionary *current in (NSArray *)currentRows) {
-          if (![current isKindOfClass:NSDictionary.class]) continue;
+        for (NSDictionary *current in OrvexSettingsFlattenRows([owner category])) {
           if ([OrvexSettingsString(current[@"id"]) isEqual:identifier] &&
               !OrvexSettingsBool(current[@"disabled"]) &&
               owner.onAction) {
@@ -258,8 +366,19 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   if (![row isKindOfClass:NSDictionary.class] || OrvexSettingsBool(row[@"disabled"])) return;
   NSString *identifier = OrvexSettingsString(row[@"id"]);
   if (identifier.length == 0) return;
-  if (!self.categoryID.length) { if (self.onOpen) self.onOpen(identifier); }
-  else if ([OrvexSettingsString(row[@"kind"]) isEqual:@"action"] && self.onAction) self.onAction(@"action", identifier, NO);
+  if (self.nodePath.count == 0) {
+    if (self.onOpen) self.onOpen(@[identifier]);
+    return;
+  }
+  NSString *kind = OrvexSettingsString(row[@"kind"]);
+  if ([kind isEqual:@"subpage"]) {
+    if (self.onOpen) self.onOpen([self.nodePath arrayByAddingObject:identifier]);
+    return;
+  }
+  BOOL hasMenu = [row[@"options"] isKindOfClass:NSArray.class] && [(NSArray *)row[@"options"] count] > 0;
+  if ([kind isEqual:@"action"] && !hasMenu && self.onAction) {
+    self.onAction(@"action", identifier, NO);
+  }
 }
 @end
 
@@ -280,7 +399,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     _navigation.delegate = self; _navigation.navigationBar.prefersLargeTitles = NO;
     [_navigation setNavigationBarHidden:YES animated:NO];
     __weak RCTOrvexSettings *weakSelf = self;
-    _root.onOpen = ^(NSString *identifier) { [weakSelf openCategory:identifier]; };
+    _root.onOpen = ^(NSArray<NSString *> *path) { [weakSelf openPath:path]; };
     self.backgroundColor = UIColor.systemGroupedBackgroundColor;
   }
   return self;
@@ -290,17 +409,22 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   auto emitter = std::static_pointer_cast<const OrvexSettingsEventEmitter>(_eventEmitter);
   emitter->onSettingsEvent({.type=type.UTF8String, .id=(identifier ?: @"").UTF8String, .value=(bool)value, .depth=depth});
 }
-- (void)openCategory:(NSString *)identifier {
-  if (_navigation.viewControllers.count != 1 || _navigation.transitionCoordinator) return;
-  NSDictionary *category = nil;
-  for (NSDictionary *item in _root.categories) if ([item[@"id"] isEqual:identifier]) { category = item; break; }
-  if (!category) return;
-  OrvexSettingsTable *detail = [OrvexSettingsTable new]; detail.categoryID = identifier; detail.categories = _root.categories;
-  detail.title = category[@"title"]; detail.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+- (void)openPath:(NSArray<NSString *> *)path {
+  if (path.count == 0 || _navigation.transitionCoordinator || path.count != _navigation.viewControllers.count) return;
+  NSDictionary *node = OrvexSettingsResolveNode(_root.categories, path);
+  if (!node) return;
+  OrvexSettingsTable *detail = [OrvexSettingsTable new];
+  detail.nodePath = path;
+  detail.categories = _root.categories;
+  detail.title = OrvexSettingsString(node[@"title"]);
+  detail.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
   __weak RCTOrvexSettings *weakSelf = self;
+  detail.onOpen = ^(NSArray<NSString *> *nextPath) { [weakSelf openPath:nextPath]; };
   detail.onAction = ^(NSString *type, NSString *rowID, BOOL value) { [weakSelf emit:type identifier:rowID value:value depth:1]; };
-  // Hide the sibling tab bar before the push. Restore only after the pop commits.
-  [self emit:@"navigation" identifier:@"" value:NO depth:1];
+  if (_navigation.viewControllers.count == 1) {
+    // Hide the sibling tab bar before the push. Restore only after the pop commits.
+    [self emit:@"navigation" identifier:@"" value:NO depth:1];
+  }
   [_navigation pushViewController:detail animated:YES];
 }
 - (void)navigationController:(UINavigationController *)navigationController willShowViewController:(UIViewController *)viewController animated:(BOOL)animated {

@@ -7,6 +7,7 @@ static NSDictionary *OrvexSubtitleRestoreChoice(NSDictionary *record, NSArray<NS
 {
   NSString *kind = record[@"kind"];
   if ([kind isEqual:@"off"]) return @{@"kind":@"off"};
+  if ([kind isEqual:@"file"] && [record[@"route"] isEqual:@"ai"]) return @{@"kind":@"file"};
   if (embedded.count) {
     if ([kind isEqual:@"embedded"]) {
       NSMutableArray *matches = [NSMutableArray new];

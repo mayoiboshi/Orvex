@@ -23,6 +23,8 @@ target 'OrvexRN' do
   config = use_native_modules!
 
   pod 'VLCKit', :path => '../local_pods/VLCKit'
+  pod 'WhisperCpp', :path => '../local_pods/WhisperCpp'
+  pod 'LlamaCpp', :path => '../local_pods/LlamaCpp'
 
   use_react_native!(
     :path => config[:reactNativePath],

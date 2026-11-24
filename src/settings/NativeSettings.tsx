@@ -5,10 +5,55 @@ import type {Appearance} from './appearanceStore';
 import type {MetadataControllerSnapshot} from '../metadata/metadataController';
 import {PLAYBACK_RATES, type PlaybackRate, type ReopenBehavior, type VideoFit} from './playerPreferenceStore';
 import {usePlayerPreferencesEditor} from './usePlayerPreferencesEditor';
+import {
+  AI_MIRROR_SOURCE_LABELS,
+  AI_OUTPUT_MODE_LABELS,
+  formatStorageBytes,
+  type AISubtitleMirrorSource,
+  type AISubtitleOutputMode,
+} from '../subtitles/aiSubtitles';
+import {useAISubtitleSettings} from './useAISubtitleSettings';
 
 type RowOption = {id: string; title: string; selected?: boolean};
-type Row = {id: string; title: string; detail?: string; value?: string; icon?: string; kind?: 'toggle' | 'action' | 'info'; on?: boolean; disabled?: boolean; destructive?: boolean; options?: RowOption[]};
-type Category = {id: string; title: string; group: string; icon?: string; rows: Row[]; footer?: string; announcement?: string};
+type Section = {title?: string; footer?: string; rows: Row[]};
+type Row = {
+  id: string;
+  title: string;
+  detail?: string;
+  value?: string;
+  icon?: string;
+  kind?: 'toggle' | 'action' | 'info' | 'subpage';
+  on?: boolean;
+  disabled?: boolean;
+  destructive?: boolean;
+  options?: RowOption[];
+  rows?: Row[];
+  sections?: Section[];
+  footer?: string;
+  announcement?: string;
+};
+type Category = {id: string; title: string; group: string; icon?: string; rows?: Row[]; sections?: Section[]; footer?: string; announcement?: string};
+
+function collectNodeRows(node: {rows?: Row[]; sections?: Section[]}): Row[] {
+  return node.sections ? node.sections.flatMap(section => section.rows) : node.rows ?? [];
+}
+
+function findRowInList(rows: Row[], targetId: string): Row | undefined {
+  for (const row of rows) {
+    if (row.id === targetId) return row;
+    const nested = findRowInList(collectNodeRows(row), targetId);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+function findRowById(categories: Category[], targetId: string): Row | undefined {
+  for (const category of categories) {
+    const found = findRowInList(collectNodeRows(category), targetId);
+    if (found) return found;
+  }
+  return undefined;
+}
 export type NativeSettingsProps = {
   miniPlayerEnabled: boolean; miniPlayerReady: boolean; miniPlayerIssue: string; onMiniPlayerEnabledChange: (enabled: boolean) => void;
   dark: boolean; accent: string; appearance: Appearance; appearanceIssue: string;
@@ -24,13 +69,94 @@ export type NativeSettingsProps = {
 };
 const appearanceLabels = {system: '跟随系统', light: '浅色', dark: '深色'};
 const reopenLabels = {resume: '继续上次进度', ask: '每次询问', restart: '从头开始'};
+function buildAIModelActionRow(
+  model: {
+    id: string;
+    title: string;
+    detail: string;
+    approxSizeBytes: number;
+    downloadedBytes: number;
+    status: string;
+    progress: number;
+    error: string;
+    selected: boolean;
+  },
+  rowPrefix: string,
+  supported: boolean,
+  isGenerating: boolean,
+): Row {
+  const isDownloading = model.status === 'downloading';
+  const isDownloaded = model.status === 'downloaded';
+  const builtIn = model.id === 'apple-system';
+  const isResumable = !isDownloaded && !isDownloading && model.downloadedBytes > 0;
+  const pct = Math.round(model.progress * 100);
+  const value = isDownloading
+    ? `${pct}%（点击暂停）`
+    : isDownloaded
+      ? builtIn
+        ? (model.selected ? '内置免下载 · 当前默认' : '内置免下载 · 点击设为默认')
+        : `${formatStorageBytes(model.downloadedBytes)}${model.selected ? ' · 当前默认' : ' · 点击设为默认'}`
+      : isResumable
+        ? `已暂停 ${pct}% · 点击继续（${formatStorageBytes(model.downloadedBytes)} / ${formatStorageBytes(model.approxSizeBytes)}）`
+        : `点击下载（${formatStorageBytes(model.approxSizeBytes)}）`;
+  return {
+    id: `${rowPrefix}:${model.id}`,
+    title: model.title,
+    icon: isDownloaded ? (model.selected ? 'checkmark.circle.fill' : 'checkmark.circle') : isDownloading ? 'pause.circle' : isResumable ? 'play.circle' : 'arrow.down.circle',
+    value,
+    detail: model.error ? `${model.detail}\n${model.error}` : model.detail,
+    kind: 'action',
+    disabled: !supported || (isGenerating && !isDownloading),
+  };
+}
+function buildAIModelDeleteSection(
+  models: Array<{id: string; title: string; downloadedBytes: number; status: string}>,
+  rowPrefix: string,
+  supported: boolean,
+  isGenerating: boolean,
+): Section[] {
+  const removable = models.filter(
+    model => model.id !== 'apple-system' && (model.status === 'downloaded' || model.downloadedBytes > 0),
+  );
+  if (removable.length === 0) return [];
+  return [
+    {
+      title: '删除模型（释放空间）',
+      footer: '删除单个模型文件或未完成的断点缓存；可随时重新下载。',
+      rows: removable.map(model => ({
+        id: `${rowPrefix}:${model.id}`,
+        title: `删除 ${model.title}`,
+        icon: 'trash',
+        value: model.downloadedBytes > 0 ? formatStorageBytes(model.downloadedBytes) : '断点缓存',
+        kind: 'action' as const,
+        destructive: true,
+        disabled: !supported || isGenerating,
+      })),
+    },
+  ];
+}
 export function NativeSettings(p: NativeSettingsProps) {
   const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
+  const ai = useAISubtitleSettings();
   const categories = useMemo<Category[]>(() => {
     const records = Object.values(p.metadataSnapshot.state.records);
     const retryCount = records.filter(record => record.status === 'failed' || record.status === 'notFound').length;
     const metadataStatus = !p.metadataReady ? '正在读取本地状态…' : p.metadataSnapshot.processingMediaId ? '正在查询整理后的片名…'
       : p.metadataSnapshot.queueCount > 0 ? `队列中 ${p.metadataSnapshot.queueCount} 项` : records.length ? `已记录 ${records.length} 个视频的匹配状态` : '尚无匹配记录';
+    const downloadedAsrCount = ai.state.models.filter(model => model.status === 'downloaded').length;
+    const downloadableTranslationModels = ai.state.translationModels.filter(model => model.id !== 'apple-system');
+    const downloadedTranslationCount = downloadableTranslationModels.filter(model => model.status === 'downloaded').length;
+    const translationSummaryValue = ai.state.selectedTranslationModelId === 'apple-system'
+      ? `${ai.state.selectedTranslationModelTitle} · 内置免下载`
+      : `${ai.state.selectedTranslationModelTitle} · 已下载 ${downloadedTranslationCount}/${downloadableTranslationModels.length}`;
+    const aiAnnouncement = ai.actionIssue || ai.state.job.lastError || undefined;
+    const aiStorageFooter = ai.actionIssue || (
+      !ai.supported
+        ? '当前运行环境暂不支持本地 AI 字幕引擎。'
+        : ai.state.vadDownloaded
+          ? '离线模型与 Silero VAD 语音检测组件已缓存在本机，不会参与 iCloud 备份。'
+          : '模型与 Silero VAD 组件仅在首次下载后保存在本机，不会参与 iCloud 备份。'
+    );
     return [
       {id: 'appearance', title: '外观', group: '使用偏好', icon: 'circle.lefthalf.filled', rows: [
         {id: 'theme', title: '主题', icon: 'paintbrush', value: appearanceLabels[p.appearance], kind: 'action',
@@ -53,6 +179,185 @@ export function NativeSettings(p: NativeSettingsProps) {
       {id: 'home', title: '首页', group: '使用偏好', icon: 'sparkles', rows: [
         {id: 'continue', title: '显示继续观看', icon: 'clock', detail: '在首页显示可续播的视频。', kind: 'toggle', on: p.showContinue},
       ], announcement: p.homePreferenceIssue, footer: p.homePreferenceIssue || '首页续播设置会在重启后恢复。'},
+      {
+        id: 'aiSubtitles',
+        title: 'AI 字幕',
+        group: '使用偏好',
+        icon: 'waveform',
+        sections: [
+          {
+            title: '识别与翻译',
+            rows: [
+              {
+                id: 'aiSpeechSubpage',
+                title: '语音识别与模型',
+                icon: 'waveform',
+                value: `${ai.state.selectedModelTitle} · 已下载 ${downloadedAsrCount}/${ai.state.models.length}`,
+                detail: ai.state.job.isGenerating
+                  ? (ai.state.job.statusMessage || '正在生成字幕…')
+                  : '配置默认语音识别模型并管理 Whisper / Kotoba 离线模型',
+                kind: 'subpage',
+                announcement: aiAnnouncement,
+                sections: [
+                  {
+                    title: '默认识别模型',
+                    rows: [
+                      {
+                        id: 'aiModel',
+                        title: '当前默认模型',
+                        icon: 'cpu',
+                        value: ai.state.selectedModelTitle,
+                        detail: ai.state.job.isGenerating
+                          ? (ai.state.job.statusMessage || '正在生成字幕…')
+                          : '按需下载离线语音识别模型；看日漫推荐「日语番剧专精」。',
+                        kind: 'action',
+                        disabled: !ai.supported || ai.state.job.isGenerating,
+                        options: ai.state.models.map(model => ({
+                          id: model.id,
+                          title: model.title,
+                          selected: model.id === ai.state.selectedModelId,
+                        })),
+                      },
+                    ],
+                  },
+                  {
+                    title: '离线语音识别模型',
+                    footer: '点击未下载模型开始离线下载，点击已下载模型可设为默认；看日语番剧优先推荐「日语番剧专精」。',
+                    rows: ai.state.models.map(model => buildAIModelActionRow(model, 'aiModelAction', ai.supported, ai.state.job.isGenerating)),
+                  },
+                  ...buildAIModelDeleteSection(ai.state.models, 'aiModelDelete', ai.supported, ai.state.job.isGenerating),
+                ],
+              },
+              {
+                id: 'aiTranslationSubpage',
+                title: '翻译引擎与模型',
+                icon: 'text.bubble',
+                value: translationSummaryValue,
+                detail: '配置离线上下文翻译引擎并管理本地 LLM 模型下载',
+                kind: 'subpage',
+                announcement: aiAnnouncement,
+                sections: [
+                  {
+                    title: '默认翻译引擎',
+                    rows: [
+                      {
+                        id: 'aiTranslationModel',
+                        title: '当前默认引擎',
+                        icon: 'text.bubble',
+                        value: ai.state.selectedTranslationModelTitle,
+                        detail: '本地 LLM 结合前 3 句上下文与动漫口语风格离线翻译；也可切换为免下载的 Apple 系统离线翻译。',
+                        kind: 'action',
+                        disabled: !ai.supported || ai.state.job.isGenerating,
+                        options: ai.state.translationModels.map(model => ({
+                          id: model.id,
+                          title: model.title,
+                          selected: model.id === ai.state.selectedTranslationModelId,
+                        })),
+                      },
+                    ],
+                  },
+                  {
+                    title: '离线翻译模型',
+                    footer: '推荐「混元翻译 1.8B」（约 1.13 GB）兼顾速度与上下文质量；追求更自然口语可选「通义千问 3B」（约 2.10 GB）。',
+                    rows: ai.state.translationModels.map(model => buildAIModelActionRow(model, 'aiTranslationModelAction', ai.supported, ai.state.job.isGenerating)),
+                  },
+                  ...buildAIModelDeleteSection(ai.state.translationModels, 'aiTranslationModelDelete', ai.supported, ai.state.job.isGenerating),
+                ],
+              },
+            ],
+          },
+          {
+            title: '输出偏好',
+            rows: [
+              {
+                id: 'aiOutputMode',
+                title: '输出字幕格式',
+                icon: 'captions.bubble',
+                value: AI_OUTPUT_MODE_LABELS[ai.state.outputMode],
+                detail: '双语对照或仅中文将通过所选离线翻译引擎处理非中文对话。',
+                kind: 'action',
+                disabled: !ai.supported || ai.state.job.isGenerating,
+                options: (['bilingual', 'chinese', 'original'] as const).map(value => ({
+                  id: value,
+                  title: AI_OUTPUT_MODE_LABELS[value],
+                  selected: ai.state.outputMode === value,
+                })),
+              },
+            ],
+          },
+          {
+            title: '通用与存储',
+            footer: aiStorageFooter,
+            rows: [
+              {
+                id: 'aiGeneralSubpage',
+                title: '通用与存储',
+                icon: 'externaldrive',
+                value: `${AI_MIRROR_SOURCE_LABELS[ai.state.mirrorSource]} · ${ai.state.totalDownloadedBytes > 0 ? `已占用 ${formatStorageBytes(ai.state.totalDownloadedBytes)}` : '未占用空间'}`,
+                detail: '切换模型下载源、查看语音检测组件与清理本机缓存',
+                kind: 'subpage',
+                announcement: aiAnnouncement,
+                sections: [
+                  {
+                    title: '下载源',
+                    rows: [
+                      {
+                        id: 'aiMirrorSource',
+                        title: '模型下载源',
+                        icon: 'globe',
+                        value: AI_MIRROR_SOURCE_LABELS[ai.state.mirrorSource],
+                        detail: '国内网络推荐 hf-mirror 镜像；需要时可切换为 HuggingFace 官方源。',
+                        kind: 'action',
+                        disabled: !ai.supported,
+                        options: (['hf-mirror', 'huggingface'] as const).map(value => ({
+                          id: value,
+                          title: AI_MIRROR_SOURCE_LABELS[value],
+                          selected: ai.state.mirrorSource === value,
+                        })),
+                      },
+                    ],
+                  },
+                  {
+                    title: '组件与存储空间',
+                    footer: ai.actionIssue || (!ai.supported ? '当前运行环境暂不支持本地 AI 字幕引擎。' : '离线模型与 Silero VAD 语音检测组件保存在本机 Application Support 目录，不会参与 iCloud 备份。'),
+                    rows: [
+                      {
+                        id: 'aiVadStatus',
+                        title: 'Silero VAD 语音检测组件',
+                        icon: 'waveform.path.ecg',
+                        value: ai.state.vadDownloaded ? '已就绪（约 0.9 MB）' : '未下载（随首个语音模型自动获取）',
+                        detail: '用于过滤动漫片头/片尾纯音乐与静音段幻觉。',
+                        kind: 'info',
+                      },
+                      {
+                        id: 'aiClearSubtitles',
+                        title: '清空 AI 字幕缓存',
+                        icon: 'trash',
+                        value: ai.state.cachedSubtitleCount > 0 ? `${ai.state.cachedSubtitleCount} 集 · ${formatStorageBytes(ai.state.cachedSubtitleBytes)}` : '暂无缓存',
+                        detail: '删除本机已生成并保存的所有剧集 AI 字幕文件（不会删除已下载的离线模型）。',
+                        kind: 'action',
+                        destructive: true,
+                        disabled: !ai.supported || ai.state.job.isGenerating || ai.state.cachedSubtitleCount <= 0,
+                      },
+                      {
+                        id: 'aiClearModels',
+                        title: '清理已下载模型',
+                        icon: 'trash',
+                        value: ai.state.totalDownloadedBytes > 0 ? `已占用 ${formatStorageBytes(ai.state.totalDownloadedBytes)}` : '未占用空间',
+                        detail: '删除本机已下载的语音识别模型、翻译 GGUF 模型与 Silero VAD 组件（可随时重新下载）。',
+                        kind: 'action',
+                        destructive: true,
+                        disabled: !ai.supported || ai.state.job.isGenerating || ai.state.totalDownloadedBytes <= 0,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        announcement: aiAnnouncement,
+      },
       {id: 'records', title: '媒体记录', group: '媒体与资料', icon: 'trash', rows: [
         {id: 'reset', title: '清空媒体记录（保留视频）', icon: 'trash', detail: '仅清空列表、来源和播放历史；不备份，不删除视频。请先关闭播放器并等待扫描结束。', kind: 'action', destructive: true, disabled: p.resetCatalogDisabled},
       ], announcement: p.resetCatalogMessage, footer: p.resetCatalogMessage || undefined},
@@ -91,10 +396,23 @@ export function NativeSettings(p: NativeSettingsProps) {
     preferences.reopen,
     preferences.touchGestures,
     ready,
+    ai.actionIssue,
+    ai.state,
+    ai.supported,
   ]);
   const modelJson = useMemo(() => JSON.stringify(categories), [categories]);
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
+    ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    ...Object.fromEntries(ai.state.models.map(model => [`aiModelDelete:${model.id}`, () => { void ai.deleteModel(model.id); }])),
+    ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    ...Object.fromEntries(
+      ai.state.translationModels
+        .filter(model => model.id !== 'apple-system')
+        .map(model => [`aiTranslationModelDelete:${model.id}`, () => { void ai.deleteModel(model.id); }]),
+    ),
+    aiClearSubtitles: () => { void ai.clearCachedSubtitles(); },
+    aiClearModels: () => { void ai.clearModels(); },
   };
   const selects: Record<string, (optionId: string) => void> = {
     theme: optionId => {
@@ -113,6 +431,22 @@ export function NativeSettings(p: NativeSettingsProps) {
     fit: optionId => {
       if (optionId === 'full' || optionId === 'fill') update({fit: optionId as VideoFit});
     },
+    aiModel: optionId => {
+      void ai.selectModel(optionId);
+    },
+    aiTranslationModel: optionId => {
+      void ai.selectTranslationModel(optionId);
+    },
+    aiOutputMode: optionId => {
+      if (optionId === 'bilingual' || optionId === 'chinese' || optionId === 'original') {
+        void ai.selectOutputMode(optionId as AISubtitleOutputMode);
+      }
+    },
+    aiMirrorSource: optionId => {
+      if (optionId === 'hf-mirror' || optionId === 'huggingface') {
+        void ai.selectMirrorSource(optionId as AISubtitleMirrorSource);
+      }
+    },
   };
   const toggles: Record<string, (value: boolean) => void> = {
     miniPlayer: p.onMiniPlayerEnabledChange,
@@ -130,12 +464,12 @@ export function NativeSettings(p: NativeSettingsProps) {
         if (sep <= 0) return;
         const rowId = e.id.slice(0, sep);
         const optionId = e.id.slice(sep + 1);
-        const row = categories.flatMap(category => category.rows).find(item => item.id === rowId);
+        const row = findRowById(categories, rowId);
         if (!row || row.disabled || !row.options?.some(option => option.id === optionId)) return;
         selects[rowId]?.(optionId);
         return;
       }
-      const row = categories.flatMap(category => category.rows).find(item => item.id === e.id);
+      const row = findRowById(categories, e.id);
       if (!row || row.disabled) return;
       if (e.type === 'action' && row.kind === 'action' && !row.options?.length) actions[e.id]?.();
       if (e.type === 'toggle' && row.kind === 'toggle' && typeof e.value === 'boolean') toggles[e.id]?.(e.value);

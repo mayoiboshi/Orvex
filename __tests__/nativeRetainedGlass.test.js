@@ -64,7 +64,7 @@ test('native controls refresh only after the existing current show animation com
   for (const method of ['showInlineControlsAndScheduleHide', 'showFullscreenControlsAndScheduleHide']) {
     const start = player.indexOf(`- (void)${method}\n`);
     const body = player.slice(start, player.indexOf('\n- (void)', start + 10));
-    expect(body).toContain('if (_controlsContainer.alpha < 0.999) OrvexInvalidateManagedGlassDescendants(_controlsContainer)');
+    expect(body).not.toContain('OrvexInvalidateManagedGlassDescendants');
     expect(body).toContain('completion:^(BOOL finished)');
     expect(body).toContain('finished && glassGeneration == self->_fullscreenControlsAnimationGeneration');
     expect(body).toContain('OrvexRefreshManagedGlassDescendants(self->_controlsContainer)');

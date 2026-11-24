@@ -151,6 +151,13 @@ import {
   normalizeSubtitleDelaySeconds,
   saveSubtitleDelayPreference,
 } from './src/settings/subtitleDelayPreferenceStore';
+import {useAISubtitleSettings} from './src/settings/useAISubtitleSettings';
+import {
+  AI_OUTPUT_MODE_LABELS,
+  AI_SOURCE_LANGUAGE_LABELS,
+  type AISubtitleOutputMode,
+  type AISubtitleSourceLanguage,
+} from './src/subtitles/aiSubtitles';
 
 type Tab = 'home' | 'library' | 'history' | 'settings';
 
@@ -2515,6 +2522,7 @@ function PlayerPage({
   } | null>(null);
   const [controlCommand, setControlCommand] = useState('');
   const [controlStatus, setControlStatus] = useState('');
+  const aiSubtitles = useAISubtitleSettings();
   const subtitleScanSequence = useRef(0);
   const subtitleScanContext = useRef({sessionId: request?.sessionId, generation: nativeGeneration, visible: playerVisible});
   subtitleScanContext.current = {sessionId: request?.sessionId, generation: nativeGeneration, visible: playerVisible};
@@ -3156,6 +3164,10 @@ function PlayerPage({
         setControlStatus(event.controlValue
           ? `已加载外置字幕：${event.controlValue}`
           : '已加载外置字幕');
+      } else if (event.controlType === 'aiGenerate') {
+        setControlStatus('正在后台生成 AI 字幕…');
+      } else if (event.controlType === 'aiCancel') {
+        setControlStatus('已请求取消 AI 字幕生成');
       } else {
         setControlStatus('VLC 已应用');
       }
@@ -3569,6 +3581,66 @@ function PlayerPage({
             </Pressable>
             <Text accessibilityLiveRegion="polite" style={[styles.bodyText, {color: secondary}]}>
               {pendingCommandType === 'subtitleDelay' ? '正在等待 VLC 确认…' : controlStatus}
+            </Text>
+            <Text style={[styles.sectionTitle, {color: foreground}]}>AI 离线字幕</Text>
+            <Text style={[styles.bodyText, {color: secondary}]}>
+              {`识别：${aiSubtitles.state.selectedModelTitle} · 翻译：${aiSubtitles.state.selectedTranslationModelTitle} · 本机离线处理。`}
+            </Text>
+            <View style={styles.playerOptionRow}>
+              {(['auto', 'ja', 'en', 'zh'] as const).map(lang => (
+                <PlayerOption
+                  key={lang}
+                  label={AI_SOURCE_LANGUAGE_LABELS[lang]}
+                  selected={aiSubtitles.state.sourceLanguage === lang}
+                  disabled={!aiSubtitles.supported || aiSubtitles.state.job.isGenerating}
+                  foreground={foreground}
+                  accent={accent}
+                  onPress={() => {
+                    aiSubtitles.selectSourceLanguage(lang as AISubtitleSourceLanguage).catch(() => {});
+                  }}
+                />
+              ))}
+            </View>
+            <View style={styles.playerOptionRow}>
+              {(['bilingual', 'chinese', 'original'] as const).map(mode => (
+                <PlayerOption
+                  key={mode}
+                  label={AI_OUTPUT_MODE_LABELS[mode]}
+                  selected={aiSubtitles.state.outputMode === mode}
+                  disabled={!aiSubtitles.supported || aiSubtitles.state.job.isGenerating}
+                  foreground={foreground}
+                  accent={accent}
+                  onPress={() => {
+                    aiSubtitles.selectOutputMode(mode as AISubtitleOutputMode).catch(() => {});
+                  }}
+                />
+              ))}
+            </View>
+            <Pressable
+              testID="ai-subtitle-generate-button"
+              accessibilityRole="button"
+              accessibilityLabel={aiSubtitles.state.job.isGenerating ? '取消 AI 字幕生成' : '生成 AI 字幕'}
+              accessibilityState={{
+                disabled: !nativeGeneration || !aiSubtitles.supported || Boolean(pendingCommandType),
+              }}
+              disabled={!nativeGeneration || !aiSubtitles.supported || Boolean(pendingCommandType)}
+              onPress={() => {
+                sendCommand(aiSubtitles.state.job.isGenerating ? 'aiCancel' : 'aiGenerate', '');
+              }}
+              style={[
+                styles.subtitleDelayReset,
+                {borderColor: `${accent}70`},
+                (!nativeGeneration || !aiSubtitles.supported || Boolean(pendingCommandType)) && styles.playerOptionDisabled,
+              ]}
+            >
+              <Text style={[styles.subtitleDelayResetText, {color: accent}]}>
+                {aiSubtitles.state.job.isGenerating ? '取消生成' : '生成 AI 字幕'}
+              </Text>
+            </Pressable>
+            <Text accessibilityLiveRegion="polite" style={[styles.bodyText, {color: secondary}]}>
+              {aiSubtitles.state.job.isGenerating
+                ? `${aiSubtitles.state.job.statusMessage || '正在离线生成 AI 字幕…'} (${Math.round(aiSubtitles.state.job.progress * 100)}%)`
+                : aiSubtitles.actionIssue || aiSubtitles.state.job.lastError || (aiSubtitles.supported ? '首次使用若尚未下载模型，将先自动获取离线模型。' : '当前运行环境不支持本地 AI 字幕')}
             </Text>
           </ScrollView>
         </View>
