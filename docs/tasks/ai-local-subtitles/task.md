@@ -1,12 +1,12 @@
 # ai-local-subtitles：端侧离线 AI 字幕生成与翻译
 
 - 等级及依据：L；包含跨原生音频提取（AVFoundation / VLCKit 4.x）、`whisper.cpp` Metal GPU 推理（Beam Search + prompt + 碎句合并）、Silero VAD 过滤、动态隔离 `llama.cpp` Metal 端侧小 LLM 上下文翻译（HY-MT1.5 / Qwen2.5）及 Apple `Translation` 兜底、模型下载管理以及 RN 设置/播放器菜单交互，复用既有 `OrvexSubtitleMemory` 与外挂字幕挂载链路。
-- 状态：已完成实现、全量测试、符号验证并安装至 `iPhone 17 Pro Max`（待真机使用新模型复测长视频翻译效果）
-- 当前阶段：Phase 1C Complete（离线 ASR 质量优化 + 本地小 LLM 上下文翻译已集成并通过构建与真机安装）
+- 状态：已完成
+- 当前阶段：Acceptance（真机验收通过并合入 main）
 - 工作树/分支/基线：`feature/ai-local-subtitles`（基于 `main` @ `da230a1`，增量基于 `b746a18`）
 - 负责人及并发占用：单线程执行
-- 阻碍：无（`iPhone 17 Pro Max` 已连接并完成测试包安装）
-- 下一步：在真机端安装推荐模型「日语番剧专精」（`kotoba-v2-q5_0`）与「混元翻译 1.8B」（`hy-mt-1.8b-q4`）或「通义千问 3B」（`qwen2.5-3b-q4`），针对动漫番剧/长视频进行现场识别与上下文翻译验收。
+- 阻碍：无
+- 下一步：后续按需继续优化 AI 字幕识别精度与翻译效果
 
 ## 需求与验收标准
 
@@ -102,7 +102,7 @@
 | --- | --- | --- | --- | --- |
 | Phase 1A：`whisper.xcframework` 构建与校验 | macOS + iOS SDK + CMake (`whisper.cpp` @ `5eaee0cc`) | `./scripts/build-whisper-ios.sh` / `./scripts/bootstrap-whisper.sh` | 通过（`arm64` Metal embedded 归档已生成） | [build-whisper-ios.sh](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/build-whisper-ios.sh) |
 | Phase 1C：`llama.xcframework` 动态构建与符号隔离 | macOS + iOS SDK + CMake (`llama.cpp` 动态 framework) | `./scripts/build-llama-ios.sh` / `./scripts/bootstrap-llama.sh` | 通过（导出 `_llama_*`，零 `_ggml_*` 泄漏，archive SHA-256 `35665168...`） | [build-llama-ios.sh](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/build-llama-ios.sh) |
-| TypeScript / ESLint / Jest / diff-check | Node + Jest 86 suites / 492 tests | `make check` | 通过（0 TS 错误、0 ESLint 错误 / 49 warnings；86/86 suites、492/492 tests 全绿；`git diff --check` 通过） | [aiSubtitles.test.ts](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/__tests__/aiSubtitles.test.ts) |
+| TypeScript / ESLint / Jest / diff-check | Node + Jest 86 suites / 493 tests | `make check` | 通过（0 TS 错误、0 ESLint 错误 / 52 warnings；86/86 suites、493/493 tests 全绿；`git diff --check` 通过） | [aiSubtitles.test.ts](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/__tests__/aiSubtitles.test.ts) |
 | 原生 PiP / ASS / EOF 契约脚本 | macOS clang++ standalone probe | `python3 scripts/test-ass-media-setup.py && python3 scripts/test-system-pip-boundary.py && python3 scripts/test-player-eof.py` | 通过（B8/B9、14 项 PiP 边界、17 项 EOF 契约全绿） | [test-system-pip-boundary.py](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/test-system-pip-boundary.py) |
 | iOS 真机目标编译与动态库符号检查 | Xcode `OrvexRN-Test` (`generic/platform=iOS`, arm64) | `xcodebuild ... -scheme OrvexRN-Test ... build`、`nm -a`、`otool -L`、`nm -gU` | 通过（链接 `OrvexLocalLLMTranslator`、Whisper/Metal 与 `@rpath/llama.framework/llama`；`llama.framework` 导出 `_llama_model_load_from_file` / `_llama_decode` 且无 `_ggml_*` 泄漏） | [OrvexLocalLLMTranslator.mm](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/ios/OrvexRN/AISubtitles/OrvexLocalLLMTranslator.mm) |
-| 真机安装验证 | `iPhone 17 Pro Max` (`00008150-001A1C441E38401C`) | `xcrun devicectl device install app --device 00008150-001A1C441E38401C build/DerivedData/Build/Products/Test-iphoneos/OrvexRN.app` | 已安装成功（`dev.orvex.orvex.rn`，未主动启动，待用户现场选用新模型实测长视频） | — |
+| 真机安装与本轮验收 | `iPhone 17 Pro Max` (`00008150-001A1C441E38401C`) | `xcrun devicectl device install app --device 00008150-001A1C441E38401C build/DerivedData/Build/Products/Test-iphoneos/OrvexRN.app` | 2026-11-24 真机本轮验收通过（用户确认通过，后续按需再优化识别与翻译效果） | — |

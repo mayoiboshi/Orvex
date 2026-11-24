@@ -6,6 +6,7 @@
 
 | 任务 | 等级 | 状态 | 当前阶段 | 下一步 |
 | --- | --- | --- | --- | --- |
+| [端侧离线 AI 字幕生成与翻译](ai-local-subtitles/task.md) | L | 已完成 | Acceptance（真机验收通过并合入 `main`） | 后续按需优化识别与翻译效果 |
 | [Orvex Glass V2 设计语言统一](design-language/task.md) | L | 已完成 | Acceptance（已通过并合入 `main`） | — |
 | [系统画中画正式集成](system-picture-in-picture/task.md) | L | 开发中 | 独立候选实验（详见任务内最新设备记录；非默认版启用） | 固定样本有界恢复；与默认稳定主线隔离 |
 | [Flutter 功能追齐与稳定性基线](flutter-parity/task.md) | L | 待设计 | Requirements | 核对差距并优先明确真实导入/播放验收；未批准整批实施 |
