@@ -137,6 +137,7 @@ import {
   saveReduceTransparency,
 } from './src/settings/transparencyPreferenceStore';
 import {
+  PLAYBACK_RATES,
   getPlayerPreferencesSnapshot,
   loadPlayerPreferences,
   subscribePlayerPreferences,
@@ -3141,7 +3142,7 @@ function PlayerPage({
         setControlStatus(event.controlError || 'VLC 未应用此设置');
       } else if (event.controlType === 'rate' && event.controlValue) {
         const applied = Number(event.controlValue) as PlaybackRate;
-        if ([0.5, 0.75, 1, 1.25, 1.5, 2].includes(applied)) {
+        if ((PLAYBACK_RATES as readonly number[]).includes(applied)) {
           setCurrentRate(applied);
           if (pendingCommand.current?.type === 'rate' &&
               pendingCommand.current.id === event.controlRequestId) {
@@ -3268,7 +3269,7 @@ function PlayerPage({
           <Text style={[styles.sectionTitle, {color: foreground}]}>播放控制</Text>
           <Text style={[styles.settingLabel, {color: secondary}]}>播放速度</Text>
           <View style={styles.playerOptionRow}>
-            {([0.5, 0.75, 1, 1.25, 1.5, 2] as PlaybackRate[]).map(rate => (
+            {PLAYBACK_RATES.map(rate => (
               <PlayerOption
                 key={rate}
                 label={`${rate}×`}
