@@ -57,6 +57,12 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
   const assStylePatch = fs.readFileSync(path.join(__dirname, '../patches/vlckit4-ass-style-overrides.patch'), 'utf8');
   expect(assStylePatch).toContain('ass_set_selective_style_override');
   expect(assStylePatch).toContain('ssa-font-name');
+  expect(styleHeader).toContain('orvex_vlc_set_live_subtitle_style');
+  expect(styleHeader).toContain('OrvexPushLiveSubtitleStyle');
+  const liveSeekPatch = fs.readFileSync(path.join(__dirname, '../patches/vlckit4-subtitle-live-style-and-seek.patch'), 'utf8');
+  expect(liveSeekPatch).toContain('orvex_vlc_set_live_subtitle_style');
+  expect(liveSeekPatch).toContain('i_spu_preroll_end_fpos');
+  expect(liveSeekPatch).toContain('ResetCurrentIndex');
   expect(panel).toContain('自定义字体');
   expect(panel).toContain('顶部');
   expect(panel).toContain('上移 ');

@@ -15,6 +15,8 @@ VLC_PIP_SUB_PATCH="$ROOT/patches/vlckit4-pip-subtitle-compositor.patch"
 VLC_PIP_SUB_PATCH_SHA=a4064e79bc447e54db6d68459ba6b24c01358037a265b78a05993f4f99e2185f
 VLC_ASS_STYLE_PATCH="$ROOT/patches/vlckit4-ass-style-overrides.patch"
 VLC_ASS_STYLE_PATCH_SHA=3c7c89d203fb2d99fdd8faddbd2aa823c937dfffdec362a8d5af103d5ae18152
+VLC_SUBTITLE_LIVE_PATCH="$ROOT/patches/vlckit4-subtitle-live-style-and-seek.patch"
+VLC_SUBTITLE_LIVE_PATCH_SHA=3a52820cfda71beffd9123d3e9b768651d4facae8df862cf74662554a4d14fa6
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
@@ -35,6 +37,8 @@ fi
 [[ $(shasum -a 256 "$VLC_PIP_SUB_PATCH" | awk '{print $1}') == "$VLC_PIP_SUB_PATCH_SHA" ]] || fail 'VLC PiP subtitle compositor patch checksum mismatch.'
 [[ -f "$VLC_ASS_STYLE_PATCH" ]] || fail 'Missing VLC 4.x ASS style override patch.'
 [[ $(shasum -a 256 "$VLC_ASS_STYLE_PATCH" | awk '{print $1}') == "$VLC_ASS_STYLE_PATCH_SHA" ]] || fail 'VLC ASS style override patch checksum mismatch.'
+[[ -f "$VLC_SUBTITLE_LIVE_PATCH" ]] || fail 'Missing VLC 4.x live subtitle style & seek patch.'
+[[ $(shasum -a 256 "$VLC_SUBTITLE_LIVE_PATCH" | awk '{print $1}') == "$VLC_SUBTITLE_LIVE_PATCH_SHA" ]] || fail 'VLC subtitle live style & seek patch checksum mismatch.'
 
 for tool in git python3 meson cmake ninja xcodebuild xcrun make tar xz shasum; do
   command -v "$tool" >/dev/null || fail "Missing $tool on PATH. Provide existing trusted tools without mutating global packages."
@@ -59,6 +63,7 @@ unset MFLAGS
   printf 'VLC ASS patch SHA256: %s\n' "$VLC_ASS_PATCH_SHA"
   printf 'VLC PiP subtitle patch SHA256: %s\n' "$VLC_PIP_SUB_PATCH_SHA"
   printf 'VLC ASS style patch SHA256: %s\n' "$VLC_ASS_STYLE_PATCH_SHA"
+  printf 'VLC subtitle live & seek patch SHA256: %s\n' "$VLC_SUBTITLE_LIVE_PATCH_SHA"
   printf 'Free disk space: %s GiB\n' "$avail_gb"
   printf 'Invocation: /bin/sh compileAndBuildVLCKit.sh -n -a aarch64 -r -v\n'
   printf 'VLC_PATH=%s\n' "$VLC_PATH"
@@ -113,6 +118,10 @@ fi
 if ! git -C "$VLC" apply --reverse --check "$VLC_ASS_STYLE_PATCH" >/dev/null 2>&1; then
   git -C "$VLC" apply --check "$VLC_ASS_STYLE_PATCH"
   git -C "$VLC" apply "$VLC_ASS_STYLE_PATCH"
+fi
+if ! git -C "$VLC" apply --reverse --check "$VLC_SUBTITLE_LIVE_PATCH" >/dev/null 2>&1; then
+  git -C "$VLC" apply --check "$VLC_SUBTITLE_LIVE_PATCH"
+  git -C "$VLC" apply "$VLC_SUBTITLE_LIVE_PATCH"
 fi
 git -C "$VLC" diff --check
 git -C "$VLC" diff > "$WORK/evidence/vlc-local-patches.diff"

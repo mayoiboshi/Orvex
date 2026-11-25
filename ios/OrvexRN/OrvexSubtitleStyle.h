@@ -328,6 +328,80 @@ static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubt
   return opts;
 }
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct orvex_live_subtitle_style_t
+{
+  uint64_t generation;
+  int      active;
+  int      margin_px;
+  int      font_scale_pct;
+  int      opacity;
+  int      bold;
+  int      override_colors;
+  uint32_t primary_color;
+  uint32_t outline_color;
+  uint32_t back_color;
+  int      back_opacity;
+  int      override_border;
+  int      border_style;
+  float    outline_width;
+  float    shadow_depth;
+  int      ft_outline_thickness;
+  int      ft_outline_opacity;
+  int      ft_bg_opacity;
+  int      ft_shadow_opacity;
+  float    ft_shadow_distance;
+  char     font_name[128];
+  char     font_file[512];
+} orvex_live_subtitle_style_t;
+void orvex_vlc_set_live_subtitle_style(const orvex_live_subtitle_style_t *style);
+#ifdef __cplusplus
+}
+#endif
+
+static inline void OrvexPushLiveSubtitleStyle(OrvexSubtitleStyle style)
+{
+  OrvexRegisterAllCustomSubtitleFonts();
+  orvex_live_subtitle_style_t live;
+  memset(&live, 0, sizeof(live));
+  live.active = 1;
+  live.margin_px = (int)OrvexSubtitleMarginPixelsForPercent(style.marginBottom);
+  live.font_scale_pct = (int)llroundf(MAX(0.5f, MIN(2.0f, style.fontScale)) * 100.0f);
+  live.opacity = (int)llroundf(MAX(0.3f, MIN(1.0f, style.opacity)) * 255.0f);
+  live.bold = style.bold ? 1 : -1;
+  live.override_colors = (style.textColorHex != 0xFFFFFF ||
+                          style.outlineColorHex != 0x000000 ||
+                          style.backgroundEnabled ||
+                          style.shadowEnabled) ? 1 : 0;
+  live.primary_color = (uint32_t)(style.textColorHex & 0xFFFFFF);
+  live.outline_color = (uint32_t)(style.outlineColorHex & 0xFFFFFF);
+  live.back_color = 0;
+  live.back_opacity = style.backgroundEnabled ? 160 : (style.shadowEnabled ? 180 : 0);
+  live.override_border = (!style.outlineEnabled ||
+                          style.shadowEnabled ||
+                          style.backgroundEnabled) ? 1 : 0;
+  live.border_style = style.backgroundEnabled ? 4 : 1;
+  live.outline_width = style.outlineEnabled ? 1.8f : 0.0f;
+  live.shadow_depth = style.backgroundEnabled ? 4.0f : (style.shadowEnabled ? 2.0f : 0.0f);
+  live.ft_outline_thickness = style.outlineEnabled ? 4 : 0;
+  live.ft_outline_opacity = style.outlineEnabled ? 255 : 0;
+  live.ft_bg_opacity = style.backgroundEnabled ? 160 : 0;
+  live.ft_shadow_opacity = style.shadowEnabled ? 180 : 0;
+  live.ft_shadow_distance = style.shadowEnabled ? 0.06f : 0.0f;
+  NSString *fontName = OrvexSubtitleStyleLoadFontName();
+  NSString *fontPath = OrvexSubtitleStyleLoadFontPath();
+  if (fontName.length > 0 && fontName.UTF8String != NULL) {
+    strlcpy(live.font_name, fontName.UTF8String, sizeof(live.font_name));
+  }
+  if (fontPath.length > 0 && fontPath.UTF8String != NULL &&
+      [NSFileManager.defaultManager isReadableFileAtPath:fontPath]) {
+    strlcpy(live.font_file, fontPath.UTF8String, sizeof(live.font_file));
+  }
+  orvex_vlc_set_live_subtitle_style(&live);
+}
+
 static inline NSArray<NSString *> *OrvexSubtitleStylePlayerOptions(void)
 {
   NSMutableArray<NSString *> *opts = [@[
@@ -343,6 +417,7 @@ static inline NSArray<NSString *> *OrvexSubtitleStylePlayerOptions(void)
 
 static inline void OrvexApplySubtitleStyleOptions(id _Nullable media)
 {
+  OrvexPushLiveSubtitleStyle(OrvexSubtitleStyleLoad());
   if (!media) return;
   NSArray<NSString *> *options = OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyleLoad(), @":");
   SEL trustedSel = @selector(addOption:withFlags:);

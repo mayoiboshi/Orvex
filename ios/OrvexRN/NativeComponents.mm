@@ -5465,12 +5465,13 @@ static NSString *OrvexFormatRateValue(float rate)
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
       [owner applySubtitleFontScale:v];
+      OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
+      st.fontScale = owner->_subtitleFontScale;
+      OrvexSubtitleStyleSave(st);
+      OrvexPushLiveSubtitleStyle(st);
       if (ended) {
-        OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
-        st.fontScale = owner->_subtitleFontScale;
-        OrvexSubtitleStyleSave(st);
+        [owner applyLiveStyleOptionsToCurrentMedia];
         [owner renderSubtitlePanel];
-        [owner scheduleReloadForSubtitleStyleChange];
       }
     };
     [scroll addSubview:sizeSlider];
@@ -5491,12 +5492,15 @@ static NSString *OrvexFormatRateValue(float rate)
     posSlider.value = (float)style.marginBottom;
     posSlider.onValueChanged = ^(float v, BOOL ended) {
       RCTOrvexVLCPlayer *owner = weakSelf;
-      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session] || !ended) return;
+      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
       OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
       st.marginBottom = (NSInteger)llroundf(v);
       OrvexSubtitleStyleSave(st);
-      [owner applyLiveStyleOptionsToCurrentMedia];
-      [owner renderSubtitlePanel];
+      OrvexPushLiveSubtitleStyle(st);
+      if (ended) {
+        [owner applyLiveStyleOptionsToCurrentMedia];
+        [owner renderSubtitlePanel];
+      }
     };
     [scroll addSubview:posSlider];
 
@@ -5511,12 +5515,15 @@ static NSString *OrvexFormatRateValue(float rate)
     alphaSlider.value = style.opacity;
     alphaSlider.onValueChanged = ^(float v, BOOL ended) {
       RCTOrvexVLCPlayer *owner = weakSelf;
-      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session] || !ended) return;
+      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
       OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
       st.opacity = v;
       OrvexSubtitleStyleSave(st);
-      [owner applyLiveStyleOptionsToCurrentMedia];
-      [owner renderSubtitlePanel];
+      OrvexPushLiveSubtitleStyle(st);
+      if (ended) {
+        [owner applyLiveStyleOptionsToCurrentMedia];
+        [owner renderSubtitlePanel];
+      }
     };
     [scroll addSubview:alphaSlider];
 
@@ -5830,6 +5837,7 @@ static NSString *OrvexFormatRateValue(float rate)
         if (pickingOutline) st.outlineColorHex = hex;
         else st.textColorHex = hex;
         OrvexSubtitleStyleSave(st);
+        OrvexPushLiveSubtitleStyle(st);
         if (ended) {
           [owner applyLiveStyleOptionsToCurrentMedia];
           [owner renderSubtitlePanel];
@@ -8304,9 +8312,9 @@ static NSString *OrvexFormatRateValue(float rate)
 - (void)applyLiveStyleOptionsToCurrentMedia
 {
   OrvexSubtitleStyle style = OrvexSubtitleStyleLoad();
+  OrvexPushLiveSubtitleStyle(style);
   [self applySubtitleFontScale:style.fontScale];
   if (_player.media) OrvexApplySubtitleStyleOptions(_player.media);
-  [self scheduleReloadForSubtitleStyleChange];
 }
 
 - (void)presentSubtitleColorPickerForOutline:(BOOL)outline
@@ -8357,20 +8365,13 @@ static NSString *OrvexFormatRateValue(float rate)
 - (void)resetAllSubtitleStyleSettings
 {
   OrvexSubtitleStyle defaults = OrvexSubtitleStyleReset();
+  OrvexPushLiveSubtitleStyle(defaults);
   [self applySubtitleFontScale:defaults.fontScale];
   if (_player.media) OrvexApplySubtitleStyleOptions(_player.media);
   [self applyNativeSubtitleDelaySeconds:0.0];
-  [self scheduleReloadForSubtitleStyleChange];
-  NSUInteger generation = _viewGeneration;
-  NSString *session = [_sessionId copy];
-  __weak RCTOrvexVLCPlayer *weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    RCTOrvexVLCPlayer *owner = weakSelf;
-    if (owner && owner->_viewGeneration == generation && [owner->_sessionId isEqualToString:session] &&
-        [owner->_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
-      [owner renderSubtitlePanel];
-    }
-  });
+  if ([_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+    [self renderSubtitlePanel];
+  }
 }
 
 - (void)applyModernProductionTrackCommand:(NSDictionary *)command type:(NSString *)type requestId:(NSString *)requestId
