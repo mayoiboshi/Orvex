@@ -16,7 +16,7 @@ VLC_PIP_SUB_PATCH_SHA=a4064e79bc447e54db6d68459ba6b24c01358037a265b78a05993f4f99
 VLC_ASS_STYLE_PATCH="$ROOT/patches/vlckit4-ass-style-overrides.patch"
 VLC_ASS_STYLE_PATCH_SHA=3c7c89d203fb2d99fdd8faddbd2aa823c937dfffdec362a8d5af103d5ae18152
 VLC_SUBTITLE_LIVE_PATCH="$ROOT/patches/vlckit4-subtitle-live-style-and-seek.patch"
-VLC_SUBTITLE_LIVE_PATCH_SHA=3a52820cfda71beffd9123d3e9b768651d4facae8df862cf74662554a4d14fa6
+VLC_SUBTITLE_LIVE_PATCH_SHA=b1b9a6df80bb0087d2bdd3f7620e215687a46b3204a75059d74fc756c8af5afd
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 

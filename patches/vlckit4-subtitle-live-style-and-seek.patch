@@ -561,56 +561,56 @@ diff --git a/modules/demux/subtitle.c b/modules/demux/subtitle.c
 
  /*****************************************************************************
 diff --git a/modules/demux/mkv/demux.hpp b/modules/demux/mkv/demux.hpp
+index c781fa9d27..143a59f9c7 100644
 --- a/modules/demux/mkv/demux.hpp
 +++ b/modules/demux/mkv/demux.hpp
-@@ -56,6 +56,8 @@
-         ,i_current_seekpoint(0)
+@@ -57,4 +57,6 @@ public:
          ,i_updates(0)
          ,i_duration(-1)
 +        ,i_spu_preroll_end_fpos(0)
 +        ,i_spu_preroll_target_pts(VLC_TICK_INVALID)
          ,trust_cues(trust_cues)
          ,ev(&demux)
-     {
-@@ -73,6 +75,8 @@
-     vlc_tick_t              i_pcr;
+@@ -74,4 +76,6 @@ public:
      vlc_tick_t              i_start_pts;
      vlc_tick_t              i_mk_chapter_time;
 +    uint64_t                i_spu_preroll_end_fpos;
 +    vlc_tick_t              i_spu_preroll_target_pts;
 
      vlc_meta_t              *meta;
-
 diff --git a/modules/demux/mkv/matroska_segment.cpp b/modules/demux/mkv/matroska_segment.cpp
+index 9951c0bd83..befb3f5d7b 100644
 --- a/modules/demux/mkv/matroska_segment.cpp
 +++ b/modules/demux/mkv/matroska_segment.cpp
-@@ -782,6 +782,8 @@
-     SegmentSeeker::track_ids_t priority;
+@@ -783,4 +783,6 @@ bool matroska_segment_c::Seek( demux_t &demuxer, vlc_tick_t i_absolute_mk_date,
 
      // reset information for all tracks //
 +    sys.i_spu_preroll_end_fpos = 0;
 +    sys.i_spu_preroll_target_pts = VLC_TICK_INVALID;
 
      for( tracks_map_t::iterator it = tracks.begin(); it != tracks.end(); ++it )
-     {
-@@ -864,6 +866,41 @@
-     else
+@@ -788,4 +790,5 @@ bool matroska_segment_c::Seek( demux_t &demuxer, vlc_tick_t i_absolute_mk_date,
+         mkv_track_t &track = *it->second;
+
++        track.spu_cache.clear();
+         track.i_skip_until_fpos = std::numeric_limits<uint64_t>::max();
+         if( track.i_last_dts != VLC_TICK_INVALID )
+@@ -865,4 +868,47 @@ bool matroska_segment_c::Seek( demux_t &demuxer, vlc_tick_t i_absolute_mk_date,
          sys.i_start_pts = sys.i_pts;
 
-+    bool has_selected_spu = false;
-+    for( SegmentSeeker::track_ids_t::const_iterator tid = selected_tracks.begin(); tid != selected_tracks.end(); ++tid )
++    bool has_any_spu = false;
++    for( tracks_map_t::iterator tit = tracks.begin(); tit != tracks.end(); ++tit )
 +    {
-+        tracks_map_t::iterator trackit = tracks.find( *tid );
-+        if( trackit != tracks.end() && trackit->second->fmt.i_cat == SPU_ES )
++        if( tit->second->fmt.i_cat == SPU_ES )
 +        {
-+            has_selected_spu = true;
++            has_any_spu = true;
 +            break;
 +        }
 +    }
-+    if( has_selected_spu && i_mk_date > 0 )
++    if( has_any_spu && i_mk_date > 0 )
 +    {
-+        vlc_tick_t spu_lookback = ( i_mk_date > VLC_TICK_FROM_SEC(10) )
-+            ? ( i_mk_date - VLC_TICK_FROM_SEC(10) )
++        vlc_tick_t spu_lookback = ( i_mk_date > VLC_TICK_FROM_SEC(15) )
++            ? ( i_mk_date - VLC_TICK_FROM_SEC(15) )
 +            : 0;
 +        SegmentSeeker::seekpoint_pair_t lb = _seeker.get_seekpoints_around( spu_lookback, priority );
 +        if( lb.first.fpos != std::numeric_limits<SegmentSeeker::fptr_t>::max() &&
@@ -630,16 +630,110 @@ diff --git a/modules/demux/mkv/matroska_segment.cpp b/modules/demux/mkv/matroska
 +            sys.i_spu_preroll_target_pts = VLC_TICK_0 + i_absolute_mk_date;
 +            i_seek_position = lb.first.fpos;
 +        }
++        else
++        {
++            for( tracks_map_t::iterator tit = tracks.begin(); tit != tracks.end(); ++tit )
++            {
++                mkv_track_t &tk = *tit->second;
++                if( tk.fmt.i_cat == SPU_ES )
++                    tk.i_skip_until_fpos = i_seek_position;
++            }
++        }
 +    }
 +
      // make the jump //
 
-     _seeker.mkv_jump_to( *this, i_seek_position );
 diff --git a/modules/demux/mkv/mkv.cpp b/modules/demux/mkv/mkv.cpp
+index a6a5abd5c7..aa83a942fa 100644
 --- a/modules/demux/mkv/mkv.cpp
 +++ b/modules/demux/mkv/mkv.cpp
-@@ -864,17 +864,16 @@
-         ? static_cast<KaxInternalBlock&>( *block )
+@@ -309,4 +309,36 @@ static void Close( vlc_object_t *p_this )
+  * Control:
+  *****************************************************************************/
++static void ReplayCachedSpuForTrack( demux_t *p_demux, mkv_track_t &tk, bool only_unselected )
++{
++    if( tk.fmt.i_cat != SPU_ES || tk.p_es == NULL || tk.spu_cache.empty() )
++        return;
++
++    demux_sys_t *p_sys = (demux_sys_t *)p_demux->p_sys;
++    vlc_tick_t current_pts = ( p_sys->i_pcr != VLC_TICK_INVALID ) ? p_sys->i_pcr : p_sys->i_pts;
++
++    for( orvex_cached_spu_t &c : tk.spu_cache )
++    {
++        if( only_unselected && c.was_selected )
++            continue;
++        if( current_pts != VLC_TICK_INVALID )
++        {
++            if( c.i_length > 0 && c.i_pts + c.i_length < current_pts )
++                continue;
++            if( c.i_length == 0 && ( c.i_pts > current_pts || current_pts - c.i_pts > VLC_TICK_FROM_SEC(15) ) )
++                continue;
++        }
++        block_t *p_dup = block_Alloc( c.data.size() );
++        if( !p_dup )
++            continue;
++        memcpy( p_dup->p_buffer, c.data.data(), c.data.size() );
++        p_dup->i_pts = c.i_pts;
++        p_dup->i_dts = c.i_dts;
++        p_dup->i_length = c.i_length;
++        p_dup->i_flags = c.i_flags & ~(BLOCK_FLAG_PREROLL | BLOCK_FLAG_DISCONTINUITY);
++        es_out_Send( p_demux->out, tk.p_es, p_dup );
++        c.was_selected = true;
++    }
++}
++
+ static int Control( demux_t *p_demux, int i_query, va_list args )
+ {
+@@ -490,4 +522,48 @@ static int Control( demux_t *p_demux, int i_query, va_list args )
+             return demux_vaControlHelper( p_demux->s, 0, -1, 0, 1, i_query, args );
+
++        case DEMUX_SET_ES:
++        {
++            int i_id = va_arg( args, int );
++            virtual_segment_c *p_vseg = p_sys->GetCurrentVSegment();
++            matroska_segment_c *p_seg = p_vseg ? p_vseg->CurrentSegment() : NULL;
++            if( !p_seg )
++                return VLC_EGENERIC;
++            for( auto &it : p_seg->tracks )
++            {
++                mkv_track_t &tk = *it.second;
++                if( tk.fmt.i_cat == SPU_ES && tk.fmt.i_id == i_id )
++                {
++                    ReplayCachedSpuForTrack( p_demux, tk, false );
++                    return VLC_SUCCESS;
++                }
++            }
++            return VLC_EGENERIC;
++        }
++
++        case DEMUX_SET_ES_LIST:
++        {
++            size_t count = va_arg( args, size_t );
++            const int *ids = va_arg( args, const int * );
++            virtual_segment_c *p_vseg = p_sys->GetCurrentVSegment();
++            matroska_segment_c *p_seg = p_vseg ? p_vseg->CurrentSegment() : NULL;
++            if( !p_seg || !ids )
++                return VLC_EGENERIC;
++            bool matched = false;
++            for( size_t idx = 0; idx < count; idx++ )
++            {
++                for( auto &it : p_seg->tracks )
++                {
++                    mkv_track_t &tk = *it.second;
++                    if( tk.fmt.i_cat == SPU_ES && tk.fmt.i_id == ids[idx] )
++                    {
++                        ReplayCachedSpuForTrack( p_demux, tk, true );
++                        matched = true;
++                        break;
++                    }
++                }
++            }
++            return matched ? VLC_SUCCESS : VLC_EGENERIC;
++        }
++
+         default:
+             return VLC_EGENERIC;
+@@ -865,15 +941,14 @@ static int Demux( demux_t *p_demux)
          : static_cast<KaxInternalBlock&>( *simpleblock );
 
 +    mkv_track_t *p_track = p_segment->FindTrackByBlock( block, simpleblock );
@@ -663,15 +757,9 @@ diff --git a/modules/demux/mkv/mkv.cpp b/modules/demux/mkv/mkv.cpp
 +    {
          mkv_track_t &track = *p_track;
 
+@@ -892,4 +967,33 @@ static int Demux( demux_t *p_demux)
+     }
 
-@@ -887,7 +886,36 @@
-                 delete block;
-                 delete additions;
-                 return VLC_DEMUXER_SUCCESS; // this block shall be ignored
-+            }
-+        }
-+    }
-+
 +    if( p_sys->i_spu_preroll_end_fpos > 0 )
 +    {
 +        uint64_t block_fpos = internal_block.GetElementPosition();
@@ -692,24 +780,159 @@ diff --git a/modules/demux/mkv/mkv.cpp b/modules/demux/mkv/mkv.cpp
 +                delete block;
 +                delete additions;
 +                return VLC_DEMUXER_SUCCESS;
-             }
++            }
 +            BlockDecode( p_demux, block, simpleblock, additions,
 +                         block_pts, i_block_duration, b_key_picture, b_discardable_picture );
 +            delete block;
 +            delete additions;
 +            return VLC_DEMUXER_SUCCESS;
-         }
-     }
++        }
++    }
++
+     if (UpdatePCR( p_demux ) != VLC_SUCCESS)
+     {
+diff --git a/modules/demux/mkv/mkv.hpp b/modules/demux/mkv/mkv.hpp
+index 06a3eb8bb3..edf900bf77 100644
+--- a/modules/demux/mkv/mkv.hpp
++++ b/modules/demux/mkv/mkv.hpp
+@@ -46,4 +46,5 @@
+ #include <string>
+ #include <vector>
++#include <deque>
+ #include <algorithm>
+ #include <map>
+@@ -189,4 +190,14 @@ public:
+ };
+
++struct orvex_cached_spu_t
++{
++    std::vector<uint8_t> data;
++    vlc_tick_t i_pts;
++    vlc_tick_t i_dts;
++    vlc_tick_t i_length;
++    uint32_t i_flags;
++    bool was_selected;
++};
++
+ class mkv_track_t
+ {
+@@ -244,4 +255,6 @@ class mkv_track_t
+         vlc_tick_t i_seek_preroll;
+         vlc_tick_t i_codec_delay;
++
++        std::deque<orvex_cached_spu_t> spu_cache;
+ };
 
 diff --git a/modules/demux/mkv/util.cpp b/modules/demux/mkv/util.cpp
+index d731d6d216..f03d1c581f 100644
 --- a/modules/demux/mkv/util.cpp
 +++ b/modules/demux/mkv/util.cpp
-@@ -456,7 +456,7 @@
-         p_tk->b_discontinuity = false;
+@@ -457,7 +457,25 @@ void send_Block( demux_t * p_demux, mkv_track_t * p_tk, block_t * p_block, unsig
      }
 
 -    if ( p_sys->i_pcr == VLC_TICK_INVALID )
 +    if ( p_sys->i_pcr == VLC_TICK_INVALID && p_sys->i_spu_preroll_end_fpos == 0 )
          UpdatePCR( p_demux );
 
++    if( p_tk->fmt.i_cat == SPU_ES && p_block != NULL && p_block->i_buffer > 0 &&
++        p_block->i_pts != VLC_TICK_INVALID )
++    {
++        bool es_selected = false;
++        if( p_tk->p_es )
++            es_out_Control( p_demux->out, ES_OUT_GET_ES_STATE, p_tk->p_es, &es_selected );
++        orvex_cached_spu_t cached;
++        cached.data.assign( p_block->p_buffer, p_block->p_buffer + p_block->i_buffer );
++        cached.i_pts = p_block->i_pts;
++        cached.i_dts = p_block->i_dts;
++        cached.i_length = p_block->i_length;
++        cached.i_flags = p_block->i_flags;
++        cached.was_selected = es_selected;
++        if( p_tk->spu_cache.size() >= 32 )
++            p_tk->spu_cache.pop_front();
++        p_tk->spu_cache.push_back( std::move( cached ) );
++    }
++
      es_out_Send( p_demux->out, p_tk->p_es, p_block);
+ }
+diff --git a/src/input/input.c b/src/input/input.c
+index 082389218d..d9c554937d 100644
+--- a/src/input/input.c
++++ b/src/input/input.c
+@@ -95,4 +95,6 @@ static void InputSourceMeta( input_thread_t *, input_source_t *, vlc_meta_t * );
+ static void SlaveDemux( input_thread_t *p_input );
+ static void SlaveSeek( input_thread_t *p_input );
++static void SlaveSeekOne( input_thread_t *p_input, input_source_t *in );
++static void SlaveSeekForSource( input_thread_t *p_input, const input_source_t *target );
+
+ static void InputMetaUser( input_thread_t *p_input, vlc_meta_t *p_meta );
+@@ -1924,4 +1926,5 @@ static void ControlSetEsList(input_thread_t *input,
+         demux_Control(source->p_demux, DEMUX_SET_ES,
+                       vlc_es_id_GetInputId(ids[0]));
++        SlaveSeekForSource(input, source);
+         return;
+     }
+@@ -1957,4 +1960,6 @@ static void ControlSetEsList(input_thread_t *input,
+                 demux_Control(source->p_demux, DEMUX_SET_ES_LIST, set_es_idx,
+                               array);
++            if (i > 0 && source->b_slave_sub)
++                SlaveSeekOne(input, source);
+         }
+     }
+@@ -2272,4 +2277,5 @@ static bool Control( input_thread_t *p_input,
+                 demux_Control( source->p_demux, DEMUX_SET_ES,
+                                vlc_es_id_GetInputId( param.id ) );
++                SlaveSeekForSource( p_input, source );
+             }
+             break;
+@@ -3193,4 +3199,41 @@ static void SlaveDemux( input_thread_t *p_input )
+ }
+
++static void SlaveSeekOne( input_thread_t *p_input, input_source_t *in )
++{
++    vlc_tick_t i_time;
++
++    if( demux_Control( input_priv(p_input)->master->p_demux, DEMUX_GET_TIME, &i_time ) )
++    {
++        msg_Err( p_input, "demux doesn't like DEMUX_GET_TIME" );
++        return;
++    }
++
++    if( demux_Control( in->p_demux, DEMUX_SET_TIME, i_time, true ) )
++    {
++        if( !in->b_eof )
++            msg_Err(p_input, "seek failed for slave -> EOF");
++        in->b_eof = true;
++    }
++    else
++    {
++        in->b_eof = false;
++    }
++}
++
++static void SlaveSeekForSource( input_thread_t *p_input, const input_source_t *target )
++{
++    input_thread_private_t *priv = input_priv(p_input);
++    for( size_t i = 0; i < priv->i_slave; i++ )
++    {
++        input_source_t *in = priv->slave[i];
++        if( in == target )
++        {
++            if( in->b_slave_sub )
++                SlaveSeekOne( p_input, in );
++            break;
++        }
++    }
++}
++
+ static void SlaveSeek( input_thread_t *p_input )
+ {
+@@ -3635,5 +3678,9 @@ static int input_SlaveSourceAdd( input_thread_t *p_input,
+     }
+     else
++    {
+         p_source->b_slave_sub = true;
++        if( b_set_time )
++            SlaveSeekOne( p_input, p_source );
++    }
+
+     TAB_APPEND( priv->i_slave, priv->slave, p_source );
