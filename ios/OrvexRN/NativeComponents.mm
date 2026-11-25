@@ -170,6 +170,7 @@ typedef NS_ENUM(NSInteger, OrvexDocumentPickerPurpose) {
   OrvexDocumentPickerPurposeNone = 0,
   OrvexDocumentPickerPurposeVideo,
   OrvexDocumentPickerPurposeExternalSubtitle,
+  OrvexDocumentPickerPurposeSubtitleFont,
 };
 
 typedef NS_ENUM(NSInteger, OrvexGestureAxis) {
@@ -4877,6 +4878,9 @@ static NSString *OrvexFormatRateValue(float rate)
       RCTOrvexVLCPlayer *owner = weakOwner;
       if (!owner) return;
       if ([owner->_subtitlePanelPage isEqual:@"root"]) [owner closeControlPopover];
+      else if ([owner->_subtitlePanelPage isEqual:@"textColor"] ||
+               [owner->_subtitlePanelPage isEqual:@"outlineColor"] ||
+               [owner->_subtitlePanelPage isEqual:@"font"]) [owner showSubtitlePanelPage:@"style"];
       else [owner showSubtitlePanelPage:@"root"];
     };
     _controlPopover = overlay;
@@ -5199,7 +5203,10 @@ static NSString *OrvexFormatRateValue(float rate)
   [self updateControlGlass:_controlPopoverGlass];
 
   if (root) { [_subtitleChildGlass removeFromSuperview]; _subtitleChildGlass = nil; return; }
-  NSUInteger pageIndex = [pages indexOfObject:_subtitlePanelPage];
+  BOOL isStyleSubPage = ([_subtitlePanelPage isEqualToString:@"textColor"] ||
+                         [_subtitlePanelPage isEqualToString:@"outlineColor"] ||
+                         [_subtitlePanelPage isEqualToString:@"font"]);
+  NSUInteger pageIndex = isStyleSubPage ? [pages indexOfObject:@"style"] : [pages indexOfObject:_subtitlePanelPage];
   if (pageIndex == NSNotFound) return;
   if (!_subtitleChildGlass) {
     _subtitleChildGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexSubtitleChildGlassEffect()];
@@ -5318,13 +5325,18 @@ static NSString *OrvexFormatRateValue(float rate)
     if (cachedAIURL != nil) {
       [rows addObject:@{@"title":@"删除本集 AI 字幕", @"action":@"aiDeleteCached", @"destructive":@YES, @"disabled":@(aiGenerating)}];
     }
-  } else if ([_subtitlePanelPage isEqualToString:@"style"]) {
+  } else if ([_subtitlePanelPage isEqualToString:@"style"] || isStyleSubPage) {
     // Style controls use dedicated dark-card sliders/grid below; leave generic rows empty.
   }
 
+  NSArray<NSDictionary *> *fontOptions = [_subtitlePanelPage isEqualToString:@"font"] ? OrvexAvailableSubtitleFontOptions() : @[];
   CGFloat totalContentHeight = 0;
   if ([_subtitlePanelPage isEqualToString:@"style"]) {
-    totalContentHeight = 506.0;
+    totalContentHeight = 566.0;
+  } else if ([_subtitlePanelPage isEqualToString:@"textColor"] || [_subtitlePanelPage isEqualToString:@"outlineColor"]) {
+    totalContentHeight = 376.0;
+  } else if ([_subtitlePanelPage isEqualToString:@"font"]) {
+    totalContentHeight = 58.0 + (CGFloat)fontOptions.count * 50.0 + 10.0;
   } else {
     for (NSDictionary *r in rows) totalContentHeight += (r[@"candidate"] ? 78.0 : (r[@"onlineItem"] ? 74.0 : 50.0));
   }
@@ -5332,7 +5344,8 @@ static NSString *OrvexFormatRateValue(float rate)
   CGFloat height = MIN(50.0 + statusHeight + totalContentHeight + 10.0, CGRectGetHeight(safe));
   // Even a full-height local child leaves a visible parent strip, never a page replacement.
   CGFloat childRight = CGRectGetMaxX(_controlPopoverGlass.frame) - 36;
-  CGFloat targetChildWidth = [_subtitlePanelPage isEqualToString:@"style"] ? 316.0 : (width + 16.0);
+  BOOL useStyleWidth = ([_subtitlePanelPage isEqualToString:@"style"] || isStyleSubPage);
+  CGFloat targetChildWidth = useStyleWidth ? 316.0 : (width + 16.0);
   CGFloat childWidth = MIN(targetChildWidth, childRight - CGRectGetMinX(safe));
   CGFloat childX = childRight - childWidth;
   NSUInteger rootPageRowIndex = 1 + _embeddedSubtitleTracks.count + pageIndex;
@@ -5346,17 +5359,28 @@ static NSString *OrvexFormatRateValue(float rate)
   back.frame = CGRectMake(6, 3, width - 12, 44);
   UIButtonConfiguration *header = [UIButtonConfiguration plainButtonConfiguration];
   BOOL showSlotSuffix = ([_subtitlePanelPage isEqual:@"local"] || [_subtitlePanelPage isEqual:@"online"] || [_subtitlePanelPage isEqual:@"ai"]);
-  header.title = showSlotSuffix
-      ? [NSString stringWithFormat:@"%@ · %@", titles[pageIndex], _subtitleSlotIndex == 1 ? @"副字幕" : @"主字幕"]
-      : titles[pageIndex];
-  header.image = [UIImage systemImageNamed:symbols[pageIndex]];
+  NSString *headerTitle = isStyleSubPage
+      ? ([_subtitlePanelPage isEqualToString:@"textColor"] ? @"文字颜色"
+         : ([_subtitlePanelPage isEqualToString:@"outlineColor"] ? @"描边颜色" : @"自定义字体"))
+      : (showSlotSuffix
+         ? [NSString stringWithFormat:@"%@ · %@", titles[pageIndex], _subtitleSlotIndex == 1 ? @"副字幕" : @"主字幕"]
+         : titles[pageIndex]);
+  NSString *headerSymbol = isStyleSubPage
+      ? ([_subtitlePanelPage isEqualToString:@"font"] ? @"textformat" : @"paintpalette")
+      : symbols[pageIndex];
+  header.title = headerTitle;
+  header.image = [UIImage systemImageNamed:headerSymbol];
   header.imagePadding = 10; header.baseForegroundColor = OrvexSubtitleForeground(NO);
   header.contentInsets = NSDirectionalEdgeInsetsMake(4, 10, 4, 34);
   back.configuration = header; back.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-  back.accessibilityLabel = [NSString stringWithFormat:@"收起%@", titles[pageIndex]];
-  UIImageView *collapse = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down"]];
-  collapse.tintColor = UIColor.secondaryLabelColor; collapse.frame = CGRectMake(width - 42, 16, 14, 9); [back addSubview:collapse];
-  [back addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf showSubtitlePanelPage:@"root"]; }] forControlEvents:UIControlEventTouchUpInside];
+  back.accessibilityLabel = isStyleSubPage ? @"返回字幕设置" : [NSString stringWithFormat:@"收起%@", titles[pageIndex]];
+  UIImageView *collapse = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:(isStyleSubPage ? @"chevron.left" : @"chevron.down")]];
+  collapse.tintColor = UIColor.secondaryLabelColor;
+  collapse.frame = isStyleSubPage ? CGRectMake(width - 36, 15, 9, 14) : CGRectMake(width - 42, 16, 14, 9);
+  [back addSubview:collapse];
+  [back addAction:[UIAction actionWithHandler:^(UIAction *action) {
+    [weakSelf showSubtitlePanelPage:(isStyleSubPage ? @"style" : @"root")];
+  }] forControlEvents:UIControlEventTouchUpInside];
   [content addSubview:back];
   UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(16, 48, width - 32, .5)]; separator.backgroundColor = UIColor.separatorColor; [content addSubview:separator];
   if (statusHeight) {
@@ -5451,16 +5475,18 @@ static NSString *OrvexFormatRateValue(float rate)
     };
     [scroll addSubview:sizeSlider];
 
-    // 3. 字幕位置 BarSlider
+    // 3. 字幕位置 BarSlider (0% = 底部默认 ~ 100% = 屏幕顶部)
     OrvexSubtitleBarSlider *posSlider = [[OrvexSubtitleBarSlider alloc] initWithFrame:CGRectMake(4, 110, innerW, 42)];
     posSlider.title = @"字幕位置";
     posSlider.minimumValue = 0.0f;
-    posSlider.maximumValue = 240.0f;
-    posSlider.stepValue = 24.0f;
+    posSlider.maximumValue = 100.0f;
+    posSlider.stepValue = 5.0f;
     posSlider.accessibilityIdentifier = @"subtitle-style-position";
     posSlider.valueFormatter = ^NSString *(float v) {
-      NSInteger pct = (NSInteger)llroundf((v / 240.0f) * 100.0f);
-      return pct <= 0 ? @"默认" : [NSString stringWithFormat:@"上移 %ld%%", (long)pct];
+      NSInteger pct = (NSInteger)llroundf(v);
+      if (pct <= 0) return @"默认";
+      if (pct >= 100) return @"顶部";
+      return [NSString stringWithFormat:@"上移 %ld%%", (long)pct];
     };
     posSlider.value = (float)style.marginBottom;
     posSlider.onValueChanged = ^(float v, BOOL ended) {
@@ -5566,7 +5592,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [textColorBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
-      [owner presentSubtitleColorPickerForOutline:NO];
+      [owner showSubtitlePanelPage:@"textColor"];
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:textColorBtn];
 
@@ -5589,7 +5615,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [outlineColorBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
-      [owner presentSubtitleColorPickerForOutline:YES];
+      [owner showSubtitlePanelPage:@"outlineColor"];
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:outlineColorBtn];
 
@@ -5649,9 +5675,49 @@ static NSString *OrvexFormatRateValue(float rate)
     [bgCard addSubview:bgSwitch];
     [scroll addSubview:bgCard];
 
-    // 8. 重置 Card
+    // 8. 自定义字体 Card
+    UIButton *fontCard = [UIButton buttonWithType:UIButtonTypeSystem];
+    fontCard.frame = CGRectMake(4, 426, innerW, 48);
+    fontCard.accessibilityIdentifier = @"subtitle-style-font";
+    fontCard.backgroundColor = [UIColor colorWithWhite:0.06 alpha:0.68];
+    fontCard.layer.cornerRadius = 12.0;
+    fontCard.layer.borderWidth = 0.5;
+    fontCard.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    UIImageView *fontIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"textformat"]];
+    fontIcon.tintColor = OrvexSubtitleForeground(NO);
+    fontIcon.contentMode = UIViewContentModeScaleAspectFit;
+    fontIcon.frame = CGRectMake(14, 15, 18, 18);
+    fontIcon.userInteractionEnabled = NO;
+    [fontCard addSubview:fontIcon];
+    UILabel *fontTitle = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, 72, 48)];
+    fontTitle.text = @"自定义字体";
+    fontTitle.textColor = OrvexSubtitleForeground(NO);
+    fontTitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    fontTitle.userInteractionEnabled = NO;
+    [fontCard addSubview:fontTitle];
+    UILabel *fontValue = [[UILabel alloc] initWithFrame:CGRectMake(116, 0, MAX(0, innerW - 142), 48)];
+    fontValue.text = OrvexSubtitleFontDisplayName(OrvexSubtitleStyleLoadFontName());
+    fontValue.textColor = OrvexSubtitleForeground(YES);
+    fontValue.font = [UIFont systemFontOfSize:13];
+    fontValue.textAlignment = NSTextAlignmentRight;
+    fontValue.lineBreakMode = NSLineBreakByTruncatingTail;
+    fontValue.userInteractionEnabled = NO;
+    [fontCard addSubview:fontValue];
+    UIImageView *fontChevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    fontChevron.tintColor = UIColor.secondaryLabelColor;
+    fontChevron.frame = CGRectMake(innerW - 20, 17, 8, 14);
+    fontChevron.userInteractionEnabled = NO;
+    [fontCard addSubview:fontChevron];
+    [fontCard addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+      [owner showSubtitlePanelPage:@"font"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:fontCard];
+
+    // 9. 重置 Card
     UIButton *resetCard = [UIButton buttonWithType:UIButtonTypeSystem];
-    resetCard.frame = CGRectMake(4, 426, innerW, 42);
+    resetCard.frame = CGRectMake(4, 482, innerW, 42);
     resetCard.accessibilityIdentifier = @"subtitle-style-reset";
     resetCard.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
     resetCard.layer.cornerRadius = 12.0;
@@ -5670,12 +5736,201 @@ static NSString *OrvexFormatRateValue(float rate)
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:resetCard];
 
-    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(8, 474, MAX(0, innerW - 8), 28)];
-    hint.text = @"字号与延迟即时生效；其余样式对 SRT/AI 字幕自动刷新生效（ASS 特效字幕由脚本自带样式控制）";
+    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(8, 530, MAX(0, innerW - 8), 28)];
+    hint.text = @"所有样式与字体对 SRT / AI / ASS 字幕均生效（保留 ASS 定位特效）";
     hint.font = [UIFont systemFontOfSize:11];
     hint.textColor = OrvexSubtitleForeground(YES);
     hint.numberOfLines = 2;
     [scroll addSubview:hint];
+  } else if ([_subtitlePanelPage isEqualToString:@"textColor"] || [_subtitlePanelPage isEqualToString:@"outlineColor"]) {
+    BOOL pickingOutline = [_subtitlePanelPage isEqualToString:@"outlineColor"];
+    CGFloat innerW = MAX(0, width - 24);
+    OrvexSubtitleStyle style = OrvexSubtitleStyleLoad();
+    uint32_t currentHex = pickingOutline ? style.outlineColorHex : style.textColorHex;
+
+    UIView *previewCard = [[UIView alloc] initWithFrame:CGRectMake(4, 4, innerW, 48)];
+    previewCard.backgroundColor = [UIColor colorWithWhite:0.06 alpha:0.68];
+    previewCard.layer.cornerRadius = 12.0;
+    previewCard.layer.borderWidth = 0.5;
+    previewCard.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+    UILabel *previewSample = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, MAX(0, innerW - 126), 48)];
+    previewSample.attributedText = [[NSAttributedString alloc] initWithString:@"字幕颜色预览 Sample"
+        attributes:@{
+          NSFontAttributeName: [UIFont systemFontOfSize:16 weight:UIFontWeightBold],
+          NSForegroundColorAttributeName: OrvexUIColorFromRGBHex(style.textColorHex),
+          NSStrokeColorAttributeName: OrvexUIColorFromRGBHex(style.outlineColorHex),
+          NSStrokeWidthAttributeName: @(-3.0),
+        }];
+    [previewCard addSubview:previewSample];
+    UILabel *hexLabel = [[UILabel alloc] initWithFrame:CGRectMake(MAX(14, innerW - 110), 0, 72, 48)];
+    hexLabel.text = [NSString stringWithFormat:@"#%06X", (unsigned)(currentHex & 0xFFFFFF)];
+    hexLabel.textColor = OrvexSubtitleForeground(YES);
+    hexLabel.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightMedium];
+    hexLabel.textAlignment = NSTextAlignmentRight;
+    [previewCard addSubview:hexLabel];
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(innerW - 32, 13, 22, 22)];
+    dot.backgroundColor = OrvexUIColorFromRGBHex(currentHex);
+    dot.layer.cornerRadius = 11.0;
+    dot.layer.borderWidth = 1.0;
+    dot.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+    [previewCard addSubview:dot];
+    [scroll addSubview:previewCard];
+
+    static const uint32_t kPaletteHex[16] = {
+      0xFFFFFF, 0xFFF3C4, 0xFFE04B, 0xFF9F0A,
+      0xFF453A, 0xFF6482, 0xBF5AF2, 0x5E5CE6,
+      0x0A84FF, 0x64D2FF, 0x30D158, 0xA8E063,
+      0xD1D1D6, 0x8E8E93, 0x3A3A3C, 0x000000,
+    };
+    CGFloat gap = 8.0;
+    CGFloat swW = (innerW - gap * 3.0) / 4.0;
+    for (int idx = 0; idx < 16; idx++) {
+      int row = idx / 4;
+      int col = idx % 4;
+      uint32_t swatchHex = kPaletteHex[idx];
+      UIButton *swatch = [UIButton buttonWithType:UIButtonTypeCustom];
+      swatch.frame = CGRectMake(4 + col * (swW + gap), 60 + row * 44, swW, 38);
+      swatch.backgroundColor = OrvexUIColorFromRGBHex(swatchHex);
+      swatch.layer.cornerRadius = 10.0;
+      BOOL isSelected = ((currentHex & 0xFFFFFF) == swatchHex);
+      swatch.layer.borderWidth = isSelected ? 2.5 : 0.5;
+      swatch.layer.borderColor = (isSelected ? UIColor.whiteColor : [UIColor colorWithWhite:1.0 alpha:0.25]).CGColor;
+      swatch.accessibilityLabel = [NSString stringWithFormat:@"颜色 #%06X", (unsigned)swatchHex];
+      [swatch addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *owner = weakSelf;
+        if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+        OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
+        if (pickingOutline) st.outlineColorHex = swatchHex;
+        else st.textColorHex = swatchHex;
+        OrvexSubtitleStyleSave(st);
+        [owner applyLiveStyleOptionsToCurrentMedia];
+        [owner renderSubtitlePanel];
+      }] forControlEvents:UIControlEventTouchUpInside];
+      [scroll addSubview:swatch];
+    }
+
+    NSArray<NSString *> *rgbNames = @[@"红 R", @"绿 G", @"蓝 B"];
+    int rgbVals[3] = { (int)((currentHex >> 16) & 0xFF), (int)((currentHex >> 8) & 0xFF), (int)(currentHex & 0xFF) };
+    for (int ch = 0; ch < 3; ch++) {
+      OrvexSubtitleBarSlider *rgbSlider = [[OrvexSubtitleBarSlider alloc] initWithFrame:CGRectMake(4, 240 + ch * 46, innerW, 40)];
+      rgbSlider.title = rgbNames[ch];
+      rgbSlider.minimumValue = 0.0f;
+      rgbSlider.maximumValue = 255.0f;
+      rgbSlider.stepValue = 1.0f;
+      rgbSlider.valueFormatter = ^NSString *(float v) { return [NSString stringWithFormat:@"%d", (int)llroundf(v)]; };
+      rgbSlider.value = (float)rgbVals[ch];
+      rgbSlider.onValueChanged = ^(float v, BOOL ended) {
+        RCTOrvexVLCPlayer *owner = weakSelf;
+        if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+        OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
+        uint32_t hex = pickingOutline ? st.outlineColorHex : st.textColorHex;
+        uint32_t byteVal = (uint32_t)MAX(0, MIN(255, (int)llroundf(v)));
+        uint32_t shift = (uint32_t)((2 - ch) * 8);
+        hex = (hex & ~(0xFFu << shift)) | (byteVal << shift);
+        if (pickingOutline) st.outlineColorHex = hex;
+        else st.textColorHex = hex;
+        OrvexSubtitleStyleSave(st);
+        if (ended) {
+          [owner applyLiveStyleOptionsToCurrentMedia];
+          [owner renderSubtitlePanel];
+        } else {
+          hexLabel.text = [NSString stringWithFormat:@"#%06X", (unsigned)(hex & 0xFFFFFF)];
+          dot.backgroundColor = OrvexUIColorFromRGBHex(hex);
+        }
+      };
+      [scroll addSubview:rgbSlider];
+    }
+  } else if ([_subtitlePanelPage isEqualToString:@"font"]) {
+    CGFloat innerW = MAX(0, width - 24);
+    NSString *activeFontName = OrvexSubtitleStyleLoadFontName();
+    NSString *activeFontPath = OrvexSubtitleStyleLoadFontPath();
+
+    UIButton *importFontBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    importFontBtn.frame = CGRectMake(4, 4, innerW, 46);
+    importFontBtn.accessibilityIdentifier = @"subtitle-style-font-import";
+    importFontBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+    importFontBtn.layer.cornerRadius = 12.0;
+    importFontBtn.layer.borderWidth = 0.5;
+    importFontBtn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.20].CGColor;
+    UIButtonConfiguration *impCfg = [UIButtonConfiguration plainButtonConfiguration];
+    impCfg.image = [UIImage systemImageNamed:@"plus.circle"];
+    impCfg.title = @"导入字体 (.ttf / .otf / .ttc)";
+    impCfg.imagePadding = 8;
+    impCfg.baseForegroundColor = OrvexSubtitleForeground(NO);
+    importFontBtn.configuration = impCfg;
+    [importFontBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+      [owner pickCustomSubtitleFont];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:importFontBtn];
+
+    [fontOptions enumerateObjectsUsingBlock:^(NSDictionary *opt, NSUInteger idx, BOOL *stop) {
+      NSString *optName = opt[@"fontName"] ?: @"";
+      NSString *optPath = opt[@"fontPath"] ?: @"";
+      NSString *optTitle = opt[@"title"] ?: @"默认";
+      BOOL isCustom = [opt[@"custom"] boolValue];
+      BOOL isActive = (optName.length == 0 && activeFontName.length == 0) ||
+          (optName.length > 0 && [optName isEqualToString:activeFontName] &&
+           ((optPath.length == 0 && activeFontPath.length == 0) || [optPath isEqualToString:activeFontPath]));
+
+      CGFloat rowY = 58.0 + (CGFloat)idx * 50.0;
+      UIView *rowCard = [[UIView alloc] initWithFrame:CGRectMake(4, rowY, innerW, 44)];
+      rowCard.backgroundColor = isActive ? [UIColor colorWithWhite:1.0 alpha:0.20] : [UIColor colorWithWhite:0.06 alpha:0.68];
+      rowCard.layer.cornerRadius = 12.0;
+      rowCard.layer.borderWidth = 0.5;
+      rowCard.layer.borderColor = (isActive ? [UIColor colorWithWhite:1.0 alpha:0.38] : [UIColor colorWithWhite:1.0 alpha:0.12]).CGColor;
+      [scroll addSubview:rowCard];
+
+      CGFloat deleteW = isCustom ? 40.0 : 0.0;
+      UIButton *pickBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+      pickBtn.frame = CGRectMake(0, 0, MAX(0, innerW - deleteW), 44);
+      UIFont *previewFont = nil;
+      if (optName.length > 0) {
+        previewFont = [UIFont fontWithName:optName size:14];
+        if (!previewFont) {
+          NSString *member = [UIFont fontNamesForFamilyName:optName].firstObject;
+          if (member.length > 0) previewFont = [UIFont fontWithName:member size:14];
+        }
+      }
+      if (!previewFont) previewFont = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+      UILabel *nameLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, MAX(0, innerW - deleteW - 42), 44)];
+      nameLabel.text = optTitle;
+      nameLabel.font = previewFont;
+      nameLabel.textColor = OrvexSubtitleForeground(NO);
+      nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+      nameLabel.userInteractionEnabled = NO;
+      [pickBtn addSubview:nameLabel];
+      if (isActive) {
+        UIImageView *check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"]];
+        check.tintColor = OrvexSubtitleForeground(NO);
+        check.frame = CGRectMake(MAX(0, innerW - deleteW - 26), 14, 15, 15);
+        check.userInteractionEnabled = NO;
+        [pickBtn addSubview:check];
+      }
+      [pickBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *owner = weakSelf;
+        if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+        OrvexSubtitleStyleSaveFont(optName, optPath);
+        [owner applyLiveStyleOptionsToCurrentMedia];
+        [owner renderSubtitlePanel];
+      }] forControlEvents:UIControlEventTouchUpInside];
+      [rowCard addSubview:pickBtn];
+
+      if (isCustom && optPath.length > 0) {
+        UIButton *delBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+        delBtn.frame = CGRectMake(innerW - 40, 0, 40, 44);
+        delBtn.accessibilityLabel = [NSString stringWithFormat:@"删除字体 %@", optTitle];
+        [delBtn setImage:[UIImage systemImageNamed:@"trash"] forState:UIControlStateNormal];
+        delBtn.tintColor = UIColor.systemRedColor;
+        [delBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+          RCTOrvexVLCPlayer *owner = weakSelf;
+          if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+          [owner deleteCustomSubtitleFontAtPath:optPath];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [rowCard addSubview:delBtn];
+      }
+    }];
   }
   __block CGFloat rowY = 0;
   [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
@@ -8686,6 +8941,13 @@ static NSString *OrvexFormatRateValue(float rate)
     [self importExternalSubtitleAtURL:urls.firstObject];
     return;
   }
+  if (_documentPickerPurpose == OrvexDocumentPickerPurposeSubtitleFont &&
+      controller == _subtitleDocumentPicker) {
+    _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
+    _subtitleDocumentPicker = nil;
+    [self importCustomSubtitleFontAtURL:urls.firstObject];
+    return;
+  }
   // Video selection lives in OrvexFolderAccess.pickFileReference now.
   // This delegate remains solely for the existing external-subtitle flow.
   _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
@@ -8716,10 +8978,72 @@ static NSString *OrvexFormatRateValue(float rate)
     }
     return;
   }
+  if (_documentPickerPurpose == OrvexDocumentPickerPurposeSubtitleFont &&
+      controller == _subtitleDocumentPicker) {
+    _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
+    _subtitleDocumentPicker = nil;
+    return;
+  }
   _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
   _isImporting = NO;
   OrvexTestDiagnostic(@"video_picker_cancelled");
   // Cancelling the picker leaves the current playback session unchanged.
+}
+
+- (void)pickCustomSubtitleFont
+{
+  UIViewController *presenter = [self topViewController];
+  if (!presenter || presenter.presentedViewController != nil) return;
+  NSMutableArray<UTType *> *types = [NSMutableArray new];
+  for (NSString *ext in @[@"ttf", @"otf", @"ttc"]) {
+    UTType *t = [UTType typeWithFilenameExtension:ext];
+    if (t) [types addObject:t];
+  }
+  if (types.count == 0) [types addObject:UTTypeFont];
+  UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+  picker.delegate = self;
+  picker.allowsMultipleSelection = NO;
+  _documentPickerPurpose = OrvexDocumentPickerPurposeSubtitleFont;
+  _subtitleDocumentPicker = picker;
+  [presenter presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)importCustomSubtitleFontAtURL:(NSURL *)url
+{
+  if (!url || !url.isFileURL) return;
+  NSURL *dir = OrvexSubtitleCustomFontsDirectory();
+  if (!dir) return;
+  NSString *safeName = [self safeFileNameFromURL:url];
+  NSString *ext = url.pathExtension.lowercaseString;
+  if (safeName.length == 0) safeName = [NSString stringWithFormat:@"font.%@", ext.length ? ext : @"ttf"];
+  NSURL *dest = [dir URLByAppendingPathComponent:safeName isDirectory:NO];
+  NSFileManager *fm = NSFileManager.defaultManager;
+  BOOL access = [url startAccessingSecurityScopedResource];
+  [fm removeItemAtURL:dest error:nil];
+  NSError *copyErr = nil;
+  [fm copyItemAtURL:url toURL:dest error:&copyErr];
+  if (access) [url stopAccessingSecurityScopedResource];
+  if (copyErr != nil) return;
+  CTFontManagerRegisterFontsForURL((__bridge CFURLRef)dest, kCTFontManagerScopeProcess, NULL);
+  NSString *family = OrvexSubtitleFontFamilyForFileURL(dest);
+  OrvexSubtitleStyleSaveFont(family, dest.path);
+  [self applyLiveStyleOptionsToCurrentMedia];
+  if ([_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+    [self renderSubtitlePanel];
+  }
+}
+
+- (void)deleteCustomSubtitleFontAtPath:(NSString *)path
+{
+  if (path.length == 0) return;
+  [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+  if ([OrvexSubtitleStyleLoadFontPath() isEqualToString:path]) {
+    OrvexSubtitleStyleSaveFont(nil, nil);
+    [self applyLiveStyleOptionsToCurrentMedia];
+  }
+  if ([_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+    [self renderSubtitlePanel];
+  }
 }
 
 - (NSString *)safeFileNameFromURL:(NSURL *)url

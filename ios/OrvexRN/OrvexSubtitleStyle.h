@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <CoreText/CoreText.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -15,14 +16,16 @@ typedef struct {
 } OrvexSubtitleStyle;
 
 static NSString *const OrvexSubtitleStyleFontScaleKey = @"orvex.subtitleStyle.fontScale";
-static NSString *const OrvexSubtitleStyleMarginBottomKey = @"orvex.subtitleStyle.marginBottom";
+static NSString *const OrvexSubtitleStyleMarginBottomKey = @"orvex.subtitleStyle.positionPercent";
 static NSString *const OrvexSubtitleStyleOpacityKey = @"orvex.subtitleStyle.opacity";
 static NSString *const OrvexSubtitleStyleBoldKey = @"orvex.subtitleStyle.bold";
-static NSString *const OrvexSubtitleStyleShadowEnabledKey = @"orvex.subtitleStyle.shadowEnabled";
+static NSString *const OrvexSubtitleStyleShadowEnabledKey = @"orvex.subtitleStyle.shadowEnabled.v2";
 static NSString *const OrvexSubtitleStyleTextColorKey = @"orvex.subtitleStyle.textColorHex";
 static NSString *const OrvexSubtitleStyleOutlineColorKey = @"orvex.subtitleStyle.outlineColorHex";
 static NSString *const OrvexSubtitleStyleOutlineEnabledKey = @"orvex.subtitleStyle.outlineEnabled";
 static NSString *const OrvexSubtitleStyleBackgroundEnabledKey = @"orvex.subtitleStyle.backgroundEnabled";
+static NSString *const OrvexSubtitleStyleFontNameKey = @"orvex.subtitleStyle.fontName";
+static NSString *const OrvexSubtitleStyleFontPathKey = @"orvex.subtitleStyle.fontPath";
 
 static inline OrvexSubtitleStyle OrvexSubtitleStyleDefaults(void)
 {
@@ -31,12 +34,39 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleDefaults(void)
   style.marginBottom = 0;
   style.opacity = 1.0f;
   style.bold = NO;
-  style.shadowEnabled = YES;
+  style.shadowEnabled = NO;
   style.textColorHex = 0xFFFFFF;
   style.outlineColorHex = 0x000000;
   style.outlineEnabled = YES;
   style.backgroundEnabled = NO;
   return style;
+}
+
+static inline NSString *OrvexSubtitleStyleLoadFontName(void)
+{
+  NSString *val = [NSUserDefaults.standardUserDefaults stringForKey:OrvexSubtitleStyleFontNameKey];
+  return [val isKindOfClass:NSString.class] ? val : @"";
+}
+
+static inline NSString *OrvexSubtitleStyleLoadFontPath(void)
+{
+  NSString *val = [NSUserDefaults.standardUserDefaults stringForKey:OrvexSubtitleStyleFontPathKey];
+  return [val isKindOfClass:NSString.class] ? val : @"";
+}
+
+static inline void OrvexSubtitleStyleSaveFont(NSString * _Nullable fontName, NSString * _Nullable fontPath)
+{
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  if (fontName.length > 0) {
+    [defaults setObject:fontName forKey:OrvexSubtitleStyleFontNameKey];
+  } else {
+    [defaults removeObjectForKey:OrvexSubtitleStyleFontNameKey];
+  }
+  if (fontPath.length > 0) {
+    [defaults setObject:fontPath forKey:OrvexSubtitleStyleFontPathKey];
+  } else {
+    [defaults removeObjectForKey:OrvexSubtitleStyleFontPathKey];
+  }
 }
 
 static inline OrvexSubtitleStyle OrvexSubtitleStyleLoad(void)
@@ -49,7 +79,7 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleLoad(void)
   }
   if ([defaults objectForKey:OrvexSubtitleStyleMarginBottomKey] != nil) {
     NSInteger raw = [defaults integerForKey:OrvexSubtitleStyleMarginBottomKey];
-    style.marginBottom = MAX(0, MIN(240, raw));
+    style.marginBottom = MAX(0, MIN(100, raw));
   }
   if ([defaults objectForKey:OrvexSubtitleStyleOpacityKey] != nil) {
     float raw = [defaults floatForKey:OrvexSubtitleStyleOpacityKey];
@@ -80,7 +110,7 @@ static inline void OrvexSubtitleStyleSave(OrvexSubtitleStyle style)
 {
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
   [defaults setFloat:MAX(0.5f, MIN(2.0f, style.fontScale)) forKey:OrvexSubtitleStyleFontScaleKey];
-  [defaults setInteger:MAX(0, MIN(240, style.marginBottom)) forKey:OrvexSubtitleStyleMarginBottomKey];
+  [defaults setInteger:MAX(0, MIN(100, style.marginBottom)) forKey:OrvexSubtitleStyleMarginBottomKey];
   [defaults setFloat:MAX(0.3f, MIN(1.0f, style.opacity)) forKey:OrvexSubtitleStyleOpacityKey];
   [defaults setBool:style.bold forKey:OrvexSubtitleStyleBoldKey];
   [defaults setBool:style.shadowEnabled forKey:OrvexSubtitleStyleShadowEnabledKey];
@@ -94,6 +124,7 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleReset(void)
 {
   OrvexSubtitleStyle defaults = OrvexSubtitleStyleDefaults();
   OrvexSubtitleStyleSave(defaults);
+  OrvexSubtitleStyleSaveFont(nil, nil);
   return defaults;
 }
 
@@ -108,7 +139,117 @@ static inline BOOL OrvexSubtitleStyleIsDefault(OrvexSubtitleStyle style)
       style.textColorHex == def.textColorHex &&
       style.outlineColorHex == def.outlineColorHex &&
       style.outlineEnabled == def.outlineEnabled &&
-      style.backgroundEnabled == def.backgroundEnabled;
+      style.backgroundEnabled == def.backgroundEnabled &&
+      OrvexSubtitleStyleLoadFontName().length == 0;
+}
+
+static inline NSInteger OrvexSubtitleMarginPixelsForPercent(NSInteger percent)
+{
+  NSInteger p = MAX(0, MIN(100, percent));
+  if (p <= 0) return 0;
+  CGSize native = UIScreen.mainScreen.nativeBounds.size;
+  CGFloat shortSide = MIN(native.width, native.height);
+  CGFloat maxPixels = shortSide >= 600.0 ? shortSide : 1080.0;
+  return (NSInteger)llround((p / 100.0) * maxPixels);
+}
+
+static inline NSURL * _Nullable OrvexSubtitleCustomFontsDirectory(void)
+{
+  NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+  if (!docs) return nil;
+  NSURL *dir = [docs URLByAppendingPathComponent:@"SubtitleFonts" isDirectory:YES];
+  [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return dir;
+}
+
+static inline NSString *OrvexSubtitleFontFamilyForFileURL(NSURL *url)
+{
+  NSString *fallback = url.URLByDeletingPathExtension.lastPathComponent ?: @"Custom Font";
+  CFArrayRef descs = CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url);
+  if (!descs) return fallback;
+  NSString *family = nil;
+  if (CFArrayGetCount(descs) > 0) {
+    CTFontDescriptorRef desc = (CTFontDescriptorRef)CFArrayGetValueAtIndex(descs, 0);
+    CFTypeRef attr = CTFontDescriptorCopyAttribute(desc, kCTFontFamilyNameAttribute);
+    if (attr) {
+      if (CFGetTypeID(attr) == CFStringGetTypeID()) {
+        family = [(__bridge NSString *)attr copy];
+      }
+      CFRelease(attr);
+    }
+  }
+  CFRelease(descs);
+  return family.length > 0 ? family : fallback;
+}
+
+static inline void OrvexRegisterAllCustomSubtitleFonts(void)
+{
+  NSURL *dir = OrvexSubtitleCustomFontsDirectory();
+  if (!dir) return;
+  NSArray<NSURL *> *items = [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir
+                                                        includingPropertiesForKeys:nil
+                                                                           options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                                             error:nil];
+  NSSet<NSString *> *exts = [NSSet setWithArray:@[@"ttf", @"otf", @"ttc"]];
+  for (NSURL *url in items) {
+    if ([exts containsObject:url.pathExtension.lowercaseString]) {
+      CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);
+    }
+  }
+}
+
+static inline NSString *OrvexSubtitleFontDisplayName(NSString * _Nullable fontName)
+{
+  if (fontName.length == 0) return @"默认";
+  NSDictionary<NSString *, NSString *> *names = @{
+    @"Noto Sans CJK SC": @"思源黑体",
+    @"PingFang SC": @"苹方",
+    @"Songti SC": @"宋体",
+    @"Kaiti SC": @"楷体",
+    @"Heiti SC": @"黑体",
+    @"Yuanti SC": @"圆体",
+    @"Hiragino Sans": @"冬青黑体",
+  };
+  return names[fontName] ?: fontName;
+}
+
+static inline NSArray<NSDictionary *> *OrvexAvailableSubtitleFontOptions(void)
+{
+  OrvexRegisterAllCustomSubtitleFonts();
+  NSMutableArray<NSDictionary *> *items = [NSMutableArray new];
+  [items addObject:@{@"title":@"默认", @"fontName":@"", @"fontPath":@"", @"custom":@NO, @"fileName":@""}];
+  NSString *notoPath = [NSBundle.mainBundle pathForResource:@"NotoSansCJKsc-Regular" ofType:@"otf" inDirectory:@"Fonts"];
+  if (notoPath.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:notoPath]) {
+    [items addObject:@{@"title":@"思源黑体 (Noto Sans CJK)", @"fontName":@"Noto Sans CJK SC", @"fontPath":notoPath, @"custom":@NO, @"fileName":@""}];
+  }
+  for (NSString *family in @[@"PingFang SC", @"Songti SC", @"Kaiti SC", @"Heiti SC", @"Yuanti SC", @"Hiragino Sans"]) {
+    if ([UIFont fontNamesForFamilyName:family].count > 0) {
+      [items addObject:@{@"title":OrvexSubtitleFontDisplayName(family), @"fontName":family, @"fontPath":@"", @"custom":@NO, @"fileName":@""}];
+    }
+  }
+  NSURL *dir = OrvexSubtitleCustomFontsDirectory();
+  if (dir) {
+    NSArray<NSURL *> *files = [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir
+                                                          includingPropertiesForKeys:nil
+                                                                             options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                                               error:nil];
+    files = [files sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
+      return [a.lastPathComponent localizedStandardCompare:b.lastPathComponent];
+    }];
+    NSSet<NSString *> *exts = [NSSet setWithArray:@[@"ttf", @"otf", @"ttc"]];
+    for (NSURL *url in files) {
+      if (![exts containsObject:url.pathExtension.lowercaseString]) continue;
+      NSString *family = OrvexSubtitleFontFamilyForFileURL(url);
+      [items addObject:@{
+        @"title":family,
+        @"fontName":family,
+        @"fontPath":url.path ?: @"",
+        @"custom":@YES,
+        @"fileName":url.lastPathComponent ?: @"",
+      }];
+    }
+  }
+  return items;
 }
 
 static inline UIColor *OrvexUIColorFromRGBHex(uint32_t hex)
@@ -137,8 +278,10 @@ static inline uint32_t OrvexRGBHexFromUIColor(UIColor *color)
 
 static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyle style, NSString *prefix)
 {
+  OrvexRegisterAllCustomSubtitleFonts();
   int scalePct = (int)llroundf(MAX(0.5f, MIN(2.0f, style.fontScale)) * 100.0f);
   int opacityByte = (int)llroundf(MAX(0.3f, MIN(1.0f, style.opacity)) * 255.0f);
+  NSInteger marginPx = OrvexSubtitleMarginPixelsForPercent(style.marginBottom);
   BOOL overrideColors = (style.textColorHex != 0xFFFFFF ||
                          style.outlineColorHex != 0x000000 ||
                          style.backgroundEnabled ||
@@ -147,9 +290,9 @@ static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubt
                          style.shadowEnabled ||
                          style.backgroundEnabled);
   int ssaBackOpacity = style.backgroundEnabled ? 160 : (style.shadowEnabled ? 180 : 0);
-  return @[
-    [prefix stringByAppendingFormat:@"sub-margin=%ld", (long)style.marginBottom],
-    [prefix stringByAppendingFormat:@"secondary-sub-margin=%ld", (long)style.marginBottom],
+  NSMutableArray<NSString *> *opts = [@[
+    [prefix stringByAppendingFormat:@"sub-margin=%ld", (long)marginPx],
+    [prefix stringByAppendingFormat:@"secondary-sub-margin=%ld", (long)marginPx],
     [prefix stringByAppendingFormat:@"sub-text-scale=%d", scalePct],
     [prefix stringByAppendingString:(style.bold ? @"freetype-bold" : @"no-freetype-bold")],
     [prefix stringByAppendingFormat:@"freetype-color=%u", (unsigned)style.textColorHex],
@@ -172,7 +315,17 @@ static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubt
     [prefix stringByAppendingFormat:@"ssa-border-style=%d", style.backgroundEnabled ? 4 : 1],
     [prefix stringByAppendingString:(style.outlineEnabled ? @"ssa-outline=1.8" : @"ssa-outline=0.0")],
     [prefix stringByAppendingString:(style.backgroundEnabled ? @"ssa-shadow=4.0" : (style.shadowEnabled ? @"ssa-shadow=2.0" : @"ssa-shadow=0.0"))],
-  ];
+  ] mutableCopy];
+  NSString *fontName = OrvexSubtitleStyleLoadFontName();
+  NSString *fontPath = OrvexSubtitleStyleLoadFontPath();
+  if (fontName.length > 0) {
+    [opts addObject:[prefix stringByAppendingFormat:@"freetype-font=%@", fontName]];
+    [opts addObject:[prefix stringByAppendingFormat:@"ssa-font-name=%@", fontName]];
+    if (fontPath.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:fontPath]) {
+      [opts addObject:[prefix stringByAppendingFormat:@"ssa-font-file=%@", fontPath]];
+    }
+  }
+  return opts;
 }
 
 static inline NSArray<NSString *> *OrvexSubtitleStylePlayerOptions(void)
