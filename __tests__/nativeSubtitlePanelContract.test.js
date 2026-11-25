@@ -174,3 +174,19 @@ test('online subtitle search supports both primary and secondary slots and uses 
   expect(selectOnline).toContain('_pendingSubtitleRemember = (owner->_subtitleSlotIndex == 0)');
   expect(selectOnline).toContain('importExternalSubtitleAtURL:fileURL directoryScope:nil');
 });
+
+test('in-player rate, audio, and settings popovers match dark-card style language', () => {
+  const popover = method('- (void)showControlPopover:(NSString *)kind animated:');
+  for (const token of [
+    'OrvexSubtitleBarSlider',
+    '音频延迟（秒）',
+    '画面亮度',
+    '完整显示',
+    '填满画面',
+    'applyNativePlaybackRate:',
+    'applyNativeAudioDelaySeconds:',
+    'applyNativeFitMode:',
+  ]) {
+    expect(popover).toContain(token);
+  }
+});

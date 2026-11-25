@@ -6449,7 +6449,57 @@ static NSString *OrvexFormatRateValue(float rate)
   });
 }
 
+- (void)refreshActiveControlPopover
+{
+  if (_controlPopover == nil || _controlPopoverKind.length == 0 ||
+      [_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+    return;
+  }
+  NSString *kind = [_controlPopoverKind copy];
+  [self showControlPopover:kind animated:NO toggleIfSame:NO];
+}
+
+- (void)applyNativePlaybackRate:(float)rate refreshPopover:(BOOL)refresh
+{
+  float clamped = MIN(4.0f, MAX(0.25f, rate));
+  _player.rate = clamped;
+  _preferredRate = clamped;
+  [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(clamped)] forState:UIControlStateNormal];
+  _activeControlType = @"rate";
+  [self emitControlEvent:@"controlRequested" requestId:@"" value:OrvexFormatRateValue(clamped) error:nil];
+  if (refresh && [_controlPopoverKind isEqualToString:@"rate"]) {
+    [self refreshActiveControlPopover];
+  }
+}
+
+- (void)applyNativeAudioDelaySeconds:(double)seconds
+{
+  double clamped = MIN(5.0, MAX(-5.0, seconds));
+  _player.currentAudioPlaybackDelay = (NSInteger)llround(clamped * 1000000.0);
+  if ([_controlPopoverKind isEqualToString:@"audio"]) {
+    [self refreshActiveControlPopover];
+  }
+}
+
+- (void)applyNativeFitMode:(NSString *)mode
+{
+  NSString *normalized = [mode isEqualToString:@"fill"] ? @"fill" : @"full";
+  _currentFit = normalized;
+  _preferredFit = normalized;
+  [self applyFit:normalized requestId:nil];
+  _activeControlType = @"fit";
+  [self emitControlEvent:@"controlRequested" requestId:@"" value:normalized error:nil];
+  if ([_controlPopoverKind isEqualToString:@"settings"]) {
+    [self refreshActiveControlPopover];
+  }
+}
+
 - (void)showControlPopover:(NSString *)kind
+{
+  [self showControlPopover:kind animated:YES toggleIfSame:YES];
+}
+
+- (void)showControlPopover:(NSString *)kind animated:(BOOL)animated toggleIfSame:(BOOL)toggleIfSame
 {
   [self resetTapTransportFeedback];
   if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
@@ -6458,8 +6508,13 @@ static NSString *OrvexFormatRateValue(float rate)
   }
   if (_player.media == nil) return;
   BOOL same = [_controlPopoverKind isEqualToString:kind];
+  CGPoint oldScrollOffset = CGPointZero;
+  if (!toggleIfSame && same && _controlPopoverGlass != nil) {
+    UIScrollView *oldScroll = (UIScrollView *)[_controlPopoverGlass.contentView viewWithTag:301];
+    if ([oldScroll isKindOfClass:UIScrollView.class]) oldScrollOffset = oldScroll.contentOffset;
+  }
   [self closeControlPopover];
-  if (same) return;
+  if (toggleIfSame && same) return;
   [self closeEpisodePickerOverlay];
   [_fullscreenHideTimer invalidate]; _fullscreenHideTimer = nil;
   UIView *host = _isFullscreen ? _fullscreenController.view : self;
@@ -6473,23 +6528,28 @@ static NSString *OrvexFormatRateValue(float rate)
   backdrop.accessibilityLabel = @"关闭播放菜单";
   [backdrop addTarget:self action:@selector(closeControlPopover) forControlEvents:UIControlEventTouchUpInside];
   [_controlPopover addSubview:backdrop];
+
   NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
   NSString *title = @"播放设置";
+  UIView *anchorView = _settingsGlass;
+  NSString *symbolName = @"gearshape";
   if ([kind isEqualToString:@"rate"]) {
     title = @"播放速度";
-    for (NSNumber *rate in @[@0.5, @0.75, @1, @1.25, @1.5, @2, @3, @4]) {
-      [rows addObject:@{@"title": [NSString stringWithFormat:@"%@×", rate], @"type": @"rate", @"value": rate.stringValue,
-        @"selected": @(fabs(_player.rate - rate.floatValue) < .01)}];
-    }
+    anchorView = _speedGlass;
+    symbolName = @"speedometer";
   } else if ([kind isEqualToString:@"delay"]) {
     double delay = (double)_player.currentVideoSubTitleDelay / 1000000.0;
     title = [NSString stringWithFormat:@"字幕同步 %+.1f 秒", delay];
+    anchorView = _subtitleGlass;
+    symbolName = @"clock.arrow.circlepath";
     [rows addObject:@{@"title":@"提前 0.5 秒", @"type":@"subtitleDelay", @"value":[NSString stringWithFormat:@"%.1f", MAX(-10, delay - .5)]}];
     [rows addObject:@{@"title":@"恢复同步", @"type":@"subtitleDelay", @"value":@"0"}];
     [rows addObject:@{@"title":@"延后 0.5 秒", @"type":@"subtitleDelay", @"value":[NSString stringWithFormat:@"%.1f", MIN(10, delay + .5)]}];
   } else if ([kind isEqualToString:@"audio"] || [kind isEqualToString:@"subtitle"]) {
     BOOL audio = [kind isEqualToString:@"audio"];
     title = audio ? @"音轨" : @"字幕";
+    anchorView = audio ? _audioGlass : _subtitleGlass;
+    symbolName = audio ? @"waveform" : @"captions.bubble";
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     OrvexModernProductionTracks *tracks = [self modernProductionTracks];
     if (!audio) [self reconcileActiveSubtitleSlots];
@@ -6523,91 +6583,418 @@ static NSString *OrvexFormatRateValue(float rate)
       [rows addObject:@{@"title":aiGenerating ? @"取消 AI 字幕生成" : @"AI 离线生成字幕", @"type":aiGenerating ? @"aiCancel" : @"aiGenerate", @"value":@""}];
       [rows addObject:@{@"title":@"字幕同步设置", @"type":@"subtitleSettings", @"value":@""}];
     }
-  } else {
-    [rows addObject:@{@"title":@"完整显示", @"type":@"fit", @"value":@"full", @"selected":@(![_currentFit isEqualToString:@"fill"])}];
-    [rows addObject:@{@"title":@"填满画面", @"type":@"fit", @"value":@"fill", @"selected":@([_currentFit isEqualToString:@"fill"])}];
-    [rows addObject:@{@"title":@"选择视频", @"type":@"pickVideo", @"value":@""}];
   }
-  UIView *anchorView = _settingsGlass;
-  NSString *symbolName = @"gearshape";
-  if ([kind isEqualToString:@"rate"]) {
-    anchorView = _speedGlass;
-    symbolName = @"speedometer";
-  } else if ([kind isEqualToString:@"delay"]) {
-    anchorView = _subtitleGlass;
-    symbolName = @"clock.arrow.circlepath";
-  } else if ([kind isEqualToString:@"audio"]) {
-    anchorView = _audioGlass;
-    symbolName = @"waveform";
-  } else if ([kind isEqualToString:@"subtitle"]) {
-    anchorView = _subtitleGlass;
-    symbolName = @"captions.bubble";
-  }
+
+  BOOL isCardRich = ([kind isEqualToString:@"rate"] || [kind isEqualToString:@"audio"] || [kind isEqualToString:@"settings"]);
   CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets), 10, 10);
-  CGFloat width = MIN(286, CGRectGetWidth(safe));
-  CGFloat rowHeight = 50;
-  CGFloat height = MIN(50 + rows.count * rowHeight + 8, CGRectGetHeight(safe));
+  CGFloat width = MIN(isCardRich ? 316.0 : 286.0, CGRectGetWidth(safe));
+  CGFloat contentHeight = 0.0;
+  if ([kind isEqualToString:@"rate"]) {
+    contentHeight = 206.0;
+  } else if ([kind isEqualToString:@"audio"]) {
+    contentHeight = 84.0 + (CGFloat)rows.count * 52.0;
+  } else if ([kind isEqualToString:@"settings"]) {
+    contentHeight = 266.0;
+  } else {
+    contentHeight = (CGFloat)rows.count * 52.0 + 4.0;
+  }
+  CGFloat height = MIN(50.0 + contentHeight + 10.0, CGRectGetHeight(safe));
   CGRect anchor = (anchorView && !anchorView.hidden && CGRectGetWidth(anchorView.bounds) > 0)
       ? [anchorView convertRect:anchorView.bounds toView:host]
       : CGRectMake(CGRectGetMaxX(safe) - 44, CGRectGetMaxY(safe) - 44, 44, 44);
   CGFloat x = MIN(MAX(CGRectGetMidX(anchor) - width * 0.5, CGRectGetMinX(safe)), CGRectGetMaxX(safe) - width);
   CGFloat y = MIN(MAX(CGRectGetMinY(anchor) - height - 8, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - height);
+
   _controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexSubtitleGlassEffect()];
   _controlPopoverGlass.frame = CGRectMake(x, y, width, height);
   _controlPopoverGlass.layer.cornerRadius = 24; _controlPopoverGlass.clipsToBounds = YES;
   [self updateControlGlass:_controlPopoverGlass];
   [_controlPopover addSubview:_controlPopoverGlass];
+
+  UIView *glassContent = _controlPopoverGlass.contentView;
+  UIButton *headerBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+  headerBtn.frame = CGRectMake(6, 3, width - 12, 44);
+  headerBtn.accessibilityLabel = [NSString stringWithFormat:@"关闭%@", title];
   UIImageView *headerIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbolName]];
-  headerIcon.frame = CGRectMake(16, 14, 20, 20);
+  headerIcon.frame = CGRectMake(10, 12, 20, 20);
   headerIcon.contentMode = UIViewContentModeScaleAspectFit;
   headerIcon.tintColor = OrvexSubtitleForeground(NO);
-  [_controlPopoverGlass.contentView addSubview:headerIcon];
-  UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(44, 6, width - 60, 36)];
-  heading.text = title; heading.textAlignment = NSTextAlignmentLeft;
-  heading.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]; heading.textColor = OrvexSubtitleForeground(NO);
-  [_controlPopoverGlass.contentView addSubview:heading];
+  headerIcon.userInteractionEnabled = NO;
+  [headerBtn addSubview:headerIcon];
+  UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(38, 4, MAX(0, width - 86), 36)];
+  heading.text = title;
+  heading.textAlignment = NSTextAlignmentLeft;
+  heading.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+  heading.textColor = OrvexSubtitleForeground(NO);
+  heading.userInteractionEnabled = NO;
+  [headerBtn addSubview:heading];
+  UIImageView *collapseIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down"]];
+  collapseIcon.tintColor = UIColor.secondaryLabelColor;
+  collapseIcon.frame = CGRectMake(width - 42, 17, 14, 9);
+  collapseIcon.userInteractionEnabled = NO;
+  [headerBtn addSubview:collapseIcon];
+  [headerBtn addTarget:self action:@selector(closeControlPopover) forControlEvents:UIControlEventTouchUpInside];
+  [glassContent addSubview:headerBtn];
+
   UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(16, 48, width - 32, 0.5)];
   separator.backgroundColor = UIColor.separatorColor;
-  [_controlPopoverGlass.contentView addSubview:separator];
+  [glassContent addSubview:separator];
+
   UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(8, 50, width - 16, height - 50)];
-  scroll.contentSize = CGSizeMake(width - 16, rows.count * rowHeight);
-  [_controlPopoverGlass.contentView addSubview:scroll];
+  scroll.tag = 301;
+  scroll.clipsToBounds = YES;
+  scroll.contentSize = CGSizeMake(width - 16, contentHeight);
+  [glassContent addSubview:scroll];
+
+  CGFloat innerW = MAX(0, width - 24);
   NSString *session = [_sessionId copy]; NSUInteger generation = _viewGeneration;
   __weak RCTOrvexVLCPlayer *weakSelf = self;
-  [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.frame = CGRectMake(4, index * rowHeight, width - 24, 48);
-    NSString *label = row[@"title"];
-    UIButtonConfiguration *rowConfig = [UIButtonConfiguration plainButtonConfiguration];
-    rowConfig.title = [NSString stringWithFormat:@"%@%@", [row[@"selected"] boolValue] ? @"✓  " : @"", label];
-    rowConfig.baseForegroundColor = OrvexSubtitleForeground(NO);
-    rowConfig.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
-    rowConfig.titleLineBreakMode = NSLineBreakByTruncatingMiddle;
-    rowConfig.contentInsets = NSDirectionalEdgeInsetsMake(4, 10, 4, 10);
-    rowConfig.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
-      NSMutableDictionary *attrs = [incoming mutableCopy];
-      attrs[NSFontAttributeName] = [UIFont systemFontOfSize:15];
-      return attrs;
-    };
-    button.configuration = rowConfig;
-    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    button.accessibilityLabel = label; button.accessibilityTraits |= [row[@"selected"] boolValue] ? UIAccessibilityTraitSelected : 0;
-    [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+
+  void (^applyCardAppearance)(UIView *, BOOL, BOOL) = ^(UIView *card, BOOL active, BOOL secondary) {
+    card.backgroundColor = active
+        ? [UIColor colorWithWhite:1.0 alpha:0.24]
+        : (secondary ? [UIColor colorWithWhite:1.0 alpha:0.10] : [UIColor colorWithWhite:0.06 alpha:0.68]);
+    card.layer.cornerRadius = 12.0;
+    card.layer.borderWidth = 0.5;
+    card.layer.borderColor = (active
+        ? [UIColor colorWithWhite:1.0 alpha:0.38]
+        : (secondary ? [UIColor colorWithWhite:1.0 alpha:0.16] : [UIColor colorWithWhite:1.0 alpha:0.12])).CGColor;
+    card.clipsToBounds = YES;
+  };
+
+  if ([kind isEqualToString:@"rate"]) {
+    float currentRate = _player.rate > 0.05f ? _player.rate : (_preferredRate > 0.05f ? _preferredRate : 1.0f);
+    OrvexSubtitleBarSlider *rateSlider = [[OrvexSubtitleBarSlider alloc] initWithFrame:CGRectMake(4, 4, innerW, 42)];
+    rateSlider.title = @"播放速度";
+    rateSlider.minimumValue = 0.25f;
+    rateSlider.maximumValue = 4.0f;
+    rateSlider.stepValue = 0.05f;
+    rateSlider.accessibilityIdentifier = @"popover-rate-slider";
+    rateSlider.valueFormatter = ^NSString *(float v) { return [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(v)]; };
+    rateSlider.value = MAX(0.25f, MIN(4.0f, currentRate));
+    rateSlider.onValueChanged = ^(float v, BOOL ended) {
       RCTOrvexVLCPlayer *strongSelf = weakSelf;
       if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
-      NSString *type = row[@"type"];
-      if ([type isEqualToString:@"pickVideo"]) { [strongSelf closeControlPopover]; [strongSelf pickVideo]; }
-      else if ([type isEqualToString:@"aiGenerate"]) { [strongSelf closeControlPopover]; [strongSelf startAISubtitleGenerationForRequestId:nil]; }
-      else if ([type isEqualToString:@"aiCancel"]) { [OrvexAISubtitleBridge cancelCurrentGeneration]; [strongSelf closeControlPopover]; }
-      else if ([type isEqualToString:@"subtitleSettings"]) {
-        [strongSelf showControlPopover:@"delay"];
-      } else [strongSelf requestOverlayControl:type value:row[@"value"]];
+      if (ended) {
+        [strongSelf applyNativePlaybackRate:v refreshPopover:YES];
+      } else {
+        strongSelf->_player.rate = v;
+        [strongSelf->_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(v)] forState:UIControlStateNormal];
+      }
+    };
+    [scroll addSubview:rateSlider];
+
+    NSArray<NSNumber *> *presets = @[@0.5, @0.75, @1.0, @1.25, @1.5, @2.0, @3.0, @4.0];
+    CGFloat gap = 8.0;
+    CGFloat btnW = (innerW - gap * 3.0) * 0.25;
+    [presets enumerateObjectsUsingBlock:^(NSNumber *rateNum, NSUInteger idx, BOOL *stop) {
+      NSUInteger row = idx / 4;
+      NSUInteger col = idx % 4;
+      float presetVal = rateNum.floatValue;
+      BOOL isActive = (fabsf(currentRate - presetVal) < 0.02f);
+      UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+      btn.frame = CGRectMake(4.0 + col * (btnW + gap), 54.0 + row * 48.0, btnW, 42.0);
+      applyCardAppearance(btn, isActive, NO);
+      NSString *btnTitle = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(presetVal)];
+      [btn setTitle:btnTitle forState:UIControlStateNormal];
+      [btn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
+      btn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:13.5 weight:isActive ? UIFontWeightBold : UIFontWeightMedium];
+      btn.accessibilityTraits |= isActive ? UIAccessibilityTraitSelected : 0;
+      [btn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+        [strongSelf applyNativePlaybackRate:presetVal refreshPopover:YES];
+      }] forControlEvents:UIControlEventTouchUpInside];
+      [scroll addSubview:btn];
+    }];
+
+    UIButton *resetBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    resetBtn.frame = CGRectMake(4, 152, innerW, 42);
+    applyCardAppearance(resetBtn, NO, YES);
+    UIButtonConfiguration *resetCfg = [UIButtonConfiguration plainButtonConfiguration];
+    resetCfg.image = [UIImage systemImageNamed:@"arrow.counterclockwise"];
+    resetCfg.title = @"重置为 1.0×";
+    resetCfg.imagePadding = 6;
+    resetCfg.baseForegroundColor = OrvexSubtitleForeground(NO);
+    resetBtn.configuration = resetCfg;
+    [resetBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf applyNativePlaybackRate:1.0f refreshPopover:YES];
     }] forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:button];
-  }];
+    [scroll addSubview:resetBtn];
+  } else if ([kind isEqualToString:@"audio"]) {
+    double audioDelay = (double)_player.currentAudioPlaybackDelay / 1000000.0;
+    UIView *delayCard = [[UIView alloc] initWithFrame:CGRectMake(4, 4, innerW, 48)];
+    applyCardAppearance(delayCard, NO, NO);
+    UILabel *delayTitle = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, MAX(0, innerW - 156), 48)];
+    delayTitle.text = @"音频延迟（秒）";
+    delayTitle.textColor = OrvexSubtitleForeground(NO);
+    delayTitle.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightMedium];
+    [delayCard addSubview:delayTitle];
+
+    UIButton *minusBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    minusBtn.frame = CGRectMake(innerW - 142, 0, 38, 48);
+    [minusBtn setTitle:@"−" forState:UIControlStateNormal];
+    [minusBtn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
+    minusBtn.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightMedium];
+    double nextMinus = MAX(-5.0, audioDelay - 0.1);
+    [minusBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf applyNativeAudioDelaySeconds:nextMinus];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [delayCard addSubview:minusBtn];
+
+    UIButton *resetDelayBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    resetDelayBtn.frame = CGRectMake(innerW - 104, 0, 62, 48);
+    [resetDelayBtn setTitle:[NSString stringWithFormat:@"%+.1fs", audioDelay] forState:UIControlStateNormal];
+    [resetDelayBtn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
+    resetDelayBtn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
+    [resetDelayBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf applyNativeAudioDelaySeconds:0.0];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [delayCard addSubview:resetDelayBtn];
+
+    UIButton *plusBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    plusBtn.frame = CGRectMake(innerW - 42, 0, 38, 48);
+    [plusBtn setTitle:@"+" forState:UIControlStateNormal];
+    [plusBtn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
+    plusBtn.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightMedium];
+    double nextPlus = MIN(5.0, audioDelay + 0.1);
+    [plusBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf applyNativeAudioDelaySeconds:nextPlus];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [delayCard addSubview:plusBtn];
+    [scroll addSubview:delayCard];
+
+    UILabel *sectionLabel = [[UILabel alloc] initWithFrame:CGRectMake(8, 58, innerW - 8, 20)];
+    sectionLabel.text = @"音轨选择";
+    sectionLabel.textColor = OrvexSubtitleForeground(YES);
+    sectionLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    [scroll addSubview:sectionLabel];
+
+    [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
+      BOOL selectedRow = [row[@"selected"] boolValue];
+      NSString *label = row[@"title"] ?: @"音轨";
+      BOOL isOff = [row[@"value"] isEqualToString:@"-1"];
+      UIButton *cardBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+      cardBtn.frame = CGRectMake(4, 82.0 + (CGFloat)index * 52.0, innerW, 46.0);
+      applyCardAppearance(cardBtn, selectedRow, NO);
+      UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:(isOff ? @"speaker.slash" : @"waveform")]];
+      icon.tintColor = OrvexSubtitleForeground(NO);
+      icon.contentMode = UIViewContentModeScaleAspectFit;
+      icon.frame = CGRectMake(14, 14, 18, 18);
+      icon.userInteractionEnabled = NO;
+      [cardBtn addSubview:icon];
+      UILabel *titleLbl = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, MAX(0, innerW - 72), 46)];
+      titleLbl.text = label;
+      titleLbl.textColor = OrvexSubtitleForeground(NO);
+      titleLbl.font = [UIFont systemFontOfSize:14 weight:selectedRow ? UIFontWeightSemibold : UIFontWeightMedium];
+      titleLbl.lineBreakMode = NSLineBreakByTruncatingMiddle;
+      titleLbl.userInteractionEnabled = NO;
+      [cardBtn addSubview:titleLbl];
+      if (selectedRow) {
+        UIImageView *check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"]];
+        check.tintColor = OrvexSubtitleForeground(NO);
+        check.frame = CGRectMake(innerW - 28, 15, 15, 15);
+        check.userInteractionEnabled = NO;
+        [cardBtn addSubview:check];
+      }
+      cardBtn.accessibilityLabel = label;
+      cardBtn.accessibilityTraits |= selectedRow ? UIAccessibilityTraitSelected : 0;
+      [cardBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+        [strongSelf requestOverlayControl:row[@"type"] value:row[@"value"]];
+      }] forControlEvents:UIControlEventTouchUpInside];
+      [scroll addSubview:cardBtn];
+    }];
+  } else if ([kind isEqualToString:@"settings"]) {
+    BOOL isFill = [_currentFit isEqualToString:@"fill"];
+    CGFloat colW = (innerW - 8.0) * 0.5;
+    CGFloat col2X = 4.0 + colW + 8.0;
+
+    UIButton *(^makeGridBtn)(CGRect, NSString *, NSString *, BOOL) = ^UIButton *(CGRect f, NSString *sym, NSString *lbl, BOOL act) {
+      UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+      b.frame = f;
+      applyCardAppearance(b, act, NO);
+      UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
+      cfg.image = [UIImage systemImageNamed:sym];
+      cfg.title = lbl;
+      cfg.imagePadding = 6;
+      cfg.baseForegroundColor = OrvexSubtitleForeground(NO);
+      b.configuration = cfg;
+      b.accessibilityLabel = lbl;
+      b.accessibilityTraits |= act ? UIAccessibilityTraitSelected : 0;
+      return b;
+    };
+
+    UIButton *fullBtn = makeGridBtn(CGRectMake(4, 4, colW, 48), @"rectangle.arrowtriangle.2.inward", @"完整显示", !isFill);
+    [fullBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf applyNativeFitMode:@"full"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:fullBtn];
+
+    UIButton *fillBtn = makeGridBtn(CGRectMake(col2X, 4, colW, 48), @"rectangle.arrowtriangle.2.outward", @"填满画面", isFill);
+    [fillBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf applyNativeFitMode:@"fill"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:fillBtn];
+
+    UIScreen *screen = [self currentDisplayScreen];
+    double currentBrightnessPct = screen != nil ? MAX(5.0, MIN(100.0, screen.brightness * 100.0)) : 50.0;
+    OrvexSubtitleBarSlider *brightnessSlider = [[OrvexSubtitleBarSlider alloc] initWithFrame:CGRectMake(4, 60, innerW, 42)];
+    brightnessSlider.title = @"画面亮度";
+    brightnessSlider.minimumValue = 0.0f;
+    brightnessSlider.maximumValue = 1.0f;
+    brightnessSlider.stepValue = 0.05f;
+    brightnessSlider.accessibilityIdentifier = @"popover-settings-brightness";
+    brightnessSlider.valueFormatter = ^NSString *(float v) { return [NSString stringWithFormat:@"%.0f%%", v * 100.0f]; };
+    brightnessSlider.value = (float)(currentBrightnessPct / 100.0);
+    brightnessSlider.onValueChanged = ^(float v, BOOL ended) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      if ([strongSelf setDisplayBrightnessPercent:MAX(5.0, (double)v * 100.0)]) {
+        [strongSelf emitDisplayLevels];
+      }
+    };
+    [scroll addSubview:brightnessSlider];
+
+    UIButton *subEntryBtn = makeGridBtn(CGRectMake(4, 110, colW, 48), @"textformat.size", @"字幕设置", NO);
+    [subEntryBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      if (strongSelf->_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+        [strongSelf showSubtitlePanelPage:@"style"];
+      } else {
+        [strongSelf showControlPopover:@"subtitle"];
+      }
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:subEntryBtn];
+
+    UIButton *audioEntryBtn = makeGridBtn(CGRectMake(col2X, 110, colW, 48), @"waveform", @"音轨设置", NO);
+    [audioEntryBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf showControlPopover:@"audio"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:audioEntryBtn];
+
+    float currentRate = _player.rate > 0.05f ? _player.rate : (_preferredRate > 0.05f ? _preferredRate : 1.0f);
+    UIButton *rateRowBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    rateRowBtn.frame = CGRectMake(4, 166, innerW, 46);
+    applyCardAppearance(rateRowBtn, NO, NO);
+    UIImageView *rateIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"speedometer"]];
+    rateIcon.tintColor = OrvexSubtitleForeground(NO);
+    rateIcon.contentMode = UIViewContentModeScaleAspectFit;
+    rateIcon.frame = CGRectMake(14, 14, 18, 18);
+    rateIcon.userInteractionEnabled = NO;
+    [rateRowBtn addSubview:rateIcon];
+    UILabel *rateTitle = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, 88, 46)];
+    rateTitle.text = @"播放速度";
+    rateTitle.textColor = OrvexSubtitleForeground(NO);
+    rateTitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    rateTitle.userInteractionEnabled = NO;
+    [rateRowBtn addSubview:rateTitle];
+    UILabel *rateVal = [[UILabel alloc] initWithFrame:CGRectMake(132, 0, MAX(0, innerW - 158), 46)];
+    rateVal.text = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(currentRate)];
+    rateVal.textColor = OrvexSubtitleForeground(YES);
+    rateVal.font = [UIFont monospacedDigitSystemFontOfSize:13.5 weight:UIFontWeightMedium];
+    rateVal.textAlignment = NSTextAlignmentRight;
+    rateVal.userInteractionEnabled = NO;
+    [rateRowBtn addSubview:rateVal];
+    UIImageView *rateChevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    rateChevron.tintColor = UIColor.secondaryLabelColor;
+    rateChevron.frame = CGRectMake(innerW - 20, 16, 8, 14);
+    rateChevron.userInteractionEnabled = NO;
+    [rateRowBtn addSubview:rateChevron];
+    [rateRowBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf showControlPopover:@"rate"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:rateRowBtn];
+
+    UIButton *pickVideoBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    pickVideoBtn.frame = CGRectMake(4, 218, innerW, 44);
+    applyCardAppearance(pickVideoBtn, NO, YES);
+    UIImageView *vidIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"film"]];
+    vidIcon.tintColor = OrvexSubtitleForeground(NO);
+    vidIcon.contentMode = UIViewContentModeScaleAspectFit;
+    vidIcon.frame = CGRectMake(14, 13, 18, 18);
+    vidIcon.userInteractionEnabled = NO;
+    [pickVideoBtn addSubview:vidIcon];
+    UILabel *vidLabel = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, MAX(0, innerW - 66), 44)];
+    vidLabel.text = @"选择视频";
+    vidLabel.textColor = OrvexSubtitleForeground(NO);
+    vidLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    vidLabel.userInteractionEnabled = NO;
+    [pickVideoBtn addSubview:vidLabel];
+    UIImageView *vidChevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    vidChevron.tintColor = UIColor.secondaryLabelColor;
+    vidChevron.frame = CGRectMake(innerW - 20, 15, 8, 14);
+    vidChevron.userInteractionEnabled = NO;
+    [pickVideoBtn addSubview:vidChevron];
+    [pickVideoBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf closeControlPopover];
+      [strongSelf pickVideo];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:pickVideoBtn];
+  } else {
+    [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
+      BOOL selectedRow = [row[@"selected"] boolValue];
+      NSString *label = row[@"title"];
+      UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+      button.frame = CGRectMake(4, 4.0 + (CGFloat)index * 52.0, innerW, 46.0);
+      applyCardAppearance(button, selectedRow, NO);
+      UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, MAX(0, innerW - 44), 46)];
+      lbl.text = label;
+      lbl.textColor = OrvexSubtitleForeground(NO);
+      lbl.font = [UIFont systemFontOfSize:14.5 weight:selectedRow ? UIFontWeightSemibold : UIFontWeightMedium];
+      lbl.lineBreakMode = NSLineBreakByTruncatingMiddle;
+      lbl.userInteractionEnabled = NO;
+      [button addSubview:lbl];
+      if (selectedRow) {
+        UIImageView *check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"]];
+        check.tintColor = OrvexSubtitleForeground(NO);
+        check.frame = CGRectMake(innerW - 28, 15, 15, 15);
+        check.userInteractionEnabled = NO;
+        [button addSubview:check];
+      }
+      button.accessibilityLabel = label;
+      button.accessibilityTraits |= selectedRow ? UIAccessibilityTraitSelected : 0;
+      [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+        NSString *type = row[@"type"];
+        if ([type isEqualToString:@"pickVideo"]) { [strongSelf closeControlPopover]; [strongSelf pickVideo]; }
+        else if ([type isEqualToString:@"aiGenerate"]) { [strongSelf closeControlPopover]; [strongSelf startAISubtitleGenerationForRequestId:nil]; }
+        else if ([type isEqualToString:@"aiCancel"]) { [OrvexAISubtitleBridge cancelCurrentGeneration]; [strongSelf closeControlPopover]; }
+        else if ([type isEqualToString:@"subtitleSettings"]) {
+          [strongSelf showControlPopover:@"delay"];
+        } else [strongSelf requestOverlayControl:type value:row[@"value"]];
+      }] forControlEvents:UIControlEventTouchUpInside];
+      [scroll addSubview:button];
+    }];
+  }
+
+  if (!toggleIfSame) {
+    scroll.contentOffset = CGPointMake(0, MIN(MAX(0, oldScrollOffset.y), MAX(0, scroll.contentSize.height - CGRectGetHeight(scroll.bounds))));
+  }
   [self updateControlGlass:_controlPopoverGlass];
   [host addSubview:_controlPopover];
-  if (!UIAccessibilityIsReduceMotionEnabled()) {
+  if (animated && !UIAccessibilityIsReduceMotionEnabled()) {
     _controlPopoverGlass.alpha = 0;
     _controlPopoverGlass.transform = CGAffineTransformMakeScale(0.96, 0.96);
     [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
