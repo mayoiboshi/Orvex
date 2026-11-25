@@ -26,7 +26,7 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
     '字幕位置',
     '字幕透明度',
     '粗体',
-    '斜体',
+    '阴影',
     '文字颜色',
     '描边颜色',
     '描边粗细',
@@ -37,6 +37,8 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
     expect(panel).toContain(text);
   }
   expect(source).toContain('#import "OrvexSubtitleStyle.h"');
+  expect(source).toContain('OrvexSubtitleStylePlayerOptions()');
+  expect(source).toContain('initWithOptions:');
   expect(source).toContain('OrvexApplySubtitleStyleOptions(media)');
   expect(panel).toContain('UIScrollView');
   expect(panel).toContain('host.safeAreaInsets');

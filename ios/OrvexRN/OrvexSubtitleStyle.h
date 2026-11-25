@@ -7,7 +7,7 @@ typedef struct {
   NSInteger marginBottom;
   float opacity;
   BOOL bold;
-  BOOL italic;
+  BOOL shadowEnabled;
   uint32_t textColorHex;
   uint32_t outlineColorHex;
   BOOL outlineEnabled;
@@ -18,7 +18,7 @@ static NSString *const OrvexSubtitleStyleFontScaleKey = @"orvex.subtitleStyle.fo
 static NSString *const OrvexSubtitleStyleMarginBottomKey = @"orvex.subtitleStyle.marginBottom";
 static NSString *const OrvexSubtitleStyleOpacityKey = @"orvex.subtitleStyle.opacity";
 static NSString *const OrvexSubtitleStyleBoldKey = @"orvex.subtitleStyle.bold";
-static NSString *const OrvexSubtitleStyleItalicKey = @"orvex.subtitleStyle.italic";
+static NSString *const OrvexSubtitleStyleShadowEnabledKey = @"orvex.subtitleStyle.shadowEnabled";
 static NSString *const OrvexSubtitleStyleTextColorKey = @"orvex.subtitleStyle.textColorHex";
 static NSString *const OrvexSubtitleStyleOutlineColorKey = @"orvex.subtitleStyle.outlineColorHex";
 static NSString *const OrvexSubtitleStyleOutlineEnabledKey = @"orvex.subtitleStyle.outlineEnabled";
@@ -31,7 +31,7 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleDefaults(void)
   style.marginBottom = 0;
   style.opacity = 1.0f;
   style.bold = NO;
-  style.italic = NO;
+  style.shadowEnabled = YES;
   style.textColorHex = 0xFFFFFF;
   style.outlineColorHex = 0x000000;
   style.outlineEnabled = YES;
@@ -58,8 +58,8 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleLoad(void)
   if ([defaults objectForKey:OrvexSubtitleStyleBoldKey] != nil) {
     style.bold = [defaults boolForKey:OrvexSubtitleStyleBoldKey];
   }
-  if ([defaults objectForKey:OrvexSubtitleStyleItalicKey] != nil) {
-    style.italic = [defaults boolForKey:OrvexSubtitleStyleItalicKey];
+  if ([defaults objectForKey:OrvexSubtitleStyleShadowEnabledKey] != nil) {
+    style.shadowEnabled = [defaults boolForKey:OrvexSubtitleStyleShadowEnabledKey];
   }
   if ([defaults objectForKey:OrvexSubtitleStyleTextColorKey] != nil) {
     style.textColorHex = (uint32_t)([defaults integerForKey:OrvexSubtitleStyleTextColorKey] & 0xFFFFFF);
@@ -83,7 +83,7 @@ static inline void OrvexSubtitleStyleSave(OrvexSubtitleStyle style)
   [defaults setInteger:MAX(0, MIN(240, style.marginBottom)) forKey:OrvexSubtitleStyleMarginBottomKey];
   [defaults setFloat:MAX(0.3f, MIN(1.0f, style.opacity)) forKey:OrvexSubtitleStyleOpacityKey];
   [defaults setBool:style.bold forKey:OrvexSubtitleStyleBoldKey];
-  [defaults setBool:style.italic forKey:OrvexSubtitleStyleItalicKey];
+  [defaults setBool:style.shadowEnabled forKey:OrvexSubtitleStyleShadowEnabledKey];
   [defaults setInteger:(NSInteger)(style.textColorHex & 0xFFFFFF) forKey:OrvexSubtitleStyleTextColorKey];
   [defaults setInteger:(NSInteger)(style.outlineColorHex & 0xFFFFFF) forKey:OrvexSubtitleStyleOutlineColorKey];
   [defaults setBool:style.outlineEnabled forKey:OrvexSubtitleStyleOutlineEnabledKey];
@@ -95,6 +95,20 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleReset(void)
   OrvexSubtitleStyle defaults = OrvexSubtitleStyleDefaults();
   OrvexSubtitleStyleSave(defaults);
   return defaults;
+}
+
+static inline BOOL OrvexSubtitleStyleIsDefault(OrvexSubtitleStyle style)
+{
+  OrvexSubtitleStyle def = OrvexSubtitleStyleDefaults();
+  return fabsf(style.fontScale - def.fontScale) < 0.01f &&
+      style.marginBottom == def.marginBottom &&
+      fabsf(style.opacity - def.opacity) < 0.01f &&
+      style.bold == def.bold &&
+      style.shadowEnabled == def.shadowEnabled &&
+      style.textColorHex == def.textColorHex &&
+      style.outlineColorHex == def.outlineColorHex &&
+      style.outlineEnabled == def.outlineEnabled &&
+      style.backgroundEnabled == def.backgroundEnabled;
 }
 
 static inline UIColor *OrvexUIColorFromRGBHex(uint32_t hex)
@@ -121,19 +135,57 @@ static inline uint32_t OrvexRGBHexFromUIColor(UIColor *color)
   return ((ri & 0xFF) << 16) | ((gi & 0xFF) << 8) | (bi & 0xFF);
 }
 
+static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyle style, NSString *prefix)
+{
+  int scalePct = (int)llroundf(MAX(0.5f, MIN(2.0f, style.fontScale)) * 100.0f);
+  int opacityByte = (int)llroundf(MAX(0.3f, MIN(1.0f, style.opacity)) * 255.0f);
+  return @[
+    [prefix stringByAppendingFormat:@"sub-margin=%ld", (long)style.marginBottom],
+    [prefix stringByAppendingFormat:@"secondary-sub-margin=%ld", (long)style.marginBottom],
+    [prefix stringByAppendingFormat:@"sub-text-scale=%d", scalePct],
+    [prefix stringByAppendingString:(style.bold ? @"freetype-bold" : @"no-freetype-bold")],
+    [prefix stringByAppendingFormat:@"freetype-color=%u", (unsigned)style.textColorHex],
+    [prefix stringByAppendingFormat:@"freetype-outline-color=%u", (unsigned)style.outlineColorHex],
+    [prefix stringByAppendingFormat:@"freetype-outline-thickness=%d", style.outlineEnabled ? 4 : 0],
+    [prefix stringByAppendingFormat:@"freetype-outline-opacity=%d", style.outlineEnabled ? 255 : 0],
+    [prefix stringByAppendingFormat:@"freetype-opacity=%d", opacityByte],
+    [prefix stringByAppendingFormat:@"freetype-background-opacity=%d", style.backgroundEnabled ? 160 : 0],
+    [prefix stringByAppendingString:@"freetype-background-color=0"],
+    [prefix stringByAppendingFormat:@"freetype-shadow-opacity=%d", style.shadowEnabled ? 180 : 0],
+    [prefix stringByAppendingFormat:@"freetype-shadow-distance=%d", style.shadowEnabled ? 3 : 0],
+  ];
+}
+
+static inline NSArray<NSString *> *OrvexSubtitleStylePlayerOptions(void)
+{
+  return OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyleLoad(), @"--");
+}
+
 static inline void OrvexApplySubtitleStyleOptions(id _Nullable media)
 {
-  if (!media || ![media respondsToSelector:@selector(addOption:)]) return;
-  OrvexSubtitleStyle style = OrvexSubtitleStyleLoad();
-  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":sub-margin=%ld", (long)style.marginBottom]];
-  [media performSelector:@selector(addOption:) withObject:(style.bold ? @":freetype-bold" : @":no-freetype-bold")];
-  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-color=%u", (unsigned)style.textColorHex]];
-  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-outline-color=%u", (unsigned)style.outlineColorHex]];
-  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-outline-thickness=%d", style.outlineEnabled ? 4 : 0]];
-  int opacityByte = (int)llroundf(MAX(0.3f, MIN(1.0f, style.opacity)) * 255.0f);
-  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-opacity=%d", opacityByte]];
-  [media performSelector:@selector(addOption:) withObject:[NSString stringWithFormat:@":freetype-background-opacity=%d", style.backgroundEnabled ? 160 : 0]];
-  [media performSelector:@selector(addOption:) withObject:@":freetype-background-color=0"];
+  if (!media) return;
+  NSArray<NSString *> *options = OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyleLoad(), @":");
+  SEL trustedSel = @selector(addOption:withFlags:);
+  if ([media respondsToSelector:trustedSel]) {
+    NSMethodSignature *sig = [media methodSignatureForSelector:trustedSel];
+    if (sig) {
+      for (NSString *opt in options) {
+        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+        inv.target = media;
+        inv.selector = trustedSel;
+        NSString *arg0 = opt;
+        unsigned arg1 = 0x2; // VLCMediaOptionTrusted
+        [inv setArgument:&arg0 atIndex:2];
+        [inv setArgument:&arg1 atIndex:3];
+        [inv invoke];
+      }
+      return;
+    }
+  }
+  if (![media respondsToSelector:@selector(addOption:)]) return;
+  for (NSString *opt in options) {
+    [media performSelector:@selector(addOption:) withObject:opt];
+  }
 }
 
 @interface OrvexSubtitleColorSwatchView : UIView

@@ -4144,7 +4144,10 @@ static NSString *OrvexFormatRateValue(float rate)
 - (void)createPlayerForCurrentSession
 {
   if (_player != nil) return;
-  VLCMediaPlayer *player = [[VLCMediaPlayer alloc] init];
+  OrvexSubtitleStyle style = OrvexSubtitleStyleLoad();
+  VLCMediaPlayer *player = OrvexSubtitleStyleIsDefault(style)
+      ? [[VLCMediaPlayer alloc] init]
+      : [[VLCMediaPlayer alloc] initWithOptions:OrvexSubtitleStylePlayerOptions()];
   player.drawable = _videoView;
 #if ORVEX_NATIVE_PIP_DRAWABLE
   if ([_videoView isKindOfClass:OrvexNativePiPDrawable.class]) {
@@ -5526,30 +5529,29 @@ static NSString *OrvexFormatRateValue(float rate)
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:boldBtn];
 
-    UIButton *italicBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    italicBtn.frame = CGRectMake(col2X, 210, colW, 44);
-    italicBtn.accessibilityIdentifier = @"subtitle-style-italic";
-    italicBtn.backgroundColor = style.italic ? [UIColor colorWithWhite:1.0 alpha:0.24] : [UIColor colorWithWhite:0.06 alpha:0.68];
-    italicBtn.layer.cornerRadius = 12.0;
-    italicBtn.layer.borderWidth = 0.5;
-    italicBtn.layer.borderColor = (style.italic ? [UIColor colorWithWhite:1.0 alpha:0.38] : [UIColor colorWithWhite:1.0 alpha:0.12]).CGColor;
-    NSMutableAttributedString *italicTitle = [[NSMutableAttributedString alloc] initWithString:@"I  "
-        attributes:@{NSFontAttributeName: [UIFont italicSystemFontOfSize:16],
-                     NSForegroundColorAttributeName: OrvexSubtitleForeground(NO)}];
-    [italicTitle appendAttributedString:[[NSAttributedString alloc] initWithString:@"斜体"
-        attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightMedium],
-                     NSForegroundColorAttributeName: OrvexSubtitleForeground(NO)}]];
-    [italicBtn setAttributedTitle:italicTitle forState:UIControlStateNormal];
-    [italicBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+    UIButton *shadowBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    shadowBtn.frame = CGRectMake(col2X, 210, colW, 44);
+    shadowBtn.accessibilityIdentifier = @"subtitle-style-shadow";
+    shadowBtn.backgroundColor = style.shadowEnabled ? [UIColor colorWithWhite:1.0 alpha:0.24] : [UIColor colorWithWhite:0.06 alpha:0.68];
+    shadowBtn.layer.cornerRadius = 12.0;
+    shadowBtn.layer.borderWidth = 0.5;
+    shadowBtn.layer.borderColor = (style.shadowEnabled ? [UIColor colorWithWhite:1.0 alpha:0.38] : [UIColor colorWithWhite:1.0 alpha:0.12]).CGColor;
+    UIButtonConfiguration *shadowCfg = [UIButtonConfiguration plainButtonConfiguration];
+    shadowCfg.image = [UIImage systemImageNamed:@"shadow"];
+    shadowCfg.title = @"阴影";
+    shadowCfg.imagePadding = 6;
+    shadowCfg.baseForegroundColor = OrvexSubtitleForeground(NO);
+    shadowBtn.configuration = shadowCfg;
+    [shadowBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
       OrvexSubtitleStyle st = OrvexSubtitleStyleLoad();
-      st.italic = !st.italic;
+      st.shadowEnabled = !st.shadowEnabled;
       OrvexSubtitleStyleSave(st);
       [owner applyLiveStyleOptionsToCurrentMedia];
       [owner renderSubtitlePanel];
     }] forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:italicBtn];
+    [scroll addSubview:shadowBtn];
 
     UIButton *textColorBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     textColorBtn.frame = CGRectMake(4, 262, colW, 44);
@@ -5675,7 +5677,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [scroll addSubview:resetCard];
 
     UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(8, 474, MAX(0, innerW - 8), 28)];
-    hint.text = @"字号与延迟即时生效；位置/颜色/描边等会自动刷新画面（ASS 特效字幕由脚本控制）";
+    hint.text = @"字号与延迟即时生效；其余样式对 SRT/AI 字幕自动刷新生效（ASS 特效字幕由脚本自带样式控制）";
     hint.font = [UIFont systemFontOfSize:11];
     hint.textColor = OrvexSubtitleForeground(YES);
     hint.numberOfLines = 2;
