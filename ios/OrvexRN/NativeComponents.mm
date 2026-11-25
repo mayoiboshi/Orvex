@@ -5446,6 +5446,7 @@ static NSString *OrvexFormatRateValue(float rate)
         st.fontScale = owner->_subtitleFontScale;
         OrvexSubtitleStyleSave(st);
         [owner renderSubtitlePanel];
+        [owner scheduleReloadForSubtitleStyleChange];
       }
     };
     [scroll addSubview:sizeSlider];

@@ -139,6 +139,14 @@ static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubt
 {
   int scalePct = (int)llroundf(MAX(0.5f, MIN(2.0f, style.fontScale)) * 100.0f);
   int opacityByte = (int)llroundf(MAX(0.3f, MIN(1.0f, style.opacity)) * 255.0f);
+  BOOL overrideColors = (style.textColorHex != 0xFFFFFF ||
+                         style.outlineColorHex != 0x000000 ||
+                         style.backgroundEnabled ||
+                         style.shadowEnabled);
+  BOOL overrideBorder = (!style.outlineEnabled ||
+                         style.shadowEnabled ||
+                         style.backgroundEnabled);
+  int ssaBackOpacity = style.backgroundEnabled ? 160 : (style.shadowEnabled ? 180 : 0);
   return @[
     [prefix stringByAppendingFormat:@"sub-margin=%ld", (long)style.marginBottom],
     [prefix stringByAppendingFormat:@"secondary-sub-margin=%ld", (long)style.marginBottom],
@@ -153,6 +161,17 @@ static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubt
     [prefix stringByAppendingString:@"freetype-background-color=0"],
     [prefix stringByAppendingFormat:@"freetype-shadow-opacity=%d", style.shadowEnabled ? 180 : 0],
     [prefix stringByAppendingFormat:@"freetype-shadow-distance=%d", style.shadowEnabled ? 3 : 0],
+    [prefix stringByAppendingFormat:@"ssa-opacity=%d", opacityByte],
+    [prefix stringByAppendingFormat:@"ssa-bold=%d", style.bold ? 1 : -1],
+    [prefix stringByAppendingString:(overrideColors ? @"ssa-override-colors" : @"no-ssa-override-colors")],
+    [prefix stringByAppendingFormat:@"ssa-primary-color=%u", (unsigned)(style.textColorHex & 0xFFFFFF)],
+    [prefix stringByAppendingFormat:@"ssa-outline-color=%u", (unsigned)(style.outlineColorHex & 0xFFFFFF)],
+    [prefix stringByAppendingString:@"ssa-back-color=0"],
+    [prefix stringByAppendingFormat:@"ssa-back-opacity=%d", ssaBackOpacity],
+    [prefix stringByAppendingString:(overrideBorder ? @"ssa-override-border" : @"no-ssa-override-border")],
+    [prefix stringByAppendingFormat:@"ssa-border-style=%d", style.backgroundEnabled ? 4 : 1],
+    [prefix stringByAppendingString:(style.outlineEnabled ? @"ssa-outline=1.8" : @"ssa-outline=0.0")],
+    [prefix stringByAppendingString:(style.backgroundEnabled ? @"ssa-shadow=4.0" : (style.shadowEnabled ? @"ssa-shadow=2.0" : @"ssa-shadow=0.0"))],
   ];
 }
 

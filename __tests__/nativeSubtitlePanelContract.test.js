@@ -44,6 +44,12 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
   expect(source).toContain('applyNativeSubtitleDelaySeconds:');
   expect(styleHeader).toContain('--text-renderer=freetype');
   expect(styleHeader).toContain('OrvexSubtitleStylePlayerOptions');
+  expect(styleHeader).toContain('ssa-opacity=');
+  expect(styleHeader).toContain('ssa-override-colors');
+  expect(styleHeader).toContain('ssa-override-border');
+  expect(styleHeader).toContain('ssa-border-style=');
+  const assStylePatch = fs.readFileSync(path.join(__dirname, '../patches/vlckit4-ass-style-overrides.patch'), 'utf8');
+  expect(assStylePatch).toContain('ass_set_selective_style_override');
   expect(panel).toContain('上移 ');
   expect(panel).toContain('UIScrollView');
   expect(panel).toContain('host.safeAreaInsets');

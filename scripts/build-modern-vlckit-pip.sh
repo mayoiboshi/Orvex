@@ -13,6 +13,8 @@ VLC_ASS_PATCH="$ROOT/patches/vlckit4-ass-fallback.patch"
 VLC_ASS_PATCH_SHA=cae7a1c8e908648aee57f885b17aa216d736ff6a935a9a78d56a0feaa4625bfe
 VLC_PIP_SUB_PATCH="$ROOT/patches/vlckit4-pip-subtitle-compositor.patch"
 VLC_PIP_SUB_PATCH_SHA=a4064e79bc447e54db6d68459ba6b24c01358037a265b78a05993f4f99e2185f
+VLC_ASS_STYLE_PATCH="$ROOT/patches/vlckit4-ass-style-overrides.patch"
+VLC_ASS_STYLE_PATCH_SHA=123e14d9e17a793f7f430cb92d5c7bc334827a038c3c4fe81d0bcafdc6e3b6c3
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
@@ -31,6 +33,8 @@ fi
 [[ $(shasum -a 256 "$VLC_ASS_PATCH" | awk '{print $1}') == "$VLC_ASS_PATCH_SHA" ]] || fail 'VLC ASS fallback patch checksum mismatch.'
 [[ -f "$VLC_PIP_SUB_PATCH" ]] || fail 'Missing VLC 4.x PiP subtitle compositor patch.'
 [[ $(shasum -a 256 "$VLC_PIP_SUB_PATCH" | awk '{print $1}') == "$VLC_PIP_SUB_PATCH_SHA" ]] || fail 'VLC PiP subtitle compositor patch checksum mismatch.'
+[[ -f "$VLC_ASS_STYLE_PATCH" ]] || fail 'Missing VLC 4.x ASS style override patch.'
+[[ $(shasum -a 256 "$VLC_ASS_STYLE_PATCH" | awk '{print $1}') == "$VLC_ASS_STYLE_PATCH_SHA" ]] || fail 'VLC ASS style override patch checksum mismatch.'
 
 for tool in git python3 meson cmake ninja xcodebuild xcrun make tar xz shasum; do
   command -v "$tool" >/dev/null || fail "Missing $tool on PATH. Provide existing trusted tools without mutating global packages."
@@ -54,6 +58,7 @@ unset MFLAGS
   printf 'Wrapper patch SHA256: %s\n' "$WRAPPER_PATCH_SHA"
   printf 'VLC ASS patch SHA256: %s\n' "$VLC_ASS_PATCH_SHA"
   printf 'VLC PiP subtitle patch SHA256: %s\n' "$VLC_PIP_SUB_PATCH_SHA"
+  printf 'VLC ASS style patch SHA256: %s\n' "$VLC_ASS_STYLE_PATCH_SHA"
   printf 'Free disk space: %s GiB\n' "$avail_gb"
   printf 'Invocation: /bin/sh compileAndBuildVLCKit.sh -n -a aarch64 -r -v\n'
   printf 'VLC_PATH=%s\n' "$VLC_PATH"
@@ -104,6 +109,10 @@ fi
 if ! git -C "$VLC" apply --reverse --check "$VLC_PIP_SUB_PATCH" >/dev/null 2>&1; then
   git -C "$VLC" apply --check "$VLC_PIP_SUB_PATCH"
   git -C "$VLC" apply "$VLC_PIP_SUB_PATCH"
+fi
+if ! git -C "$VLC" apply --reverse --check "$VLC_ASS_STYLE_PATCH" >/dev/null 2>&1; then
+  git -C "$VLC" apply --check "$VLC_ASS_STYLE_PATCH"
+  git -C "$VLC" apply "$VLC_ASS_STYLE_PATCH"
 fi
 git -C "$VLC" diff --check
 git -C "$VLC" diff > "$WORK/evidence/vlc-local-patches.diff"
