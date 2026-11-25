@@ -5381,17 +5381,10 @@ static NSString *OrvexFormatRateValue(float rate)
       card.clipsToBounds = YES;
       return card;
     };
-    void (^sendDelayValue)(NSString *) = ^(NSString *valStr) {
+    void (^sendDelayValue)(double) = ^(double nextSeconds) {
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
-      owner->_activeControlType = @"subtitleDelay";
-      [owner emitControlEvent:@"controlRequested" requestId:@"" value:valStr error:nil];
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (owner && owner->_viewGeneration == generation && [owner->_sessionId isEqualToString:session] &&
-            [owner->_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
-          [owner renderSubtitlePanel];
-        }
-      });
+      [owner applyNativeSubtitleDelaySeconds:nextSeconds];
     };
 
     // 1. 字幕延迟（秒）Stepper Card
@@ -5408,8 +5401,8 @@ static NSString *OrvexFormatRateValue(float rate)
     [minusBtn setTitle:@"−" forState:UIControlStateNormal];
     [minusBtn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
     minusBtn.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightMedium];
-    NSString *minusVal = [NSString stringWithFormat:@"%.1f", MAX(-10.0, delaySeconds - 0.5)];
-    [minusBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { sendDelayValue(minusVal); }]
+    double minusSeconds = MAX(-10.0, delaySeconds - 0.5);
+    [minusBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { sendDelayValue(minusSeconds); }]
        forControlEvents:UIControlEventTouchUpInside];
     [delayCard addSubview:minusBtn];
 
@@ -5419,7 +5412,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [resetDelayBtn setTitle:[NSString stringWithFormat:@"%+.1fs", delaySeconds] forState:UIControlStateNormal];
     [resetDelayBtn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
     resetDelayBtn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
-    [resetDelayBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { sendDelayValue(@"0"); }]
+    [resetDelayBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { sendDelayValue(0.0); }]
             forControlEvents:UIControlEventTouchUpInside];
     [delayCard addSubview:resetDelayBtn];
 
@@ -5429,8 +5422,8 @@ static NSString *OrvexFormatRateValue(float rate)
     [plusBtn setTitle:@"+" forState:UIControlStateNormal];
     [plusBtn setTitleColor:OrvexSubtitleForeground(NO) forState:UIControlStateNormal];
     plusBtn.titleLabel.font = [UIFont systemFontOfSize:18 weight:UIFontWeightMedium];
-    NSString *plusVal = [NSString stringWithFormat:@"%.1f", MIN(10.0, delaySeconds + 0.5)];
-    [plusBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { sendDelayValue(plusVal); }]
+    double plusSeconds = MIN(10.0, delaySeconds + 0.5);
+    [plusBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { sendDelayValue(plusSeconds); }]
       forControlEvents:UIControlEventTouchUpInside];
     [delayCard addSubview:plusBtn];
     [scroll addSubview:delayCard];
@@ -5462,11 +5455,11 @@ static NSString *OrvexFormatRateValue(float rate)
     posSlider.title = @"字幕位置";
     posSlider.minimumValue = 0.0f;
     posSlider.maximumValue = 240.0f;
-    posSlider.stepValue = 20.0f;
+    posSlider.stepValue = 24.0f;
     posSlider.accessibilityIdentifier = @"subtitle-style-position";
     posSlider.valueFormatter = ^NSString *(float v) {
-      NSInteger m = (NSInteger)llroundf(v);
-      return m == 0 ? @"默认" : [NSString stringWithFormat:@"+%ld", (long)m];
+      NSInteger pct = (NSInteger)llroundf((v / 240.0f) * 100.0f);
+      return pct <= 0 ? @"默认" : [NSString stringWithFormat:@"上移 %ld%%", (long)pct];
     };
     posSlider.value = (float)style.marginBottom;
     posSlider.onValueChanged = ^(float v, BOOL ended) {
@@ -7704,14 +7697,26 @@ static NSString *OrvexFormatRateValue(float rate)
   [self applyLiveStyleOptionsToCurrentMedia];
 }
 
+- (void)applyNativeSubtitleDelaySeconds:(double)seconds
+{
+  double clamped = MIN(10.0, MAX(-10.0, seconds));
+  _player.currentVideoSubTitleDelay = (NSInteger)llround(clamped * 1000000.0);
+  _activeControlType = @"subtitleDelay";
+  [self emitControlEvent:@"controlRequested"
+                 requestId:@""
+                     value:[NSString stringWithFormat:@"%.1f", clamped]
+                     error:nil];
+  if ([_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
+    [self renderSubtitlePanel];
+  }
+}
+
 - (void)resetAllSubtitleStyleSettings
 {
   OrvexSubtitleStyle defaults = OrvexSubtitleStyleReset();
   [self applySubtitleFontScale:defaults.fontScale];
   if (_player.media) OrvexApplySubtitleStyleOptions(_player.media);
-  _activeControlType = @"subtitleDelay";
-  [self emitControlEvent:@"controlRequested" requestId:@"" value:@"0" error:nil];
-  [self renderSubtitlePanel];
+  [self applyNativeSubtitleDelaySeconds:0.0];
   [self scheduleReloadForSubtitleStyleChange];
   NSUInteger generation = _viewGeneration;
   NSString *session = [_sessionId copy];

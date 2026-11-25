@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8');
 const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
 // Source contracts only; UIKit touch/VoiceOver and actual subtitle rendering need device review.
@@ -40,6 +41,10 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
   expect(source).toContain('OrvexSubtitleStylePlayerOptions()');
   expect(source).toContain('initWithOptions:');
   expect(source).toContain('OrvexApplySubtitleStyleOptions(media)');
+  expect(source).toContain('applyNativeSubtitleDelaySeconds:');
+  expect(styleHeader).toContain('--text-renderer=freetype');
+  expect(styleHeader).toContain('OrvexSubtitleStylePlayerOptions');
+  expect(panel).toContain('上移 ');
   expect(panel).toContain('UIScrollView');
   expect(panel).toContain('host.safeAreaInsets');
   expect(panel).toContain('NSLineBreakByTruncatingMiddle');

@@ -158,7 +158,15 @@ static inline NSArray<NSString *> *OrvexSubtitleStyleOptionsWithPrefix(OrvexSubt
 
 static inline NSArray<NSString *> *OrvexSubtitleStylePlayerOptions(void)
 {
-  return OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyleLoad(), @"--");
+  NSMutableArray<NSString *> *opts = [@[
+    @"--no-snapshot-preview",
+    @"--http-reconnect",
+    @"--text-renderer=freetype",
+    @"--avi-index=3",
+    @"--audio-resampler=soxr",
+  ] mutableCopy];
+  [opts addObjectsFromArray:OrvexSubtitleStyleOptionsWithPrefix(OrvexSubtitleStyleLoad(), @"--")];
+  return opts;
 }
 
 static inline void OrvexApplySubtitleStyleOptions(id _Nullable media)
@@ -336,8 +344,8 @@ static inline void OrvexApplySubtitleStyleOptions(id _Nullable media)
   CGFloat fraction = MAX(0.0, MIN(1.0, (_value - _minimumValue) / span));
   CGFloat fillW = w > 0 ? MAX(10.0, fraction * w) : 10.0;
   _fillClipView.frame = CGRectMake(0, 0, fillW, h);
-  CGRect leftFrame = CGRectMake(14, 0, MAX(0, w - 92), h);
-  CGRect rightFrame = CGRectMake(MAX(14, w - 84), 0, 70, h);
+  CGRect leftFrame = CGRectMake(14, 0, MAX(0, w - 108), h);
+  CGRect rightFrame = CGRectMake(MAX(14, w - 102), 0, 88, h);
   _lightTitleLabel.frame = leftFrame;
   _lightValueLabel.frame = rightFrame;
   _darkTitleLabel.frame = leftFrame;
