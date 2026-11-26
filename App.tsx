@@ -2045,12 +2045,11 @@ function LibraryPage({
   return (
     <View style={styles.pageBody}>
       <View testID="library-search-options-row" style={styles.librarySearchOptionsRow}>
-        <View testID="library-search-field" style={[styles.searchField, styles.librarySearchGrow, styles.librarySearchField]}
+        <View testID="library-search-field" style={[styles.searchField, styles.librarySearchGrow, styles.librarySearchField, {backgroundColor: dark ? theme.surfaceSecondary : theme.fill}]}
           onLayout={event => {
             const height = event.nativeEvent.layout.height;
             if (Number.isFinite(height)) setLibrarySearchRowSize(Math.max(librarySearchMenuMinSize, height));
           }}>
-          <OrvexGlassSurface style={StyleSheet.absoluteFill} />
           <OrvexSymbol
             accessibilityElementsHidden
             importantForAccessibility="no"
