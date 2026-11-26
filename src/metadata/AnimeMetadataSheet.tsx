@@ -35,6 +35,7 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   const insets = useSafeAreaInsets();
   const request = useRef<AbortController | null>(null);
   const queryRevision = useRef(0);
+  const sheetEpoch = useRef(0);
   const mediaKey = media.map(item => item.id).join('|');
   const initialQuery = media[0]
     ? records[media[0].id]?.query || parseAnimeFilename(media[0].name).title.trim()
@@ -56,6 +57,7 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   const [posterFailures, setPosterFailures] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
+    sheetEpoch.current += 1;
     if (!visible) return;
     request.current?.abort();
     request.current = null;
@@ -155,21 +157,23 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   }
 
   async function choose(subject: AnimeSubject) {
+    const epoch = sheetEpoch.current;
     const active = beginRequest();
     setBusy(true); setError(''); setNotice('');
     try {
       const full = await controller.getSubject(subject.id, active.signal);
-      if (active.signal.aborted) return;
-      await confirmSubject(full);
+      if (active.signal.aborted || epoch !== sheetEpoch.current) return;
+      await confirmSubject(full, epoch);
     } catch (value) {
-      if (!active.signal.aborted) setError(value instanceof Error ? value.message : '保存关联失败。');
+      if (!active.signal.aborted && epoch === sheetEpoch.current) setError(value instanceof Error ? value.message : '保存关联失败。');
     } finally {
       if (request.current === active) { request.current = null; setBusy(false); }
     }
   }
 
-  async function confirmSubject(subject: AnimeSubject) {
+  async function confirmSubject(subject: AnimeSubject, epoch = sheetEpoch.current) {
     const result = await controller.confirmMany(media.map(item => item.id), subject);
+    if (epoch !== sheetEpoch.current) return;
     setNotice(result.preservedManualCount > 0
       ? `已关联 ${result.appliedCount} 个视频；${result.preservedManualCount} 个已有单独人工选择的视频保持原关联。`
       : `已将 ${result.appliedCount} 个视频关联到此作品。`);
@@ -178,29 +182,36 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   async function lookupManualId() {
     const id = Number(manualId.trim());
     if (!Number.isSafeInteger(id) || id <= 0) { setError('请输入有效的 Bangumi subject ID。'); return; }
+    const epoch = sheetEpoch.current;
     const active = beginRequest();
     setBusy(true); setError('');
     try {
       const subject = await controller.getSubject(id, active.signal);
-      if (active.signal.aborted) return;
-      await confirmSubject(subject);
+      if (active.signal.aborted || epoch !== sheetEpoch.current) return;
+      await confirmSubject(subject, epoch);
     } catch (value) {
-      if (!active.signal.aborted) setError(value instanceof Error ? value.message : '读取作品资料失败。');
+      if (!active.signal.aborted && epoch === sheetEpoch.current) setError(value instanceof Error ? value.message : '读取作品资料失败。');
     } finally {
       if (request.current === active) { request.current = null; setBusy(false); }
     }
   }
 
   async function ignore() {
+    const epoch = sheetEpoch.current;
+    request.current?.abort();
+    request.current = null;
     setBusy(true); setError('');
     try {
       const result = await controller.ignoreMany(media.map(item => item.id));
+      if (epoch !== sheetEpoch.current) return;
       setNotice(result.preservedManualCount > 0
         ? `已取消 ${result.appliedCount} 个视频的关联；${result.preservedManualCount} 个已有单独人工选择的视频保持不变。`
         : `已取消 ${result.appliedCount} 个视频的作品关联。`);
     } catch (value) {
-      setError(value instanceof Error ? value.message : '保存失败，关联未更改。');
-    } finally { setBusy(false); }
+      if (epoch === sheetEpoch.current) setError(value instanceof Error ? value.message : '保存失败，关联未更改。');
+    } finally {
+      if (epoch === sheetEpoch.current) setBusy(false);
+    }
   }
 
   async function retryCurrent() {

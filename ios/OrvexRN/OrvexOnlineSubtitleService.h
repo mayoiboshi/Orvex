@@ -66,15 +66,58 @@ static inline BOOL OrvexOnlineSubtitleSupportedExtension(NSString * _Nullable ex
   return [@[@"ass", @"ssa", @"srt", @"vtt"] containsObject:ext.lowercaseString];
 }
 
+static inline NSURL * _Nullable OrvexOnlineSubtitleSecureURL(NSString * _Nullable raw)
+{
+  if (![raw isKindOfClass:NSString.class]) return nil;
+  NSString *trimmed = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (trimmed.length == 0) return nil;
+  NSURL *url = [NSURL URLWithString:trimmed];
+  if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"] || url.host.length == 0) {
+    return nil;
+  }
+  return url;
+}
+
+static inline BOOL OrvexOnlineSubtitleHTTPResponseValid(NSURLResponse * _Nullable response)
+{
+  if (![response isKindOfClass:NSHTTPURLResponse.class]) return NO;
+  NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+  if (http.statusCode < 200 || http.statusCode >= 300) return NO;
+  return OrvexOnlineSubtitleSecureURL(http.URL.absoluteString) != nil;
+}
+
+@interface OrvexOnlineSubtitleSessionDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+
+@implementation OrvexOnlineSubtitleSessionDelegate
+- (void)URLSession:(NSURLSession *)session
+              task:(NSURLSessionTask *)task
+willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request
+ completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler
+{
+  (void)session;
+  (void)task;
+  (void)response;
+  if (OrvexOnlineSubtitleSecureURL(request.URL.absoluteString) != nil) {
+    completionHandler(request);
+  } else {
+    completionHandler(nil);
+  }
+}
+@end
+
 static inline NSURLSession *OrvexOnlineSubtitleURLSession(void)
 {
   static NSURLSession *session = nil;
+  static OrvexOnlineSubtitleSessionDelegate *delegate = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
     NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
     config.timeoutIntervalForRequest = 12.0;
     config.timeoutIntervalForResource = 20.0;
-    session = [NSURLSession sessionWithConfiguration:config];
+    delegate = [OrvexOnlineSubtitleSessionDelegate new];
+    session = [NSURLSession sessionWithConfiguration:config delegate:delegate delegateQueue:nil];
   });
   return session;
 }
@@ -90,9 +133,6 @@ static inline void OrvexOnlineSubtitleSearch(
     });
     return;
   }
-  NSString *encodedQuery =
-      [trimmed stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]
-      ?: @"";
   NSString *assrtToken = OrvexOnlineSubtitleReadAssrtToken();
   dispatch_group_t group = dispatch_group_create();
 
@@ -101,15 +141,17 @@ static inline void OrvexOnlineSubtitleSearch(
   __block NSString *xunleiError = nil;
   __block NSString *assrtError = nil;
 
-  // 1. Xunlei public direct-link source (zero-config)
-  NSURL *xunleiURL = [NSURL URLWithString:[NSString stringWithFormat:@"https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=%@", encodedQuery]];
+  // 1. Xunlei public direct-link source (zero-config, HTTPS only)
+  NSURLComponents *xunleiComps = [NSURLComponents componentsWithString:@"https://api-shoulei-ssl.xunlei.com/oracle/subtitle"];
+  xunleiComps.queryItems = @[[NSURLQueryItem queryItemWithName:@"name" value:trimmed]];
+  NSURL *xunleiURL = OrvexOnlineSubtitleSecureURL(xunleiComps.URL.absoluteString);
   if (xunleiURL) {
     dispatch_group_enter(group);
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:xunleiURL];
     req.timeoutInterval = 12.0;
     [[OrvexOnlineSubtitleURLSession() dataTaskWithRequest:req
                                         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-      if (error || !data) {
+      if (error || !data || !OrvexOnlineSubtitleHTTPResponseValid(response)) {
         xunleiError = error.localizedDescription ?: @"网络字幕搜索失败";
       } else {
         id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
@@ -118,9 +160,8 @@ static inline void OrvexOnlineSubtitleSearch(
         for (id entry in list ?: @[]) {
           if (![entry isKindOfClass:NSDictionary.class]) continue;
           NSString *rawURL = [entry[@"url"] isKindOfClass:NSString.class] ? entry[@"url"] : @"";
-          NSURL *parsedURL = [NSURL URLWithString:rawURL];
-          NSString *scheme = parsedURL.scheme.lowercaseString;
-          if (!parsedURL || (![scheme isEqualToString:@"https"] && ![scheme isEqualToString:@"http"])) continue;
+          NSURL *parsedURL = OrvexOnlineSubtitleSecureURL(rawURL);
+          if (!parsedURL) continue;
           NSString *ext = [entry[@"ext"] isKindOfClass:NSString.class] && [entry[@"ext"] length]
               ? [entry[@"ext"] lowercaseString]
               : parsedURL.pathExtension.lowercaseString;
@@ -129,7 +170,7 @@ static inline void OrvexOnlineSubtitleSearch(
               ? entry[@"name"]
               : ([entry[@"simple_name"] isKindOfClass:NSString.class] ? entry[@"simple_name"] : @"未命名字幕");
           NSString *cid = [entry[@"cid"] isKindOfClass:NSString.class] && [entry[@"cid"] length]
-              ? entry[@"cid"] : rawURL;
+              ? entry[@"cid"] : parsedURL.absoluteString;
           NSArray *langs = [entry[@"languages"] isKindOfClass:NSArray.class] ? entry[@"languages"] : @[];
           NSMutableArray<NSString *> *langParts = [NSMutableArray new];
           for (id lang in langs) {
@@ -144,7 +185,7 @@ static inline void OrvexOnlineSubtitleSearch(
             @"name": name,
             @"meta": meta,
             @"ext": ext,
-            @"url": rawURL,
+            @"url": parsedURL.absoluteString,
             @"source": @"xunlei",
           }];
         }
@@ -155,23 +196,33 @@ static inline void OrvexOnlineSubtitleSearch(
 
   // 2. Optional ASSRT source when user configured token
   if (assrtToken.length > 0) {
-    NSString *encodedToken =
-        [assrtToken stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]
-        ?: @"";
-    NSString *assrtStr = [NSString stringWithFormat:@"https://api.assrt.net/v1/sub/search?token=%@&q=%@&cnt=15&no_muxer=1",
-        encodedToken, encodedQuery];
-    NSURL *assrtURL = [NSURL URLWithString:assrtStr];
+    NSURLComponents *assrtComps = [NSURLComponents componentsWithString:@"https://api.assrt.net/v1/sub/search"];
+    assrtComps.queryItems = @[
+      [NSURLQueryItem queryItemWithName:@"token" value:assrtToken],
+      [NSURLQueryItem queryItemWithName:@"q" value:trimmed],
+      [NSURLQueryItem queryItemWithName:@"cnt" value:@"15"],
+      [NSURLQueryItem queryItemWithName:@"no_muxer" value:@"1"],
+    ];
+    NSURL *assrtURL = OrvexOnlineSubtitleSecureURL(assrtComps.URL.absoluteString);
     if (assrtURL) {
       dispatch_group_enter(group);
       NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:assrtURL];
       req.timeoutInterval = 12.0;
       [[OrvexOnlineSubtitleURLSession() dataTaskWithRequest:req
                                           completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (error || !data) {
+        if (error || !data || !OrvexOnlineSubtitleHTTPResponseValid(response)) {
           assrtError = error.localizedDescription ?: @"ASSRT 请求失败";
         } else {
           id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-          NSDictionary *sub = [json isKindOfClass:NSDictionary.class] && [json[@"sub"] isKindOfClass:NSDictionary.class]
+          NSNumber *statusNum = [json isKindOfClass:NSDictionary.class] && [json[@"status"] isKindOfClass:NSNumber.class]
+              ? json[@"status"] : nil;
+          if (!statusNum || statusNum.integerValue != 0) {
+            assrtError = [json isKindOfClass:NSDictionary.class] && [json[@"errmsg"] isKindOfClass:NSString.class]
+                ? json[@"errmsg"] : @"ASSRT 返回错误";
+            dispatch_group_leave(group);
+            return;
+          }
+          NSDictionary *sub = [json[@"sub"] isKindOfClass:NSDictionary.class]
               ? json[@"sub"] : nil;
           NSArray *list = [sub[@"subs"] isKindOfClass:NSArray.class] ? sub[@"subs"] : @[];
           for (id entry in list) {
@@ -227,6 +278,7 @@ static inline void OrvexOnlineSubtitleSearch(
 
 static inline void OrvexOnlineSubtitleSaveDataAndFinish(
     NSData * _Nullable data,
+    NSURLResponse * _Nullable response,
     NSString *itemId,
     NSString *ext,
     NSError * _Nullable netError,
@@ -238,7 +290,13 @@ static inline void OrvexOnlineSubtitleSaveDataAndFinish(
     });
     return;
   }
-  if (data.length > 10 * 1024 * 1024) {
+  if (!OrvexOnlineSubtitleHTTPResponseValid(response)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      completion(nil, @"字幕服务返回异常状态或非 HTTPS 响应");
+    });
+    return;
+  }
+  if (response.expectedContentLength > (long long)(10 * 1024 * 1024) || data.length > 10 * 1024 * 1024) {
     dispatch_async(dispatch_get_main_queue(), ^{
       completion(nil, @"字幕文件体积超出 10MB 限制");
     });
@@ -247,9 +305,9 @@ static inline void OrvexOnlineSubtitleSaveDataAndFinish(
   NSData *prefixData = [data subdataWithRange:NSMakeRange(0, MIN((NSUInteger)256, data.length))];
   NSString *prefix = [[NSString alloc] initWithData:prefixData encoding:NSUTF8StringEncoding] ?: @"";
   NSString *trimmedPrefix = [[prefix stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
-  if ([trimmedPrefix hasPrefix:@"<!doctype html"] || [trimmedPrefix hasPrefix:@"<html"]) {
+  if ([trimmedPrefix hasPrefix:@"<!doctype html"] || [trimmedPrefix hasPrefix:@"<html"] || [trimmedPrefix hasPrefix:@"{"]) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      completion(nil, @"下载返回了网页而非有效字幕文件");
+      completion(nil, @"下载返回了网页或错误响应而非有效字幕文件");
     });
     return;
   }
@@ -266,6 +324,7 @@ static inline void OrvexOnlineSubtitleSaveDataAndFinish(
   }
   NSURL *dir = [support URLByAppendingPathComponent:@"Orvex/OnlineSubtitles" isDirectory:YES];
   [fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:&dirError];
+  [dir setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
   NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:
       @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"];
   NSMutableString *safeId = [NSMutableString new];
@@ -295,11 +354,17 @@ static inline void OrvexOnlineSubtitleDownloadDirect(
     NSString *ext,
     void (^completion)(NSURL * _Nullable fileURL, NSString * _Nullable error))
 {
+  if (!OrvexOnlineSubtitleSecureURL(url.absoluteString)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      completion(nil, @"仅支持安全的 HTTPS 字幕下载链接");
+    });
+    return;
+  }
   NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
   req.timeoutInterval = 15.0;
   [[OrvexOnlineSubtitleURLSession() dataTaskWithRequest:req
                                       completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-    OrvexOnlineSubtitleSaveDataAndFinish(data, itemId, ext, error, completion);
+    OrvexOnlineSubtitleSaveDataAndFinish(data, response, itemId, ext, error, completion);
   }] resume];
 }
 
@@ -319,11 +384,12 @@ static inline void OrvexOnlineSubtitleDownload(
       });
       return;
     }
-    NSString *encodedToken =
-        [token stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]
-        ?: @"";
-    NSURL *detailURL = [NSURL URLWithString:[NSString stringWithFormat:@"https://api.assrt.net/v1/sub/detail?token=%@&id=%@",
-        encodedToken, assrtId]];
+    NSURLComponents *detailComps = [NSURLComponents componentsWithString:@"https://api.assrt.net/v1/sub/detail"];
+    detailComps.queryItems = @[
+      [NSURLQueryItem queryItemWithName:@"token" value:token],
+      [NSURLQueryItem queryItemWithName:@"id" value:assrtId.stringValue],
+    ];
+    NSURL *detailURL = OrvexOnlineSubtitleSecureURL(detailComps.URL.absoluteString);
     if (!detailURL) {
       dispatch_async(dispatch_get_main_queue(), ^{
         completion(nil, @"ASSRT 详情链接无效");
@@ -334,14 +400,24 @@ static inline void OrvexOnlineSubtitleDownload(
     req.timeoutInterval = 12.0;
     [[OrvexOnlineSubtitleURLSession() dataTaskWithRequest:req
                                         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-      if (error || !data) {
+      if (error || !data || !OrvexOnlineSubtitleHTTPResponseValid(response)) {
         dispatch_async(dispatch_get_main_queue(), ^{
           completion(nil, error.localizedDescription ?: @"获取 ASSRT 字幕详情失败");
         });
         return;
       }
       id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-      NSArray *subs = [json isKindOfClass:NSDictionary.class] && [json[@"sub"] isKindOfClass:NSDictionary.class] &&
+      NSNumber *statusNum = [json isKindOfClass:NSDictionary.class] && [json[@"status"] isKindOfClass:NSNumber.class]
+          ? json[@"status"] : nil;
+      if (!statusNum || statusNum.integerValue != 0) {
+        NSString *errMsg = [json isKindOfClass:NSDictionary.class] && [json[@"errmsg"] isKindOfClass:NSString.class]
+            ? json[@"errmsg"] : @"ASSRT 字幕详情返回错误";
+        dispatch_async(dispatch_get_main_queue(), ^{
+          completion(nil, errMsg);
+        });
+        return;
+      }
+      NSArray *subs = [json[@"sub"] isKindOfClass:NSDictionary.class] &&
           [json[@"sub"][@"subs"] isKindOfClass:NSArray.class] ? json[@"sub"][@"subs"] : @[];
       NSDictionary *detail = [subs.firstObject isKindOfClass:NSDictionary.class] ? subs.firstObject : nil;
       NSURL *directURL = nil;
@@ -350,17 +426,19 @@ static inline void OrvexOnlineSubtitleDownload(
       for (id fEntry in filelist) {
         if (![fEntry isKindOfClass:NSDictionary.class]) continue;
         NSString *uStr = [fEntry[@"url"] isKindOfClass:NSString.class] ? fEntry[@"url"] : @"";
+        NSURL *candidate = OrvexOnlineSubtitleSecureURL(uStr);
+        if (!candidate) continue;
         NSString *fName = [fEntry[@"f"] isKindOfClass:NSString.class] ? fEntry[@"f"] : uStr;
         NSString *fExt = fName.pathExtension.lowercaseString;
-        if (!OrvexOnlineSubtitleSupportedExtension(fExt)) fExt = [NSURL URLWithString:uStr].pathExtension.lowercaseString;
-        if (uStr.length && OrvexOnlineSubtitleSupportedExtension(fExt)) {
-          directURL = [NSURL URLWithString:uStr];
+        if (!OrvexOnlineSubtitleSupportedExtension(fExt)) fExt = candidate.pathExtension.lowercaseString;
+        if (OrvexOnlineSubtitleSupportedExtension(fExt)) {
+          directURL = candidate;
           directExt = fExt;
           break;
         }
       }
       if (!directURL && [detail[@"url"] isKindOfClass:NSString.class]) {
-        NSURL *candidate = [NSURL URLWithString:detail[@"url"]];
+        NSURL *candidate = OrvexOnlineSubtitleSecureURL(detail[@"url"]);
         if (candidate && OrvexOnlineSubtitleSupportedExtension(candidate.pathExtension)) {
           directURL = candidate;
           directExt = candidate.pathExtension.lowercaseString;
@@ -368,7 +446,7 @@ static inline void OrvexOnlineSubtitleDownload(
       }
       if (!directURL) {
         dispatch_async(dispatch_get_main_queue(), ^{
-          completion(nil, @"该 ASSRT 条目为压缩包格式，请选择直链字幕");
+          completion(nil, @"未找到可用的安全 HTTPS 直链字幕");
         });
         return;
       }
@@ -378,10 +456,10 @@ static inline void OrvexOnlineSubtitleDownload(
   }
 
   NSString *rawURL = [item[@"url"] isKindOfClass:NSString.class] ? item[@"url"] : @"";
-  NSURL *directURL = [NSURL URLWithString:rawURL];
+  NSURL *directURL = OrvexOnlineSubtitleSecureURL(rawURL);
   if (!directURL) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      completion(nil, @"字幕下载链接无效");
+      completion(nil, @"仅支持安全的 HTTPS 字幕下载链接");
     });
     return;
   }

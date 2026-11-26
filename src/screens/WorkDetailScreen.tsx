@@ -5,7 +5,10 @@ import {animeDisplayTitle, parseAnimeFilename} from '../media/animeFilename';
 import {formatTime} from '../media/displayFormat';
 import type {FolderRootV1} from '../media/folderLibrary';
 import {
+  hasStartedPlayback,
+  isCompletedPlayback,
   isContinuingPlayback,
+  playbackProgressRatio,
   type ImportedMedia,
   type LibraryStateV1,
 } from '../media/libraryState';
@@ -85,7 +88,7 @@ export function WorkDetailPage({
 
   const watchedCount = work.files.filter(item => {
     const rec = historyById.get(item.id);
-    return Boolean(rec && rec.durationMs > 0 && rec.positionMs > 0);
+    return Boolean(rec && rec.durationMs > 0 && hasStartedPlayback(rec));
   }).length;
 
   const cols = wide ? 4 : 2;
@@ -213,10 +216,8 @@ export function WorkDetailPage({
                 const episode = parsed.episode === undefined ? '' : `第 ${parsed.episode} 集`;
                 const linkedSubject = getConfirmedAnimeSubject(item, metadataRecords);
                 const rec = historyById.get(item.id);
-                const progressRatio = rec && rec.durationMs > 0 && Number.isFinite(rec.positionMs)
-                  ? Math.max(0, Math.min(1, rec.positionMs / rec.durationMs))
-                  : 0;
-                const watchedDone = progressRatio >= 0.9;
+                const progressRatio = rec && rec.durationMs > 0 ? playbackProgressRatio(rec) : 0;
+                const watchedDone = Boolean(rec && isCompletedPlayback(rec));
                 const remainingMs = rec && rec.durationMs > 0 ? Math.max(0, rec.durationMs - rec.positionMs) : 0;
                 const titleText = episode || (linkedSubject ? `${linkedSubject.nameCn || linkedSubject.name}` : animeDisplayTitle(item.name));
                 const subText = watchedDone

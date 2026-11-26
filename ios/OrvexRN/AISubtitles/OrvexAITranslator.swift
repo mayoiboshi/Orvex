@@ -3,29 +3,47 @@ import SwiftUI
 import Translation
 import UIKit
 
+private final class OrvexPrepareCompletionBox: @unchecked Sendable {
+  private let lock = NSLock()
+  private var completed = false
+  private let handler: (Error?) -> Void
+
+  init(_ handler: @escaping (Error?) -> Void) {
+    self.handler = handler
+  }
+
+  func resolve(_ error: Error?) {
+    lock.lock()
+    let shouldRun = !completed
+    completed = true
+    lock.unlock()
+    guard shouldRun else { return }
+    handler(error)
+  }
+}
+
 private struct OrvexTranslationPrepareHostView: View {
   let configuration: TranslationSession.Configuration
-  let onComplete: (Error?) -> Void
-
-  @State private var handled = false
+  let completion: OrvexPrepareCompletionBox
 
   var body: some View {
     Color.clear
       .frame(width: 1, height: 1)
       .allowsHitTesting(false)
       .translationTask(configuration) { session in
-        guard !handled else { return }
-        handled = true
         do {
           try await session.prepareTranslation()
           await MainActor.run {
-            onComplete(nil)
+            completion.resolve(nil)
           }
         } catch {
           await MainActor.run {
-            onComplete(error)
+            completion.resolve(error)
           }
         }
+      }
+      .onDisappear {
+        completion.resolve(CancellationError())
       }
   }
 }
@@ -86,7 +104,7 @@ public final class OrvexAITranslator: NSObject {
         }
 
         if status == .supported {
-          try await self.promptLanguagePackDownload(source: sourceLang, target: targetLang)
+          try await self.promptLanguagePackDownload(source: sourceLang, target: targetLang, isCancelled: isCancelled)
           status = await availability.status(from: sourceLang, to: targetLang)
           if status != .installed {
             finalResult = .failure(NSError(
@@ -170,9 +188,21 @@ public final class OrvexAITranslator: NSObject {
     return top
   }
 
-  private func promptLanguagePackDownload(source: Locale.Language, target: Locale.Language) async throws {
+  private func promptLanguagePackDownload(
+    source: Locale.Language,
+    target: Locale.Language,
+    isCancelled: @escaping () -> Bool
+  ) async throws {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
       DispatchQueue.main.async {
+        guard !isCancelled() else {
+          continuation.resume(throwing: NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSUserCancelledError,
+            userInfo: [NSLocalizedDescriptionKey: "已取消生成"]
+          ))
+          return
+        }
         guard let hostVC = self.topPresentingViewController() else {
           continuation.resume(throwing: NSError(
             domain: "OrvexAITranslator",
@@ -183,20 +213,24 @@ public final class OrvexAITranslator: NSObject {
         }
 
         var controller: UIHostingController<OrvexTranslationPrepareHostView>?
-        var completed = false
-        let config = TranslationSession.Configuration(source: source, target: target)
-        let view = OrvexTranslationPrepareHostView(configuration: config) { error in
-          guard !completed else { return }
-          completed = true
-          controller?.view.removeFromSuperview()
-          controller?.removeFromParent()
-          controller = nil
-          if let error {
-            continuation.resume(throwing: error)
-          } else {
-            continuation.resume(returning: ())
+        var monitorTask: Task<Void, Never>?
+        var finishBox: OrvexPrepareCompletionBox!
+        finishBox = OrvexPrepareCompletionBox { error in
+          DispatchQueue.main.async {
+            monitorTask?.cancel()
+            monitorTask = nil
+            controller?.view.removeFromSuperview()
+            controller?.removeFromParent()
+            controller = nil
+            if let error {
+              continuation.resume(throwing: error)
+            } else {
+              continuation.resume(returning: ())
+            }
           }
         }
+        let config = TranslationSession.Configuration(source: source, target: target)
+        let view = OrvexTranslationPrepareHostView(configuration: config, completion: finishBox)
         let hosting = UIHostingController(rootView: view)
         hosting.view.backgroundColor = .clear
         hosting.view.isUserInteractionEnabled = false
@@ -205,6 +239,29 @@ public final class OrvexAITranslator: NSObject {
         hostVC.view.addSubview(hosting.view)
         hosting.didMove(toParent: hostVC)
         controller = hosting
+
+        monitorTask = Task { @MainActor in
+          let deadline = Date().addingTimeInterval(120.0)
+          while !Task.isCancelled {
+            if isCancelled() {
+              finishBox.resolve(NSError(
+                domain: NSCocoaErrorDomain,
+                code: NSUserCancelledError,
+                userInfo: [NSLocalizedDescriptionKey: "已取消生成"]
+              ))
+              return
+            }
+            if Date() >= deadline {
+              finishBox.resolve(NSError(
+                domain: "OrvexAITranslator",
+                code: 5,
+                userInfo: [NSLocalizedDescriptionKey: "离线翻译语言包确认超时"]
+              ))
+              return
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+          }
+        }
       }
     }
   }

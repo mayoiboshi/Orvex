@@ -262,8 +262,11 @@ static NSString *OrvexPrivateSlaveSubtitlePrefix(NSURL *url)
     if (![targets containsObject:item]) [targets addObject:item];
   }
   if (targets.count == 0) {
-    [player deselectAllTextTracks];
-    return YES;
+    if ([player respondsToSelector:@selector(deselectAllTextTracks)]) {
+      [player deselectAllTextTracks];
+      return YES;
+    }
+    return NO;
   }
   // Capture whether every token existed before refreshing the live list.
   // A caller cannot target a new numeric ID by guessing the next token.
@@ -281,8 +284,10 @@ static NSString *OrvexPrivateSlaveSubtitlePrefix(NSURL *url)
   }
   if (tracks.count == 1) {
     tracks.firstObject.selectedExclusively = YES;
-  } else {
+  } else if ([player respondsToSelector:@selector(selectTextTracks:)]) {
     [player selectTextTracks:tracks];
+  } else {
+    return NO;
   }
   return YES;
 }

@@ -499,8 +499,8 @@ function PlaybackDefaultsSettings({
         ]}
         onSelect={next => {
           const behavior = next as ReopenBehavior;
-          onReopenBehaviorChange(behavior);
           update({reopen: behavior});
+          onReopenBehaviorChange(behavior);
         }}
         disabled={!ready}
       />
@@ -526,8 +526,8 @@ function PlaybackDefaultsSettings({
           value={preferences.touchGestures}
           disabled={!ready}
           onValueChange={enabled => {
-            onTouchGesturesChange(enabled);
             update({touchGestures: enabled});
+            onTouchGesturesChange(enabled);
           }}
           trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
         />
@@ -547,8 +547,8 @@ function PlaybackDefaultsSettings({
           value={preferences.autoNext}
           disabled={!ready}
           onValueChange={enabled => {
-            onAutoNextChange(enabled);
             update({autoNext: enabled});
+            onAutoNextChange(enabled);
           }}
           trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
         />

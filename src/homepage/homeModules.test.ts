@@ -62,7 +62,18 @@ test('cap follows count, empty and hidden modules preserve layout, source data n
   expect(project([]).every(row => row.total === 0)).toBe(true);
 });
 
- test.each(['OVA', 'OAD', 'WEB'])('distribution format %s alone does not imply series, even with episode count', platform => {
+test.each(['OVA', 'OAD', 'WEB'])('distribution format %s alone does not imply series, even with episode count', platform => {
   expect(homeMediaType(subject({platform, totalEpisodes: 1}))).toBe('unknown');
   expect(homeMediaType(subject({platform, totalEpisodes: 12}))).toBe('unknown');
+});
+
+test('EOF completed record resets position to 0 but keeps home module filters accurate', () => {
+  const files = [file('done', {name: 'Ep01.mkv'})];
+  const eofHistory = [{mediaId: 'done', positionMs: 0, durationMs: 1440_000, updatedAtMs: 100, completed: true}];
+  const rows = project(files, eofHistory, {'done': match('done')}, [
+    smart({source: 'all', type: 'series', watched: 'completed'}),
+    smart({source: 'all', type: 'series', watched: 'unwatched'}),
+  ]);
+  expect(rows[0].total).toBe(1);
+  expect(rows[1].total).toBe(0);
 });

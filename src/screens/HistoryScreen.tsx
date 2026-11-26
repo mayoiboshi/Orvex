@@ -5,6 +5,7 @@ import {animeDisplayTitle} from '../media/animeFilename';
 import {formatTime} from '../media/displayFormat';
 import {
   isContinuingPlayback,
+  playbackProgressRatio,
   type ImportedMedia,
   type LibraryStateV1,
 } from '../media/libraryState';
@@ -76,12 +77,13 @@ export function HistoryPage({
                   const canContinue = isContinuingPlayback(record);
                   const startPositionMs = canContinue ? record.positionMs : 0;
                   const actionLabel = canContinue ? '继续播放' : '从头播放';
-                  const ratio = record.durationMs > 0 && Number.isFinite(record.positionMs) && Number.isFinite(record.durationMs)
-                    ? Math.max(0, Math.min(1, record.positionMs / record.durationMs))
-                    : 0;
-                  const statusText = item.available === false
-                    ? `文件夹不可用 · 已观看 ${formatTime(record.positionMs)} / ${formatTime(record.durationMs)}`
+                  const ratio = playbackProgressRatio(record);
+                  const watchedText = record.completed
+                    ? '已看完'
                     : `已观看 ${formatTime(record.positionMs)} / ${formatTime(record.durationMs)}`;
+                  const statusText = item.available === false
+                    ? `文件夹不可用 · ${watchedText}`
+                    : watchedText;
                   return (
                     <React.Fragment key={record.mediaId}>
                       {index > 0 ? <GroupedRowDivider dark={dark} hasIcon={false} /> : null}

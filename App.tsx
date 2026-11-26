@@ -79,7 +79,9 @@ import {
   emptyLibraryState,
   addImportedMedia,
   checkpointPlayback,
+  isCompletedPlayback,
   isContinuingPlayback,
+  playbackProgressRatio,
   type ImportedMedia,
   type LibraryStateV1,
 } from './src/media/libraryState';
@@ -311,6 +313,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   const lastPersistAtRef = useRef(0);
   const appForegroundRef = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingHistoryOpsRef = useRef<Array<(prev: LibraryStateV1) => LibraryStateV1>>([]);
   const catalogEpochRef = useRef(0);
   const catalogResetLock = useRef(false);
   const catalogResetRunning = useRef(false);
@@ -519,10 +522,10 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       latest.positionMs === undefined || latest.durationMs === undefined ||
       latest.durationMs <= 0
     ) return;
-    updateLibrary(checkpointPlayback(libraryRef.current, {
-      mediaId: latest.mediaId,
-      positionMs: latest.positionMs,
-      durationMs: latest.durationMs,
+    applyHistoryMutation(prev => checkpointPlayback(prev, {
+      mediaId: latest.mediaId!,
+      positionMs: latest.positionMs!,
+      durationMs: latest.durationMs!,
       updatedAtMs: Date.now(),
     }));
   }
@@ -646,6 +649,20 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       .catch(() => setStorageIssue('播放记录保存失败；请检查设备可用空间。'));
   }
 
+  function applyHistoryMutation(updater: (prev: LibraryStateV1) => LibraryStateV1) {
+    if (catalogResetLock.current) return;
+    if (catalogPublishing.current) {
+      pendingHistoryOpsRef.current.push(updater);
+      return;
+    }
+    const next = updater(libraryRef.current);
+    libraryRef.current = next;
+    setLibrary(next);
+    persistSnapshot(next);
+  }
+  const applyHistoryMutationRef = useRef(applyHistoryMutation);
+  applyHistoryMutationRef.current = applyHistoryMutation;
+
   function updateLibrary(next: LibraryStateV1) {
     if (catalogResetLock.current || catalogPublishing.current) return;
     libraryRef.current = next;
@@ -715,6 +732,19 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       return true;
     } finally {
       catalogPublishing.current = false;
+      if (catalogResetLock.current) {
+        pendingHistoryOpsRef.current = [];
+        queuedEventsRef.current = [];
+        return;
+      }
+      const queuedOps = pendingHistoryOpsRef.current.splice(0);
+      if (queuedOps.length > 0) {
+        let updated = libraryRef.current;
+        for (const op of queuedOps) updated = op(updated);
+        libraryRef.current = updated;
+        setLibrary(updated);
+        persistSnapshot(updated);
+      }
       const pending = queuedEventsRef.current.splice(0);
       pending.forEach(event => handlePlaybackEventRef.current(event));
     }
@@ -947,6 +977,9 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
         if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== operation) return;
         folderIndexRef.current = nextIndex;
         setFolderIndex(nextIndex);
+        if (activePlayerMedia?.folderRootId === root.id || playbackRequest?.media.folderRootId === root.id) {
+          closePlayer();
+        }
         const nextLibrary = pruneRemovedFolderEntries(libraryRef.current, root.id, new Set());
         await publishCatalog(nextLibrary, operationEpoch);
       });
@@ -1059,21 +1092,22 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       appForegroundRef.current = state === 'active';
-      if (catalogResetLock.current || catalogPublishing.current) return;
+      if (catalogResetLock.current) return;
       if (state === 'active') return;
       const latest = latestFrameRef.current;
       if (!latest?.mediaId || latest.durationMs === undefined || latest.positionMs === undefined) {
         return;
       }
       if (latest.type === 'ended' || completedSessionRef.current === latest.sessionId) return;
-      const next = checkpointPlayback(libraryRef.current, {
-        mediaId: latest.mediaId,
-        positionMs: latest.positionMs,
-        durationMs: latest.durationMs,
+      const mediaId = latest.mediaId;
+      const positionMs = latest.positionMs;
+      const durationMs = latest.durationMs;
+      applyHistoryMutationRef.current(prev => checkpointPlayback(prev, {
+        mediaId,
+        positionMs,
+        durationMs,
         updatedAtMs: Date.now(),
-      });
-      libraryRef.current = next;
-      persistSnapshot(next);
+      }));
     });
     return () => subscription.remove();
   }, []);
@@ -1222,11 +1256,14 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     referenceOpenSequence.current += 1;
     const latest = latestFrameRef.current;
     if (latest?.type !== 'ended' && latest?.mediaId && latest.durationMs && latest.positionMs !== undefined) {
-      updateLibrary(
-        checkpointPlayback(libraryRef.current, {
-          mediaId: latest.mediaId,
-          positionMs: latest.positionMs,
-          durationMs: latest.durationMs,
+      const mediaId = latest.mediaId;
+      const positionMs = latest.positionMs;
+      const durationMs = latest.durationMs;
+      applyHistoryMutation(prev =>
+        checkpointPlayback(prev, {
+          mediaId,
+          positionMs,
+          durationMs,
           updatedAtMs: Date.now(),
         }),
       );
@@ -1335,7 +1372,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
       '将移除播放历史列表与各视频已记录的观看进度，已导入的视频文件、文件夹与 Bangumi 资料均保留。',
       [
         {text: '取消', style: 'cancel'},
-        {text: '清空', style: 'destructive', onPress: () => updateLibrary({...libraryRef.current, history: []})},
+        {text: '清空', style: 'destructive', onPress: () => applyHistoryMutation(prev => ({...prev, history: []}))},
       ],
     );
   }
@@ -2259,13 +2296,12 @@ function LibraryPage({
                 const item = work.representative;
                 const totalFraction = work.files.reduce((sum, file) => {
                   const rec = historyById.get(file.id);
-                  if (!rec || rec.durationMs <= 0 || !Number.isFinite(rec.positionMs)) return sum;
-                  return sum + Math.max(0, Math.min(1, rec.positionMs / rec.durationMs));
+                  return sum + (rec ? playbackProgressRatio(rec) : 0);
                 }, 0);
                 const workProgressRatio = work.files.length > 0 ? totalFraction / work.files.length : 0;
                 const completedFiles = work.files.filter(file => {
                   const rec = historyById.get(file.id);
-                  return Boolean(rec && rec.durationMs > 0 && Number.isFinite(rec.positionMs) && rec.positionMs / rec.durationMs >= 0.9);
+                  return Boolean(rec && isCompletedPlayback(rec));
                 }).length;
                 const showProgressBar = workProgressRatio > 0.01 && completedFiles < work.files.length;
                 const subtitle = !work.subject
@@ -2340,7 +2376,7 @@ function LibraryPage({
               const subject = getConfirmedAnimeSubject(item, metadataRecords);
               const title = libraryFileTitle(item, subject);
               const rec = historyById.get(item.id);
-              const ratio = rec && rec.durationMs > 0 && Number.isFinite(rec.positionMs) ? Math.max(0, Math.min(1, rec.positionMs / rec.durationMs)) : 0;
+              const ratio = rec ? playbackProgressRatio(rec) : 0;
               return (
               <ThumbnailVisibilityItem
                 key={item.id}
@@ -2490,6 +2526,9 @@ function PlayerPage({
     getPlayerPreferencesSnapshot,
   );
   const [activeSessionId, setActiveSessionId] = useState<string | null>(request?.sessionId ?? null);
+  const activeSessionIdRef = useRef<string | null>(request?.sessionId ?? null);
+  activeSessionIdRef.current = request?.sessionId ?? activeSessionId;
+  const returnToAdvancedRef = useRef(false);
   const [nativeGeneration, setNativeGeneration] = useState<string | null>(null);
   const [currentRate, setCurrentRate] = useState<PlaybackRate>(sharedPreferences.rate);
   const [currentFit, setCurrentFit] = useState<VideoFit>(sharedPreferences.fit);
@@ -2652,20 +2691,6 @@ function PlayerPage({
         setControlStatus('字幕同步偏好读取失败；使用 0 秒。');
       });
     return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    loadPlayerPreferences()
-      .then(saved => {
-        if (!active) return;
-        setCurrentRate(saved.rate);
-        setCurrentFit(saved.fit);
-      })
-      .catch(() => setControlStatus('播放器偏好读取失败；使用默认速度和画面适配。'));
-    return () => {
-      active = false;
-    };
   }, []);
 
   useEffect(() => {
@@ -2894,10 +2919,14 @@ function PlayerPage({
 
   function openChildSheet(target: 'subtitles' | 'queue') {
     if (portraitChrome && advancedControlsVisible) {
+      returnToAdvancedRef.current = true;
       pendingSheetSession.current = request?.sessionId ?? activeSessionId;
       setPendingPortraitSheet(target); setAdvancedControlsVisible(false);
-    } else if (target === 'subtitles') setSubtitleSettingsVisible(true);
-    else setQueueSheetVisible(true);
+    } else {
+      returnToAdvancedRef.current = false;
+      if (target === 'subtitles') setSubtitleSettingsVisible(true);
+      else setQueueSheetVisible(true);
+    }
   }
   function finishAdvancedDismiss() {
     if (!presentationContext.current.visible || presentationContext.current.session !== (request?.sessionId ?? activeSessionId) || pendingSheetSession.current !== presentationContext.current.session) {setPendingPortraitSheet(null); return;}
@@ -2906,7 +2935,11 @@ function PlayerPage({
     setPendingPortraitSheet(null);
   }
   function closeChildSheet(target: 'subtitles' | 'queue') {
-    if (portraitChrome) {pendingSheetSession.current = request?.sessionId ?? activeSessionId; setPendingPortraitSheet('advanced');}
+    if (portraitChrome && returnToAdvancedRef.current) {
+      pendingSheetSession.current = request?.sessionId ?? activeSessionId;
+      setPendingPortraitSheet('advanced');
+    }
+    returnToAdvancedRef.current = false;
     if (target === 'subtitles') setSubtitleSettingsVisible(false);
     else setQueueSheetVisible(false);
   }
@@ -3072,7 +3105,7 @@ function PlayerPage({
                 .catch(() => undefined)
                 .then(() => saveSubtitleDelayPreference(confirmed))
                 .then(() => {
-                  if (activeSessionId === pending.sessionId &&
+                  if (activeSessionIdRef.current === pending.sessionId &&
                       sessionGeneration.current === pending.generation &&
                       pendingCommand.current === null) {
                     setControlStatus('字幕同步已应用并保存');

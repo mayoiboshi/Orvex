@@ -27,6 +27,24 @@ export type PlaybackRecord = {
   completed?: boolean;
 };
 
+export function hasStartedPlayback(record: PlaybackRecord): boolean {
+  return Boolean(record.completed) || (Number.isFinite(record.positionMs) && record.positionMs > 0);
+}
+
+export function isCompletedPlayback(record: PlaybackRecord): boolean {
+  return Boolean(record.completed) ||
+    (Number.isFinite(record.durationMs) && record.durationMs > 0 &&
+      Number.isFinite(record.positionMs) && record.positionMs / record.durationMs >= 0.9);
+}
+
+export function playbackProgressRatio(record: PlaybackRecord): number {
+  if (record.completed) return 1;
+  if (!Number.isFinite(record.durationMs) || record.durationMs <= 0 || !Number.isFinite(record.positionMs)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(1, record.positionMs / record.durationMs));
+}
+
 export function isContinuingPlayback(record: PlaybackRecord): boolean {
   const tail = Math.min(1000, record.durationMs * 0.01);
   return !record.completed && record.positionMs > 0 && record.positionMs < record.durationMs - tail;
