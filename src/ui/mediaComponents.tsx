@@ -54,7 +54,7 @@ export function MediaCover({media, dark, compact, backdrop = false, feature = fa
       />
       ) : null}
       {!defaultWorkCover && showFilename && !remotePosterVisible && !landscapeWidth && !thumbnailReady ? (
-      <Text numberOfLines={compact ? 1 : 2} style={[styles.mediaCoverName, compact ? styles.mediaCoverNameCompact : undefined, {color: dark ? '#F3F6FA' : '#253347'}]}>
+      <Text numberOfLines={compact ? 1 : 2} style={[styles.mediaCoverName, compact ? styles.mediaCoverNameCompact : undefined, dark ? styles.mediaCoverNameDark : styles.mediaCoverNameLight]}>
         {animeDisplayTitle(media.name)}
       </Text>
       ) : null}
@@ -112,14 +112,7 @@ export function GlassCard({
     <View
       style={[
         styles.glassCard,
-        {
-          backgroundColor: dark
-            ? 'rgba(28, 36, 51, 0.58)'
-            : 'rgba(255, 255, 255, 0.74)',
-          borderColor: dark
-            ? 'rgba(255, 255, 255, 0.12)'
-            : 'rgba(255, 255, 255, 0.85)',
-        },
+        dark ? styles.glassCardDark : styles.glassCardLight,
         style,
       ]}
     >

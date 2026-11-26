@@ -72,7 +72,7 @@
   4. **前置语音检测（VAD，自动随首个模型下载）**：`ggml-silero-v5.1.2.bin`（约 885 KB）。
 
 ### 4. 本地小 LLM 上下文翻译与系统兜底（`OrvexLocalLLMTranslator` + `OrvexAITranslator`）
-- **动态库隔离架构**：通过 [scripts/build-llama-ios.sh](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/build-llama-ios.sh) 构建 iOS `arm64` 动态 `@rpath/llama.framework/llama` 并打包为 `local_pods/LlamaCpp/llama.xcframework`，链接阶段限定 `-Wl,-exported_symbol,'_llama_*'`，完全隐藏 `llama.cpp` 内部 `_ggml_*` 符号，彻底避免与静态 `whisper.xcframework` 的 `_ggml_*` 符号冲突。
+- **动态库隔离架构**：通过 [scripts/build-llama-ios.sh](../../../scripts/build-llama-ios.sh) 构建 iOS `arm64` 动态 `@rpath/llama.framework/llama` 并打包为 `local_pods/LlamaCpp/llama.xcframework`，链接阶段限定 `-Wl,-exported_symbol,'_llama_*'`，完全隐藏 `llama.cpp` 内部 `_ggml_*` 符号，彻底避免与静态 `whisper.xcframework` 的 `_ggml_*` 符号冲突。
 - **端侧上下文翻译（`OrvexLocalLLMTranslator`）**：
   - 使用 Metal 加速（`n_ctx = 2048`、`n_batch = 512`、`n_gpu_layers = 99`），逐条维护前 3 句滑动上下文窗口，按语种采用 HY-MT1.5 内置 `"hunyuan-dense"` 模板与 Qwen2.5 ChatML 模板执行低幻觉口语化翻译，并在每条译文后清理 KV 缓存（`llama_memory_clear`）与重置采样器（`llama_sampler_reset`）。
   - 预置翻译引擎清单：
@@ -100,9 +100,9 @@
 
 | 标准/场景 | 环境与版本 | 准确命令/操作 | 通过/失败/未验证 | 截图或报告链接 |
 | --- | --- | --- | --- | --- |
-| Phase 1A：`whisper.xcframework` 构建与校验 | macOS + iOS SDK + CMake (`whisper.cpp` @ `5eaee0cc`) | `./scripts/build-whisper-ios.sh` / `./scripts/bootstrap-whisper.sh` | 通过（`arm64` Metal embedded 归档已生成） | [build-whisper-ios.sh](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/build-whisper-ios.sh) |
-| Phase 1C：`llama.xcframework` 动态构建与符号隔离 | macOS + iOS SDK + CMake (`llama.cpp` 动态 framework) | `./scripts/build-llama-ios.sh` / `./scripts/bootstrap-llama.sh` | 通过（导出 `_llama_*`，零 `_ggml_*` 泄漏，archive SHA-256 `35665168...`） | [build-llama-ios.sh](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/build-llama-ios.sh) |
-| TypeScript / ESLint / Jest / diff-check | Node + Jest 86 suites / 493 tests | `make check` | 通过（0 TS 错误、0 ESLint 错误 / 52 warnings；86/86 suites、493/493 tests 全绿；`git diff --check` 通过） | [aiSubtitles.test.ts](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/__tests__/aiSubtitles.test.ts) |
-| 原生 PiP / ASS / EOF 契约脚本 | macOS clang++ standalone probe | `python3 scripts/test-ass-media-setup.py && python3 scripts/test-system-pip-boundary.py && python3 scripts/test-player-eof.py` | 通过（B8/B9、14 项 PiP 边界、17 项 EOF 契约全绿） | [test-system-pip-boundary.py](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/scripts/test-system-pip-boundary.py) |
-| iOS 真机目标编译与动态库符号检查 | Xcode `OrvexRN-Test` (`generic/platform=iOS`, arm64) | `xcodebuild ... -scheme OrvexRN-Test ... build`、`nm -a`、`otool -L`、`nm -gU` | 通过（链接 `OrvexLocalLLMTranslator`、Whisper/Metal 与 `@rpath/llama.framework/llama`；`llama.framework` 导出 `_llama_model_load_from_file` / `_llama_decode` 且无 `_ggml_*` 泄漏） | [OrvexLocalLLMTranslator.mm](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/ios/OrvexRN/AISubtitles/OrvexLocalLLMTranslator.mm) |
+| Phase 1A：`whisper.xcframework` 构建与校验 | macOS + iOS SDK + CMake (`whisper.cpp` @ `5eaee0cc`) | `./scripts/build-whisper-ios.sh` / `./scripts/bootstrap-whisper.sh` | 通过（`arm64` Metal embedded 归档已生成） | [build-whisper-ios.sh](../../../scripts/build-whisper-ios.sh) |
+| Phase 1C：`llama.xcframework` 动态构建与符号隔离 | macOS + iOS SDK + CMake (`llama.cpp` 动态 framework) | `./scripts/build-llama-ios.sh` / `./scripts/bootstrap-llama.sh` | 通过（导出 `_llama_*`，零 `_ggml_*` 泄漏，archive SHA-256 `35665168...`） | [build-llama-ios.sh](../../../scripts/build-llama-ios.sh) |
+| TypeScript / ESLint / Jest / diff-check | Node + Jest 86 suites / 493 tests | `make check` | 通过（0 TS 错误、0 ESLint 错误 / 52 warnings；86/86 suites、493/493 tests 全绿；`git diff --check` 通过） | [aiSubtitles.test.ts](../../../__tests__/aiSubtitles.test.ts) |
+| 原生 PiP / ASS / EOF 契约脚本 | macOS clang++ standalone probe | `python3 scripts/test-ass-media-setup.py && python3 scripts/test-system-pip-boundary.py && python3 scripts/test-player-eof.py` | 通过（B8/B9、14 项 PiP 边界、17 项 EOF 契约全绿） | [test-system-pip-boundary.py](../../../scripts/test-system-pip-boundary.py) |
+| iOS 真机目标编译与动态库符号检查 | Xcode `OrvexRN-Test` (`generic/platform=iOS`, arm64) | `xcodebuild ... -scheme OrvexRN-Test ... build`、`nm -a`、`otool -L`、`nm -gU` | 通过（链接 `OrvexLocalLLMTranslator`、Whisper/Metal 与 `@rpath/llama.framework/llama`；`llama.framework` 导出 `_llama_model_load_from_file` / `_llama_decode` 且无 `_ggml_*` 泄漏） | [OrvexLocalLLMTranslator.mm](../../../ios/OrvexRN/AISubtitles/OrvexLocalLLMTranslator.mm) |
 | 真机安装与本轮验收 | `iPhone 17 Pro Max` (`00008150-001A1C441E38401C`) | `xcrun devicectl device install app --device 00008150-001A1C441E38401C build/DerivedData/Build/Products/Test-iphoneos/OrvexRN.app` | 2026-11-24 真机本轮验收通过（用户确认通过，后续按需再优化识别与翻译效果） | — |

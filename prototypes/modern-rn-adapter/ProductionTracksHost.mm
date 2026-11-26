@@ -33,10 +33,14 @@ typedef NS_ENUM(NSInteger, VLCMediaTrackType) { VLCMediaTrackTypeVideo=0, VLCMed
 @property NSUInteger textOff;
 - (void)deselectAllAudioTracks;
 - (void)deselectAllTextTracks;
+- (void)selectTextTracks:(NSArray<VLCMediaPlayerTrack *> *)tracks;
 @end
 @implementation VLCMediaPlayer
 - (void)deselectAllAudioTracks { self.audioOff++; }
 - (void)deselectAllTextTracks { self.textOff++; }
+- (void)selectTextTracks:(NSArray<VLCMediaPlayerTrack *> *)tracks {
+  for (VLCMediaPlayerTrack *t in self.textTracks) t.selected = [tracks containsObject:t];
+}
 @end
 #define ORVEX_PRODUCTION_TRACKS_HOST 1
 #import "OrvexModernProductionTracks.mm"

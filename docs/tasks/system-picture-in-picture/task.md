@@ -1,8 +1,8 @@
 # 系统画中画：正式集成首阶段
 
 - 等级：L，涉及视频输出、原生会话生命周期与后台行为。
-- 状态：开发中
-- 当前阶段：Implementation / 独立 Orvex ASS Dev Build 10 固定样本已通过真机验收；正式播放器右上角入口仍未开放。
+- 状态：已完成
+- 当前阶段：Acceptance（已由 `feature/ios-native-pip` @ `da230a1` 正式合入 `main`）
 - 基线：Test49 `15d738e3939cae7328bd0c267a8eacfedb6238ba`。
 - 分支：`feature/system-pip-integration`；独立工作树 `Orvex_RN_system_pip`。
 - 批准：2026-11-18 根线程转交用户 `本地记录` 与随后“好”，允许开始正式接入。保留已工作的 P0 12；不将该授权解释为正式49直接换引擎、安装或重签。

@@ -1,6 +1,9 @@
 # Test37 播放宿主、亮度与居中百分比
 
-- M，待验收；隔离基线为已安装Test36 `d7adc6eaf6fcc6537074b5dcd7953341fa7bdc01`。
+- 等级及依据：M，涉及全屏/内联显示宿主共享、亮度捕获恢复与音量视图复用。
+- 状态：待验收
+- 当前阶段：Acceptance
+- 基线：`d7adc6eaf6fcc6537074b5dcd7953341fa7bdc01`（Test36）
 - 用户明确反馈左竖滑显示“亮度请使用系统控制”：该字符串只在已分类为左亮度手势、currentDisplayScreen返回nil时出现，非未识别手势或已执行写入失败。
 - 原方法只用RN self.window；全屏搬video与controls到presentedVC后可失去该窗口。共享activePlaybackDisplayHost选非退出全屏controller，否则inline self；验证player可见、app/window/host/scene前台。不从全局connectedScenes猜其他窗口。
 - iPhone亮度只接受实际宿主scene的main screen；原setter捕获并恢复原亮度，手势复用setter和实际readback百分比。不修改系统设置、外接屏或其他app窗口。iPad旧路径保留。

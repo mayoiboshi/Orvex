@@ -24,7 +24,7 @@ export function useAISubtitleSettings() {
   useEffect(() => {
     let active = true;
     if (!supported) return undefined;
-    void getAISubtitleState()
+    getAISubtitleState()
       .then(next => {
         if (active) setState(next);
       })

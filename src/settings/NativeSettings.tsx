@@ -174,7 +174,7 @@ export function NativeSettings(p: NativeSettingsProps) {
           options: PLAYBACK_RATES.map(value => ({id: String(value), title: `${value}×`, selected: preferences.rate === value}))},
         {id: 'fit', title: '默认画面适配', icon: 'aspectratio', value: ready ? preferences.fit === 'fill' ? '填满画面' : '完整显示' : '读取中…', detail: preferences.fit === 'fill' ? '填满画面可能裁切边缘。' : '', kind: 'action', disabled: !ready,
           options: [{id: 'full', title: '完整显示', selected: preferences.fit === 'full'}, {id: 'fill', title: '填满画面', selected: preferences.fit === 'fill'}]},
-        {id: 'externalSubtitleInfo', title: '外挂字幕', icon: 'captions.bubble', detail: '播放页可选择外置字幕；样式与同步设置尚未迁移。', value: '部分接入', kind: 'info'},
+        {id: 'externalSubtitleInfo', title: '字幕能力', icon: 'captions.bubble', detail: '支持内置/本地/搜索/AI 双字幕、实时样式、自定义字体与 ±10s 同步。', value: '已接入', kind: 'info'},
       ], announcement: issue, footer: issue || undefined},
       {id: 'home', title: '首页', group: '使用偏好', icon: 'sparkles', rows: [
         {id: 'continue', title: '显示继续观看', icon: 'clock', detail: '在首页显示可续播的视频。', kind: 'toggle', on: p.showContinue},
@@ -403,16 +403,16 @@ export function NativeSettings(p: NativeSettingsProps) {
   const modelJson = useMemo(() => JSON.stringify(categories), [categories]);
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
-    ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
-    ...Object.fromEntries(ai.state.models.map(model => [`aiModelDelete:${model.id}`, () => { void ai.deleteModel(model.id); }])),
-    ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { void ai.toggleDownloadModel(model.id); }])),
+    ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { ai.toggleDownloadModel(model.id).catch(() => {}); }])),
+    ...Object.fromEntries(ai.state.models.map(model => [`aiModelDelete:${model.id}`, () => { ai.deleteModel(model.id).catch(() => {}); }])),
+    ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { ai.toggleDownloadModel(model.id).catch(() => {}); }])),
     ...Object.fromEntries(
       ai.state.translationModels
         .filter(model => model.id !== 'apple-system')
-        .map(model => [`aiTranslationModelDelete:${model.id}`, () => { void ai.deleteModel(model.id); }]),
+        .map(model => [`aiTranslationModelDelete:${model.id}`, () => { ai.deleteModel(model.id).catch(() => {}); }]),
     ),
-    aiClearSubtitles: () => { void ai.clearCachedSubtitles(); },
-    aiClearModels: () => { void ai.clearModels(); },
+    aiClearSubtitles: () => { ai.clearCachedSubtitles().catch(() => {}); },
+    aiClearModels: () => { ai.clearModels().catch(() => {}); },
   };
   const selects: Record<string, (optionId: string) => void> = {
     theme: optionId => {
@@ -432,19 +432,19 @@ export function NativeSettings(p: NativeSettingsProps) {
       if (optionId === 'full' || optionId === 'fill') update({fit: optionId as VideoFit});
     },
     aiModel: optionId => {
-      void ai.selectModel(optionId);
+      ai.selectModel(optionId).catch(() => {});
     },
     aiTranslationModel: optionId => {
-      void ai.selectTranslationModel(optionId);
+      ai.selectTranslationModel(optionId).catch(() => {});
     },
     aiOutputMode: optionId => {
       if (optionId === 'bilingual' || optionId === 'chinese' || optionId === 'original') {
-        void ai.selectOutputMode(optionId as AISubtitleOutputMode);
+        ai.selectOutputMode(optionId as AISubtitleOutputMode).catch(() => {});
       }
     },
     aiMirrorSource: optionId => {
       if (optionId === 'hf-mirror' || optionId === 'huggingface') {
-        void ai.selectMirrorSource(optionId as AISubtitleMirrorSource);
+        ai.selectMirrorSource(optionId as AISubtitleMirrorSource).catch(() => {});
       }
     },
   };

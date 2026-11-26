@@ -1,6 +1,6 @@
 # Orvex RN 设计规范（Orvex Glass V2）
 
-更新日期：2026-11-22。本规范已随 `design-language-v2` 合入 `main` 并完成双真机验收，现行视觉令牌单一真源位于 [designTokens.ts](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/src/ui/designTokens.ts)，基础容器位于 [surfaces.tsx](file:///Users/wanzhenyu/AntiGravityProjects/orvex_rn/src/ui/surfaces.tsx)。
+更新日期：2026-11-26。本规范已随 `design-language-v2` 合入 `main` 并完成双真机验收，现行视觉令牌单一真源位于 [designTokens.ts](../src/ui/designTokens.ts)，基础容器与 V2 Chrome 原语位于 [surfaces.tsx](../src/ui/surfaces.tsx) 与 [V2Chrome.tsx](../src/ui/V2Chrome.tsx)（`PageHeaderV2`、`TopActionCapsule`、`SegmentedControlV2`、`FilterChipV2`、`GroupedListV2`）；原生玻璃组件 [OrvexGlassSurface.tsx](../src/native/OrvexGlassSurface.tsx) 支持 `dark` 浅/深着色契约。
 
 ## Liquid Glass 分层铁律
 
@@ -19,7 +19,7 @@
 
 ## iPhone 与 iPad
 
-- iPhone 优先单手触控、底部浮动原生标签栏、标签栏上方胶囊迷你播放器；播放器保留既有竖屏 V1（贴边 16:9 舞台 + 下方目录队列）与横屏 V2（Clear 玻璃控条 + 底部缩略图选集栏）。
+- iPhone 优先单手触控、底部浮动原生标签栏、标签栏上方胶囊迷你播放器；播放器保留既有竖屏 V1（贴边 16:9 舞台 + 下方目录队列）与横屏 V2（无独立按钮玻璃的纯平控件栏防止 iOS 26 闪烁 + 底部缩略图选集栏 + 暗色质感统一二层菜单卡片）。
 - iPad 使用顶部悬浮标签栏、宽松的多列网格与左右分栏播放页，按实际窗口宽度适配而不写死固定尺寸。
 
 ## 视觉验收

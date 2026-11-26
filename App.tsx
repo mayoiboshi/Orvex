@@ -1644,10 +1644,8 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
           }}>
           <ThumbnailVisibilityViewport scrollable
             style={styles.tabContentLayer}
-            contentContainerStyle={[styles.content, {
-              paddingTop: 0,
+            contentContainerStyle={[styles.content, styles.contentFullWidthFlush, {
               paddingBottom: sourceHiddenForPlayer ? Math.max(insets.bottom, 28) : sourceBottomInset + 24,
-              paddingHorizontal: 0,
             }]}
             showsVerticalScrollIndicator={false}>
             <WorkDetailPage work={selectedWork} dark={dark} foreground={foreground} secondary={secondary} accent={accent}
@@ -1659,8 +1657,8 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
             pointerEvents="box-none"
             style={[
               styles.workDetailFloatingBar,
+              wide ? styles.workDetailFloatingBarWide : {top: Math.max(insets.top + 8, 54)},
               {
-                top: wide ? 26 : Math.max(insets.top + 8, 54),
                 left: pageInset,
                 right: pageInset,
               },
@@ -2195,10 +2193,10 @@ function LibraryPage({
                           setBrowsingPath('');
                         }
                       }}
-                      style={{minHeight: 54, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12}}
+                      style={styles.folderRootV2Row}
                     >
                       <GroupedRowIcon symbolName="folder" dark={dark} destructive={issue} />
-                      <View style={{flex: 1, minWidth: 0, gap: 2}}>
+                      <View style={styles.folderRootCopy}>
                         <Text numberOfLines={1} style={[styles.settingLabel, {color: foreground}]}>{root.name}</Text>
                         <Text numberOfLines={1} style={[styles.bodyText, {color: issue ? theme.danger : secondary}]}>
                           {issue ? root.issue : `${count} 个视频`}
@@ -4083,7 +4081,13 @@ function TabButton({
       accessibilityLabel={item.label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.tabButton, wide && styles.tabButtonWide, {overflow: 'hidden'}, selected && { backgroundColor: fillColor, borderRadius: wide ? 20 : 28 }]}
+      style={[
+        styles.tabButton,
+        styles.tabButtonOverflow,
+        wide && styles.tabButtonWide,
+        selected && (wide ? styles.tabButtonWideSelected : styles.tabButtonCompactSelected),
+        selected && {backgroundColor: fillColor},
+      ]}
     >
       <OrvexSymbol
         accessibilityElementsHidden
