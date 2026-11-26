@@ -177,8 +177,12 @@ test('online subtitle search supports both primary and secondary slots and uses 
   const selectOnline = method('- (void)selectOnlineSubtitleItem:');
   expect(selectOnline).toContain('OrvexOnlineSubtitleDownload');
   expect(selectOnline).toContain('_pendingSubtitleRoute = @"online"');
-  expect(selectOnline).toContain('_pendingSubtitleRemember = (owner->_subtitleSlotIndex == 0)');
+  expect(selectOnline).toContain('_pendingSubtitleSlotIndex = targetSlot');
+  expect(selectOnline).toContain('_pendingSubtitleRemember = (targetSlot == 0)');
   expect(selectOnline).toContain('importExternalSubtitleAtURL:fileURL directoryScope:nil');
+  expect(serviceHeader).toContain('OrvexOnlineSubtitleSecureURL');
+  expect(serviceHeader).toContain('isEqualToString:@"https"');
+  expect(serviceHeader).not.toContain('[scheme isEqualToString:@"http"]');
 });
 
 test('in-player rate, audio, and settings popovers match dark-card style language', () => {
@@ -195,4 +199,5 @@ test('in-player rate, audio, and settings popovers match dark-card style languag
   ]) {
     expect(popover).toContain(token);
   }
+  expect(source).toContain('rateValue >= 0.249 && rateValue <= 4.001');
 });

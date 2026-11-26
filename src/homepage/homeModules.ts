@@ -33,7 +33,8 @@ export function homeMediaType(subject: AnimeSubject | null): HomeFilters['type']
 export function isMeaningfulHomePlayback(record: PlaybackRecord): boolean {
   return Number.isFinite(record.updatedAtMs) && record.updatedAtMs > 0 &&
     Number.isFinite(record.durationMs) && record.durationMs > 0 &&
-    Number.isFinite(record.positionMs) && record.positionMs > 0 && record.positionMs <= record.durationMs;
+    (record.completed === true ||
+      (Number.isFinite(record.positionMs) && record.positionMs > 0 && record.positionMs <= record.durationMs));
 }
 function validScore(subject: AnimeSubject | null): number | null {
   const score = subject?.score;
@@ -57,7 +58,7 @@ export function projectHomeModules(
   const works = buildRecentWorks(available, records, available.length, options);
   const fileMatches = (file: ImportedMedia, filters: HomeFilters) => {
     const record = started.get(file.id);
-    const watched = !record ? 'unwatched' : record.positionMs === record.durationMs ? 'completed' : 'watching';
+    const watched = !record ? 'unwatched' : (record.completed || record.positionMs === record.durationMs) ? 'completed' : 'watching';
     return (filters.source === 'all' || filters.source === (file.sourceKind === 'folder' ? 'folder' : 'file')) &&
       (filters.type === 'all' || filters.type === homeMediaType(getConfirmedAnimeSubject(file, records))) &&
       (filters.watched === 'all' || filters.watched === watched);

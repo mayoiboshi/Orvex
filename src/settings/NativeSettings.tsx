@@ -420,8 +420,8 @@ export function NativeSettings(p: NativeSettingsProps) {
     },
     reopen: optionId => {
       if (optionId === 'resume' || optionId === 'ask' || optionId === 'restart') {
-        p.onReopenBehaviorChange(optionId);
         update({reopen: optionId});
+        p.onReopenBehaviorChange(optionId);
       }
     },
     rate: optionId => {
@@ -451,8 +451,8 @@ export function NativeSettings(p: NativeSettingsProps) {
   const toggles: Record<string, (value: boolean) => void> = {
     miniPlayer: p.onMiniPlayerEnabledChange,
     transparency: p.onReduceTransparencyChange, continue: p.onShowContinueChange, automatic: p.onAutomaticMetadataChange,
-    gestures: value => {p.onTouchGesturesChange(value); update({touchGestures: value});},
-    autoNext: value => {p.onAutoNextChange(value); update({autoNext: value});},
+    gestures: value => {update({touchGestures: value}); p.onTouchGesturesChange(value);},
+    autoNext: value => {update({autoNext: value}); p.onAutoNextChange(value);},
   };
   return <NativeSettingsView testID="native-settings" style={styles.fill} modelJson={modelJson} dark={p.dark}
     reduceTransparency={p.reduceTransparency || p.systemReduceTransparency} bottomInset={p.bottomInset} detailBottomInset={p.detailBottomInset}

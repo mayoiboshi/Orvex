@@ -4,6 +4,7 @@ test('playlist captions derive only known history without modifying it', () => {
   expect(playbackHistoryCaption('a', [])).toBe('未播放');
   expect(playbackHistoryCaption('a', [row])).toBe('观看中');
   expect(playbackHistoryCaption('a', [{...row, positionMs: 100}])).toBe('已观看');
+  expect(playbackHistoryCaption('a', [{...row, positionMs: 0, completed: true}])).toBe('已观看');
   expect(playbackHistoryCaption('a', [{...row, positionMs: 0}])).toBe('未播放');
   expect(playbackHistoryCaption('a', [{...row, durationMs: NaN}])).toBe('');
   expect(playbackHistoryCaption('a', [{...row, updatedAtMs: NaN}])).toBe('');

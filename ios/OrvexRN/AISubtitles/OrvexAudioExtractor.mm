@@ -32,6 +32,17 @@ static void OrvexWriteWAVHeader(uint8_t header[44], uint32_t pcmBytes)
   memcpy(header + 40, &pcmBytes, 4);
 }
 
+static NSInteger OrvexParseAudioTrackIndex(NSString * _Nullable audioTrackId)
+{
+  if (![audioTrackId hasPrefix:@"idx:"]) return -1;
+  NSString *suffix = [audioTrackId substringFromIndex:4];
+  if (suffix.length == 0 ||
+      [suffix rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location != NSNotFound) {
+    return -1;
+  }
+  return suffix.integerValue;
+}
+
 static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
 {
   return [NSError errorWithDomain:@"OrvexAudioExtractor"
@@ -124,6 +135,7 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
 
 + (nullable NSURL *)tryExtractWithAVFoundationFromURL:(NSURL *)videoURL
                                          destination:(NSURL *)wavURL
+                                        audioTrackId:(nullable NSString *)audioTrackId
                                          isCancelled:(BOOL (^)(void))isCancelled
                                             progress:(void (^ _Nullable)(double progress))progress
 {
@@ -138,7 +150,16 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
     dispatch_semaphore_signal(tracksSem);
   }];
   dispatch_semaphore_wait(tracksSem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)));
-  if (audioTracks.count != 1) {
+  if (audioTracks.count == 0) {
+    return nil;
+  }
+  NSInteger requestedIndex = OrvexParseAudioTrackIndex(audioTrackId);
+  NSArray<AVAssetTrack *> *selectedTracks = nil;
+  if (requestedIndex >= 0 && (NSUInteger)requestedIndex < audioTracks.count) {
+    selectedTracks = @[audioTracks[(NSUInteger)requestedIndex]];
+  } else if (audioTrackId.length == 0 && audioTracks.count == 1) {
+    selectedTracks = audioTracks;
+  } else {
     return nil;
   }
 
@@ -158,7 +179,7 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
     AVLinearPCMIsBigEndianKey: @NO,
     AVLinearPCMIsNonInterleaved: @NO,
   };
-  AVAssetReaderAudioMixOutput *output = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:audioTracks audioSettings:settings];
+  AVAssetReaderAudioMixOutput *output = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:selectedTracks audioSettings:settings];
   output.alwaysCopiesSampleData = NO;
   if (![reader canAddOutput:output]) return nil;
   [reader addOutput:output];
@@ -248,8 +269,11 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
   [media addOption:@":no-spu"];
   [media addOption:@":no-sout-video"];
   [media addOption:@":no-sout-spu"];
-  if (audioTrackId.length > 0 &&
-      [audioTrackId rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound) {
+  NSInteger requestedIndex = OrvexParseAudioTrackIndex(audioTrackId);
+  if (requestedIndex >= 0) {
+    [media addOption:[NSString stringWithFormat:@":audio-track=%ld", (long)requestedIndex]];
+  } else if (audioTrackId.length > 0 &&
+             [audioTrackId rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound) {
     [media addOption:[@":audio-track-id=" stringByAppendingString:audioTrackId]];
   }
   [media addOption:[@":sout=" stringByAppendingString:sout]];
@@ -334,6 +358,7 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
 
     NSURL *fast = [self tryExtractWithAVFoundationFromURL:videoURL
                                               destination:wavURL
+                                             audioTrackId:audioTrackId
                                               isCancelled:isCancelled
                                                  progress:progress];
     if (fast != nil) return fast;

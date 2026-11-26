@@ -42,6 +42,69 @@ static inline OrvexSubtitleStyle OrvexSubtitleStyleDefaults(void)
   return style;
 }
 
+static inline NSURL * _Nullable OrvexSubtitleCustomFontsDirectory(void)
+{
+  NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+  if (!docs) return nil;
+  NSURL *dir = [docs URLByAppendingPathComponent:@"SubtitleFonts" isDirectory:YES];
+  [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return dir;
+}
+
+static inline NSString * _Nullable OrvexSubtitleSanitizedFontFileName(NSString * _Nullable name)
+{
+  if (name.length == 0 || [name containsString:@"/"] || [name containsString:@"\\"] ||
+      [name isEqualToString:@"."] || [name isEqualToString:@".."]) {
+    return nil;
+  }
+  NSString *ext = name.pathExtension.lowercaseString;
+  if (![@[@"ttf", @"otf", @"ttc"] containsObject:ext]) return nil;
+  return name;
+}
+
+static inline NSString *OrvexSubtitleResolveFontPath(NSString * _Nullable rawPath)
+{
+  if (rawPath.length == 0) return @"";
+  NSString *notoPath = [NSBundle.mainBundle pathForResource:@"NotoSansCJKsc-Regular" ofType:@"otf" inDirectory:@"Fonts"];
+  if ([rawPath isEqualToString:@"BundleFonts/NotoSansCJKsc-Regular.otf"] ||
+      (notoPath.length > 0 && [rawPath isEqualToString:notoPath])) {
+    return (notoPath.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:notoPath]) ? notoPath : @"";
+  }
+  NSURL *fontsDir = OrvexSubtitleCustomFontsDirectory();
+  if (!fontsDir) return @"";
+  NSString *fileName = nil;
+  if ([rawPath hasPrefix:@"SubtitleFonts/"]) {
+    fileName = OrvexSubtitleSanitizedFontFileName([rawPath substringFromIndex:[@"SubtitleFonts/" length]]);
+  } else {
+    NSURL *candidateURL = [[NSURL fileURLWithPath:rawPath] URLByStandardizingPath];
+    NSURL *stdDir = [fontsDir URLByStandardizingPath];
+    NSString *dirPath = stdDir.path;
+    if (dirPath.length > 0 && ![dirPath hasSuffix:@"/"]) dirPath = [dirPath stringByAppendingString:@"/"];
+    if ([candidateURL.path hasPrefix:dirPath] || [rawPath containsString:@"/Documents/SubtitleFonts/"]) {
+      fileName = OrvexSubtitleSanitizedFontFileName(candidateURL.lastPathComponent);
+    }
+  }
+  if (fileName.length == 0) return @"";
+  NSURL *resolved = [[fontsDir URLByAppendingPathComponent:fileName isDirectory:NO] URLByStandardizingPath];
+  NSURL *stdDir = [fontsDir URLByStandardizingPath];
+  NSString *dirPrefix = stdDir.path;
+  if (dirPrefix.length > 0 && ![dirPrefix hasSuffix:@"/"]) dirPrefix = [dirPrefix stringByAppendingString:@"/"];
+  if (![resolved.path hasPrefix:dirPrefix]) return @"";
+  return [NSFileManager.defaultManager isReadableFileAtPath:resolved.path] ? resolved.path : @"";
+}
+
+static inline NSString * _Nullable OrvexSubtitlePortableFontPath(NSString * _Nullable rawPath)
+{
+  NSString *resolved = OrvexSubtitleResolveFontPath(rawPath);
+  if (resolved.length == 0) return nil;
+  NSString *notoPath = [NSBundle.mainBundle pathForResource:@"NotoSansCJKsc-Regular" ofType:@"otf" inDirectory:@"Fonts"];
+  if (notoPath.length > 0 && [resolved isEqualToString:notoPath]) {
+    return @"BundleFonts/NotoSansCJKsc-Regular.otf";
+  }
+  NSString *fileName = OrvexSubtitleSanitizedFontFileName(resolved.lastPathComponent);
+  return fileName.length > 0 ? [@"SubtitleFonts/" stringByAppendingString:fileName] : nil;
+}
+
 static inline NSString *OrvexSubtitleStyleLoadFontName(void)
 {
   NSString *val = [NSUserDefaults.standardUserDefaults stringForKey:OrvexSubtitleStyleFontNameKey];
@@ -51,7 +114,7 @@ static inline NSString *OrvexSubtitleStyleLoadFontName(void)
 static inline NSString *OrvexSubtitleStyleLoadFontPath(void)
 {
   NSString *val = [NSUserDefaults.standardUserDefaults stringForKey:OrvexSubtitleStyleFontPathKey];
-  return [val isKindOfClass:NSString.class] ? val : @"";
+  return [val isKindOfClass:NSString.class] ? OrvexSubtitleResolveFontPath(val) : @"";
 }
 
 static inline void OrvexSubtitleStyleSaveFont(NSString * _Nullable fontName, NSString * _Nullable fontPath)
@@ -62,8 +125,9 @@ static inline void OrvexSubtitleStyleSaveFont(NSString * _Nullable fontName, NSS
   } else {
     [defaults removeObjectForKey:OrvexSubtitleStyleFontNameKey];
   }
-  if (fontPath.length > 0) {
-    [defaults setObject:fontPath forKey:OrvexSubtitleStyleFontPathKey];
+  NSString *portable = OrvexSubtitlePortableFontPath(fontPath);
+  if (portable.length > 0) {
+    [defaults setObject:portable forKey:OrvexSubtitleStyleFontPathKey];
   } else {
     [defaults removeObjectForKey:OrvexSubtitleStyleFontPathKey];
   }
@@ -151,15 +215,6 @@ static inline NSInteger OrvexSubtitleMarginPixelsForPercent(NSInteger percent)
   CGFloat shortSide = MIN(native.width, native.height);
   CGFloat maxPixels = shortSide >= 600.0 ? shortSide : 1080.0;
   return (NSInteger)llround((p / 100.0) * maxPixels);
-}
-
-static inline NSURL * _Nullable OrvexSubtitleCustomFontsDirectory(void)
-{
-  NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-  if (!docs) return nil;
-  NSURL *dir = [docs URLByAppendingPathComponent:@"SubtitleFonts" isDirectory:YES];
-  [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
-  return dir;
 }
 
 static inline NSString *OrvexSubtitleFontFamilyForFileURL(NSURL *url)
@@ -363,7 +418,6 @@ void orvex_vlc_set_live_subtitle_style(const orvex_live_subtitle_style_t *style)
 
 static inline void OrvexPushLiveSubtitleStyle(OrvexSubtitleStyle style)
 {
-  OrvexRegisterAllCustomSubtitleFonts();
   orvex_live_subtitle_style_t live;
   memset(&live, 0, sizeof(live));
   live.active = 1;

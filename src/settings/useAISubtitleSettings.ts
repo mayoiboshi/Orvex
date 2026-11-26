@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   cancelAISubtitleModelDownload,
   clearAllAISubtitleModels,
@@ -20,20 +20,27 @@ export function useAISubtitleSettings() {
   const [state, setState] = useState<AISubtitleRuntimeState>(() => defaultAISubtitleRuntimeState());
   const [actionIssue, setActionIssue] = useState('');
   const supported = hasNativeAISubtitlesModule();
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     let active = true;
-    if (!supported) return undefined;
+    if (!supported) {
+      return () => {
+        mountedRef.current = false;
+      };
+    }
     getAISubtitleState()
       .then(next => {
-        if (active) setState(next);
+        if (active && mountedRef.current) setState(next);
       })
       .catch(() => {});
     const unsubscribe = subscribeAISubtitleState(next => {
-      if (active) setState(next);
+      if (active && mountedRef.current) setState(next);
     });
     return () => {
       active = false;
+      mountedRef.current = false;
       unsubscribe();
     };
   }, [supported]);
@@ -42,9 +49,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await setAISubtitlePreferences({modelId});
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '切换 AI 模型失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '切换 AI 模型失败');
     }
   }, []);
 
@@ -52,9 +59,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await setAISubtitlePreferences({translationModelId});
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '切换翻译引擎失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '切换翻译引擎失败');
     }
   }, []);
 
@@ -62,9 +69,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await setAISubtitlePreferences({outputMode});
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '切换输出模式失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '切换输出模式失败');
     }
   }, []);
 
@@ -72,9 +79,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await setAISubtitlePreferences({sourceLanguage});
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '切换识别语言失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '切换识别语言失败');
     }
   }, []);
 
@@ -82,9 +89,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await setAISubtitlePreferences({mirrorSource});
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '切换下载源失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '切换下载源失败');
     }
   }, []);
 
@@ -96,22 +103,30 @@ export function useAISubtitleSettings() {
       const target = asrTarget ?? transTarget;
       if (!target) return;
       if (target.status === 'downloading') {
-        const next = await cancelAISubtitleModelDownload(modelId);
-        setState(next);
+        try {
+          const next = await cancelAISubtitleModelDownload(modelId);
+          if (mountedRef.current) setState(next);
+        } catch (e) {
+          if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '取消下载失败');
+        }
         return;
       }
       if (target.status === 'downloaded') {
-        const next = await setAISubtitlePreferences(
-          transTarget ? {translationModelId: modelId} : {modelId},
-        );
-        setState(next);
+        try {
+          const next = await setAISubtitlePreferences(
+            transTarget ? {translationModelId: modelId} : {modelId},
+          );
+          if (mountedRef.current) setState(next);
+        } catch (e) {
+          if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '切换模型失败');
+        }
         return;
       }
       try {
         const next = await downloadAISubtitleModel(modelId);
-        setState(next);
+        if (mountedRef.current) setState(next);
       } catch (e) {
-        setActionIssue(e instanceof Error ? e.message : '模型下载失败，可尝试切换下载源');
+        if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '模型下载失败，可尝试切换下载源');
       }
     },
     [state.models, state.translationModels],
@@ -121,9 +136,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await deleteAISubtitleModel(modelId);
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '删除模型失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '删除模型失败');
     }
   }, []);
 
@@ -131,9 +146,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await clearAllAISubtitleModels();
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '清理模型失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '清理模型失败');
     }
   }, []);
 
@@ -141,9 +156,9 @@ export function useAISubtitleSettings() {
     setActionIssue('');
     try {
       const next = await clearCachedAISubtitles();
-      setState(next);
+      if (mountedRef.current) setState(next);
     } catch (e) {
-      setActionIssue(e instanceof Error ? e.message : '清空 AI 字幕缓存失败');
+      if (mountedRef.current) setActionIssue(e instanceof Error ? e.message : '清空 AI 字幕缓存失败');
     }
   }, []);
 
