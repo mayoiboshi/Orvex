@@ -1705,6 +1705,21 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
 {
   [super layoutSubviews];
   _glassView.frame = self.bounds;
+  CGFloat radius = self.layer.cornerRadius > 0 ? self.layer.cornerRadius : self.superview.layer.cornerRadius;
+  CGFloat maxRadius = MIN(CGRectGetWidth(self.bounds), CGRectGetHeight(self.bounds)) * 0.5;
+  if (maxRadius > 0) {
+    if (@available(iOS 26.0, *)) {
+      if (radius >= maxRadius - 0.5) {
+        _glassView.cornerConfiguration = [UICornerConfiguration capsuleConfiguration];
+      } else if (radius > 0) {
+        _glassView.cornerConfiguration = [UICornerConfiguration configurationWithRadius:[UICornerRadius fixedRadius:radius]];
+      }
+    } else if (radius > 0) {
+      _glassView.layer.cornerRadius = MIN(radius, maxRadius);
+      _glassView.layer.cornerCurve = kCACornerCurveContinuous;
+      _glassView.clipsToBounds = YES;
+    }
+  }
   if (self.subviews.count > 1 && self.subviews.lastObject == _glassView) {
     [self sendSubviewToBack:_glassView];
   }

@@ -2045,12 +2045,11 @@ function LibraryPage({
   return (
     <View style={styles.pageBody}>
       <View testID="library-search-options-row" style={styles.librarySearchOptionsRow}>
-        <View testID="library-search-field" style={[styles.searchField, styles.librarySearchGrow, styles.librarySearchField]}
+        <View testID="library-search-field" style={[styles.searchField, styles.librarySearchGrow, styles.librarySearchField, {backgroundColor: dark ? theme.surfaceSecondary : theme.fill}]}
           onLayout={event => {
             const height = event.nativeEvent.layout.height;
             if (Number.isFinite(height)) setLibrarySearchRowSize(Math.max(librarySearchMenuMinSize, height));
           }}>
-          <OrvexGlassSurface style={StyleSheet.absoluteFill} />
           <OrvexSymbol
             accessibilityElementsHidden
             importantForAccessibility="no"
@@ -3977,6 +3976,8 @@ function PlayerFolderBrowser({
       </Pressable>
     </View> : null}
   </View>;
+  const theme = getOrvexTheme(dark);
+  const controlFill = dark ? theme.surfaceSecondary : theme.fill;
   return (
     <View testID="player-detail-folder-browser" nativeID={projectionModelID} collapsable={false} style={[styles.playerFolderBrowser, sideBySide && styles.playerFolderBrowserWide, portraitChrome && styles.portraitPlayerInset]}>
       <View style={styles.playerFolderHeader}>
@@ -3988,8 +3989,7 @@ function PlayerFolderBrowser({
         ) : null}
       </View>
       <View testID="player-browser-tools" style={styles.playerBrowserTools}>
-        <View testID="player-browser-search-field" style={[styles.playerBrowserControl, styles.playerBrowserSearch]}>
-          <OrvexGlassSurface nativeID="orvex-glass-playlist-search" style={StyleSheet.absoluteFill} />
+        <View testID="player-browser-search-field" style={[styles.playerBrowserControl, styles.playerBrowserSearch, {backgroundColor: controlFill}]}>
           <OrvexSymbol accessibilityElementsHidden importantForAccessibility="no"
             symbolName="magnifyingglass" pointSize={18} weight={1} tintHex={secondary} style={styles.playerBrowserGlyph} />
           <TextInput testID="player-browser-search" accessibilityLabel="搜索播放列表" value={query}
@@ -4004,8 +4004,7 @@ function PlayerFolderBrowser({
         <Pressable testID="player-browser-unplayed" accessibilityRole="switch" accessibilityLabel="播放列表仅未播放"
           accessibilityHint="只显示没有播放记录的视频，保留文件夹入口" accessibilityState={{checked: onlyUnplayed}}
           onPress={() => setOnlyUnplayed(value => !value)}
-          style={[styles.playerBrowserControl, styles.playerBrowserFilter, onlyUnplayed && styles.unplayedFilterSelected]}>
-          <OrvexGlassSurface nativeID="orvex-glass-playlist-filter" style={StyleSheet.absoluteFill} />
+          style={[styles.playerBrowserControl, styles.playerBrowserFilter, {backgroundColor: onlyUnplayed ? theme.accentSoft : controlFill}]}>
           <Text style={[styles.unplayedFilterLabel, styles.playerBrowserFilterLabel, {color: onlyUnplayed ? accent : foreground}]}>仅未播放</Text>
           <OrvexSymbol accessibilityElementsHidden importantForAccessibility="no"
             symbolName={onlyUnplayed ? "checkmark.circle.fill" : "circle"} pointSize={16} weight={1}
