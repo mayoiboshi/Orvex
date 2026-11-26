@@ -2770,6 +2770,12 @@ static NSString *OrvexFormatRateValue(float rate)
   NSInteger _skipIntroTargetMs;
   BOOL _skipIntroTriggersNext;
   BOOL _skipIntroDismissedForSession;
+  BOOL _skipIntroStartedNearBeginning;
+  BOOL _skipIntroFallbackShown;
+  BOOL _skipIntroActiveIsFallback;
+  NSInteger _skipIntroShownChapterIndex;
+  NSTimeInterval _skipIntroAutoHideDeadline;
+  NSString *_skipIntroBaseTitle;
   OrvexScrubPreviewView *_scrubPreviewView;
   OrvexScrubPreviewEngine *_scrubPreviewEngine;
   OrvexSleepTimerMode _sleepTimerMode;
@@ -4999,6 +5005,9 @@ static NSString *OrvexFormatRateValue(float rate)
   }
   NSString *previousPage = _subtitlePanelPage;
   _subtitlePanelPage = page;
+  if (!_subtitleInventoryResolved) {
+    [self refreshEmbeddedSubtitleInventory];
+  }
   [self renderSubtitlePanel];
   if ([page isEqualToString:@"online"] && !_onlineSubtitleSearched && !_onlineSubtitleSearching) {
     [self searchOnlineSubtitlesWithQuery:nil];
@@ -5012,7 +5021,7 @@ static NSString *OrvexFormatRateValue(float rate)
     } completion:nil];
   }
   if (![previousPage isEqual:page]) {
-    NSArray *pages = @[@"local", @"online", @"ai", @"style"];
+    NSArray *pages = @[@"embedded", @"local", @"online", @"ai", @"style"];
     NSUInteger index = [pages indexOfObject:previousPage ?: @""];
     UIView *focus = [page isEqual:@"root"] ? [_controlPopoverGlass.contentView viewWithTag:100 + (index == NSNotFound ? 0 : index)] : [_subtitleChildGlass.contentView viewWithTag:200];
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, focus);
@@ -5029,9 +5038,9 @@ static NSString *OrvexFormatRateValue(float rate)
   CGFloat width = MIN(300, CGRectGetWidth(safe));
   CGFloat rowHeight = MAX(50, MIN(62, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize * 2.7));
   CGFloat slotHeaderHeight = 50.0;
-  NSArray *pages = @[@"local", @"online", @"ai", @"style"];
-  NSArray *titles = @[@"本地字幕", @"搜索字幕", @"AI 字幕", @"字幕设置"];
-  NSArray *symbols = @[@"folder", @"magnifyingglass", @"sparkles", @"textformat.size"];
+  NSArray *pages = @[@"embedded", @"local", @"online", @"ai", @"style"];
+  NSArray *titles = @[@"内嵌字幕", @"本地字幕", @"搜索字幕", @"AI 字幕", @"字幕设置"];
+  NSArray *symbols = @[@"text.bubble", @"folder", @"magnifyingglass", @"sparkles", @"textformat.size"];
 
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   [self reconcileActiveSubtitleSlots];
@@ -5082,9 +5091,23 @@ static NSString *OrvexFormatRateValue(float rate)
           ? [NSString stringWithFormat:@"%@ · 本地已保存", [OrvexAISubtitleBridge selectedModelTitle]]
           : [OrvexAISubtitleBridge selectedModelTitle]);
 
+  NSString *embeddedSubtitle = @"未检测到内嵌字幕";
+  if (!_subtitleInventoryResolved) {
+    embeddedSubtitle = @"正在读取字幕轨…";
+  } else if (currentSlotToken && _subtitleTrackFiles[currentSlotToken] == nil) {
+    for (NSDictionary *track in _embeddedSubtitleTracks ?: @[]) {
+      if ([track[@"id"] isEqual:currentSlotToken]) {
+        embeddedSubtitle = track[@"name"] ?: @"内嵌字幕已启用";
+        break;
+      }
+    }
+  } else if (_embeddedSubtitleTracks.count > 0) {
+    embeddedSubtitle = [NSString stringWithFormat:@"%lu 个可用轨道", (unsigned long)_embeddedSubtitleTracks.count];
+  }
+
   NSString *localSubtitle = @"扫描同目录或导入文件";
   if (!_subtitleInventoryResolved) {
-    localSubtitle = _subtitleParseRequested ? @"正在检测内置字幕…" : @"检测未完成，请重开菜单";
+    localSubtitle = @"正在读取字幕轨…";
   } else if (currentSlotToken && [mountedLocalTokens containsObject:currentSlotToken]) {
     localSubtitle = _subtitleTrackFiles[currentSlotToken][@"name"] ?: @"本地字幕已启用";
   } else if (_subtitleSmartMatching) {
@@ -5117,21 +5140,7 @@ static NSString *OrvexFormatRateValue(float rate)
     @"selected": @(!currentSlotOff),
     @"enabled": @YES,
   }];
-  for (NSDictionary *track in _embeddedSubtitleTracks ?: @[]) {
-    NSNumber *trackId = track[@"id"];
-    BOOL isCurrent = [trackId isEqual:currentSlotToken];
-    BOOL isOther = [trackId isEqual:otherSlotToken];
-    NSString *sub = isOther ? (_subtitleSlotIndex == 0 ? @"当前为副字幕" : @"当前为主字幕") : @"内置字幕";
-    [rootRows addObject:@{
-      @"title": track[@"name"] ?: @"内置字幕",
-      @"subtitle": sub,
-      @"symbol": @"text.bubble",
-      @"track": trackId,
-      @"selected": @(isCurrent),
-      @"enabled": @YES,
-    }];
-  }
-  NSArray<NSString *> *pageSubtitles = @[localSubtitle, onlineSubtitle, aiMenuSubtitle, styleSubtitle];
+  NSArray<NSString *> *pageSubtitles = @[embeddedSubtitle, localSubtitle, onlineSubtitle, aiMenuSubtitle, styleSubtitle];
   for (NSUInteger i = 0; i < pages.count; i++) {
     NSString *pageId = pages[i];
     BOOL enabled = [pageId isEqual:@"local"] ? [self subtitleExternalActionsAllowed] : (_player.media != nil);
@@ -5327,7 +5336,27 @@ static NSString *OrvexFormatRateValue(float rate)
   UIView *content = _subtitleChildGlass.contentView;
 
   NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
-  if ([_subtitlePanelPage isEqualToString:@"local"]) {
+  if ([_subtitlePanelPage isEqualToString:@"embedded"]) {
+    if (_embeddedSubtitleTracks.count == 0) {
+      [rows addObject:@{
+        @"title": _subtitleInventoryResolved ? @"当前视频未检测到内嵌字幕" : @"正在读取内嵌字幕轨…",
+        @"info": @YES,
+      }];
+    } else {
+      for (NSDictionary *track in _embeddedSubtitleTracks ?: @[]) {
+        NSNumber *trackId = track[@"id"];
+        BOOL isCurrent = [trackId isEqual:currentSlotToken];
+        BOOL isOther = [trackId isEqual:otherSlotToken];
+        NSString *suffix = isOther ? (_subtitleSlotIndex == 0 ? @"（副字幕使用中）" : @"（主字幕使用中）") : @"";
+        [rows addObject:@{
+          @"title": [NSString stringWithFormat:@"%@%@", track[@"name"] ?: @"内嵌字幕", suffix],
+          @"track": trackId,
+          @"selected": @(isCurrent),
+        }];
+      }
+    }
+    [rows addObject:@{@"title": @"重新检测内嵌字幕", @"action": @"rescanEmbedded"}];
+  } else if ([_subtitlePanelPage isEqualToString:@"local"]) {
     for (NSNumber *token in mountedLocalTokens) {
       NSDictionary *file = _subtitleTrackFiles[token];
       BOOL isCur = [token isEqual:currentSlotToken];
@@ -5450,7 +5479,7 @@ static NSString *OrvexFormatRateValue(float rate)
   CGFloat targetChildWidth = useStyleWidth ? 316.0 : (width + 16.0);
   CGFloat childWidth = MIN(targetChildWidth, childRight - CGRectGetMinX(safe));
   CGFloat childX = childRight - childWidth;
-  NSUInteger rootPageRowIndex = 1 + _embeddedSubtitleTracks.count + pageIndex;
+  NSUInteger rootPageRowIndex = 1 + pageIndex;
   CGFloat childY = rootY + slotHeaderHeight + 6 + rootPageRowIndex * rowHeight - parentScroll.contentOffset.y;
   childY = MIN(MAX(childY, CGRectGetMinY(safe)), CGRectGetMaxY(safe) - height);
   _subtitleChildGlass.frame = CGRectMake(childX, childY, childWidth, height);
@@ -5460,7 +5489,7 @@ static NSString *OrvexFormatRateValue(float rate)
   back.accessibilityIdentifier = @"subtitle-child-collapse";
   back.frame = CGRectMake(6, 3, width - 12, 44);
   UIButtonConfiguration *header = [UIButtonConfiguration plainButtonConfiguration];
-  BOOL showSlotSuffix = ([_subtitlePanelPage isEqual:@"local"] || [_subtitlePanelPage isEqual:@"online"] || [_subtitlePanelPage isEqual:@"ai"]);
+  BOOL showSlotSuffix = ([_subtitlePanelPage isEqual:@"embedded"] || [_subtitlePanelPage isEqual:@"local"] || [_subtitlePanelPage isEqual:@"online"] || [_subtitlePanelPage isEqual:@"ai"]);
   NSString *headerTitle = isStyleSubPage
       ? ([_subtitlePanelPage isEqualToString:@"textColor"] ? @"文字颜色"
          : ([_subtitlePanelPage isEqualToString:@"outlineColor"] ? @"描边颜色" : @"自定义字体"))
@@ -6073,7 +6102,7 @@ static NSString *OrvexFormatRateValue(float rate)
     button.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
     [button setTitleColor:([row[@"destructive"] boolValue] ? UIColor.systemRedColor : OrvexSubtitleForeground(NO)) forState:UIControlStateNormal];
     if ([row[@"destructive"] boolValue]) [button setTitleColor:UIColor.tertiaryLabelColor forState:UIControlStateDisabled];
-    button.accessibilityIdentifier = [@"subtitle-child-" stringByAppendingString:row[@"onlineItem"] ? ([@"online-" stringByAppendingString:row[@"onlineItem"][@"id"] ?: @"item"]) : (row[@"candidate"] ?: row[@"action"] ?: row[@"page"] ?: @"info")];
+    button.accessibilityIdentifier = [@"subtitle-child-" stringByAppendingString:row[@"onlineItem"] ? ([@"online-" stringByAppendingString:row[@"onlineItem"][@"id"] ?: @"item"]) : (row[@"track"] ? [NSString stringWithFormat:@"track-%@", row[@"track"]] : (row[@"candidate"] ?: row[@"action"] ?: row[@"page"] ?: @"info"))];
     if (row[@"candidate"]) {
       UIButtonConfiguration *candidate = [UIButtonConfiguration plainButtonConfiguration];
       candidate.title = [NSString stringWithFormat:@"%@%@%@", prefix, [row[@"recommended"] boolValue] ? @"推荐 · " : @"", label];
@@ -6114,6 +6143,15 @@ static NSString *OrvexFormatRateValue(float rate)
       else if ([row[@"action"] isEqualToString:@"onlineSearch"]) [owner searchOnlineSubtitlesWithQuery:nil];
       else if ([row[@"action"] isEqualToString:@"onlineConfigAssrt"]) [owner promptOnlineSubtitleAssrtToken];
       else if ([row[@"action"] isEqualToString:@"scan"]) [owner scanSubtitleDirectory];
+      else if ([row[@"action"] isEqualToString:@"rescanEmbedded"]) {
+        owner->_subtitleInventoryResolved = NO;
+        owner->_embeddedSubtitleTracks = nil;
+        owner->_subtitleParseRequested = NO;
+        owner->_subtitleParseAttempts = 0;
+        owner->_subtitleParseRetryAfter = 0;
+        [owner refreshEmbeddedSubtitleInventory];
+        [owner renderSubtitlePanel];
+      }
       else if ([row[@"action"] isEqualToString:@"import"]) [owner requestOverlayControl:@"externalSubtitlePick" value:@""];
       else if ([row[@"action"] isEqualToString:@"cycleFontScale"]) {
         NSArray<NSNumber *> *scales = @[@0.75, @0.85, @1.0, @1.2, @1.4, @1.6];
@@ -8343,6 +8381,13 @@ static NSString *OrvexFormatRateValue(float rate)
 
 - (void)updateSkipIntroButtonState
 {
+  NSTimeInterval now = CACurrentMediaTime();
+  if (_skipIntroBaseTitle.length > 0 && _skipIntroAutoHideDeadline > 0 && now >= _skipIntroAutoHideDeadline) {
+    _skipIntroBaseTitle = nil;
+    _skipIntroAutoHideDeadline = 0;
+    _skipIntroActiveIsFallback = NO;
+    _skipIntroButton.hidden = YES;
+  }
   if (_player == nil || _player.media == nil || _naturalEndReached ||
       _controlsLocked || _isSeeking || _controlPopover != nil || _episodePickerOverlay != nil) {
     _skipIntroButton.hidden = YES;
@@ -8355,7 +8400,6 @@ static NSString *OrvexFormatRateValue(float rate)
     return;
   }
 
-  NSTimeInterval now = CACurrentMediaTime();
   if (_cachedChapterPlayer != _player || _cachedChapterMedia != _player.media ||
       (_cachedChapters.count == 0 && now - _lastChapterScanAt >= 2.0)) {
     _cachedChapterPlayer = _player;
@@ -8364,32 +8408,60 @@ static NSString *OrvexFormatRateValue(float rate)
     _lastChapterScanAt = now;
   }
 
-  NSString *buttonTitle = nil;
+  NSString *baseTitle = nil;
   NSInteger targetMs = -1;
   BOOL triggerNext = NO;
+  BOOL isFallbackCandidate = NO;
+  NSInteger triggeredChapterIndex = NSNotFound;
 
   if (_cachedChapters.count > 0) {
     OrvexChapterInfo *current = OrvexChapterAtMilliseconds(_cachedChapters, curMs);
-    if (current != nil && current.kind == OrvexChapterKindOP) {
+    NSUInteger currentIdx = current ? [_cachedChapters indexOfObject:current] : NSNotFound;
+    if (current != nil && currentIdx != NSNotFound && current.kind == OrvexChapterKindOP) {
       NSInteger chapterEndMs = current.durationMs > 0 ? (current.startMs + current.durationMs) : -1;
       if (chapterEndMs > curMs + 2000 && chapterEndMs < durationMs - 1000) {
-        buttonTitle = @"跳过片头";
-        targetMs = chapterEndMs;
+        BOOL alreadyCounting = (!_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
+                                _skipIntroShownChapterIndex == (NSInteger)currentIdx &&
+                                now < _skipIntroAutoHideDeadline);
+        BOOL freshEligible = (_skipIntroShownChapterIndex != (NSInteger)currentIdx) &&
+            ((_skipIntroStartedNearBeginning && curMs <= 25000) ||
+             (current.startMs > 15000 && curMs - current.startMs <= 15000));
+        if (alreadyCounting || freshEligible) {
+          baseTitle = @"跳过片头";
+          targetMs = chapterEndMs;
+          triggeredChapterIndex = (NSInteger)currentIdx;
+        }
       }
-    } else if (current != nil && current.kind == OrvexChapterKindED) {
+    } else if (current != nil && currentIdx != NSNotFound && current.kind == OrvexChapterKindED) {
       NSInteger chapterEndMs = current.durationMs > 0 ? (current.startMs + current.durationMs) : durationMs;
+      BOOL canSkipED = NO;
+      NSString *edTitle = nil;
       if (chapterEndMs < durationMs - 3000 && chapterEndMs > curMs + 2000) {
-        buttonTitle = @"跳过片尾";
+        edTitle = @"跳过片尾";
         targetMs = chapterEndMs;
+        canSkipED = YES;
       } else if (_episodeQueueItems.count > 1 && [_episodeQueueSessionId isEqualToString:_sessionId] &&
                  _episodeQueueCurrentIndex < (NSInteger)_episodeQueueItems.count - 1) {
-        buttonTitle = @"跳过片尾 · 下一集";
+        edTitle = @"跳过片尾 · 下一集";
         triggerNext = YES;
+        canSkipED = YES;
+      }
+      if (canSkipED) {
+        BOOL alreadyCounting = (!_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
+                                _skipIntroShownChapterIndex == (NSInteger)currentIdx &&
+                                now < _skipIntroAutoHideDeadline);
+        BOOL resumedInsideED = (_startPositionMs > current.startMs && curMs - _startPositionMs < 15000);
+        BOOL freshEligible = (_skipIntroShownChapterIndex != (NSInteger)currentIdx) &&
+            !resumedInsideED && (curMs - current.startMs <= 15000);
+        if (alreadyCounting || freshEligible) {
+          baseTitle = edTitle;
+          triggeredChapterIndex = (NSInteger)currentIdx;
+        }
       }
     }
   }
 
-  if (buttonTitle == nil && !_skipIntroDismissedForSession) {
+  if (baseTitle == nil && !_skipIntroDismissedForSession) {
     BOOL hasOPChapter = NO;
     for (OrvexChapterInfo *ch in _cachedChapters) {
       if (ch.kind == OrvexChapterKindOP) {
@@ -8398,25 +8470,50 @@ static NSString *OrvexFormatRateValue(float rate)
       }
     }
     NSInteger skipSec = OrvexSkipIntroSeconds();
-    if (!hasOPChapter && skipSec > 0 && durationMs >= 600000 && curMs >= 3000 && curMs <= 180000) {
+    if (!hasOPChapter && skipSec > 0 && durationMs >= 600000) {
       NSInteger jumpTarget = MIN(curMs + skipSec * 1000, durationMs - 2000);
       if (jumpTarget > curMs + 5000) {
-        buttonTitle = [NSString stringWithFormat:@"跳过片头 +%lds", (long)skipSec];
-        targetMs = jumpTarget;
+        BOOL alreadyCounting = (_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
+                                now < _skipIntroAutoHideDeadline && curMs <= 35000);
+        BOOL freshEligible = (!_skipIntroFallbackShown && _skipIntroStartedNearBeginning &&
+                              curMs >= 1000 && curMs <= 18000);
+        if (alreadyCounting || freshEligible) {
+          baseTitle = [NSString stringWithFormat:@"跳过片头 +%lds", (long)skipSec];
+          targetMs = _skipIntroTargetMs > curMs + 5000 && alreadyCounting ? _skipIntroTargetMs : jumpTarget;
+          isFallbackCandidate = YES;
+        }
       }
     }
   }
 
-  if (buttonTitle.length == 0) {
+  if (baseTitle.length == 0) {
+    _skipIntroBaseTitle = nil;
+    _skipIntroAutoHideDeadline = 0;
+    _skipIntroActiveIsFallback = NO;
     _skipIntroButton.hidden = YES;
     return;
   }
+
+  BOOL newlyShown = (_skipIntroAutoHideDeadline <= 0 || ![_skipIntroBaseTitle isEqualToString:baseTitle]);
+  if (newlyShown) {
+    _skipIntroBaseTitle = [baseTitle copy];
+    _skipIntroAutoHideDeadline = now + 8.0;
+    _skipIntroActiveIsFallback = isFallbackCandidate;
+    if (isFallbackCandidate) _skipIntroFallbackShown = YES;
+    if (triggeredChapterIndex != NSNotFound) _skipIntroShownChapterIndex = triggeredChapterIndex;
+  }
+
+  NSInteger remainingSec = MAX(1, (NSInteger)ceil(_skipIntroAutoHideDeadline - now));
+  NSString *displayTitle = [NSString stringWithFormat:@"%@ · %lds", baseTitle, (long)remainingSec];
   _skipIntroTargetMs = targetMs;
   _skipIntroTriggersNext = triggerNext;
-  if (![_skipIntroButton.configuration.title isEqualToString:buttonTitle]) {
+  if (![_skipIntroButton.configuration.title isEqualToString:displayTitle]) {
     UIButtonConfiguration *cfg = _skipIntroButton.configuration;
-    cfg.title = buttonTitle;
+    cfg.title = displayTitle;
     _skipIntroButton.configuration = cfg;
+    if (!_skipIntroButton.hidden) {
+      [self layoutOverlayControls];
+    }
   }
   if (_skipIntroButton.hidden) {
     _skipIntroButton.hidden = NO;
@@ -8428,6 +8525,9 @@ static NSString *OrvexFormatRateValue(float rate)
 {
   if (_player == nil || _player.media == nil) return;
   _skipIntroDismissedForSession = YES;
+  _skipIntroBaseTitle = nil;
+  _skipIntroAutoHideDeadline = 0;
+  _skipIntroActiveIsFallback = NO;
   _skipIntroButton.hidden = YES;
   if (_skipIntroTriggersNext) {
     [self showGestureFeedback:@"已跳过片尾" persistent:NO];
@@ -9054,17 +9154,79 @@ static NSString *OrvexFormatRateValue(float rate)
 }
 #endif
 
+- (nullable NSArray<NSDictionary *> *)liveEmbeddedSubtitleRowsFromPlayer
+{
+  if (_player == nil || _player.media == nil) return nil;
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+  if (_player.audioTracks.count == 0 && _player.videoTracks.count == 0 && _player.textTracks.count == 0) {
+    return nil;
+  }
+  NSArray<NSDictionary *> *liveRows = [[self modernProductionTracks] rowsForSubtitles:YES];
+  NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
+  for (NSDictionary *liveRow in liveRows) {
+    NSNumber *token = liveRow[@"id"];
+    if (![token isKindOfClass:NSNumber.class] || token.intValue < 0) continue;
+    if (_subtitleTrackFiles[token] != nil) continue;
+    NSString *rawName = [liveRow[@"name"] isKindOfClass:NSString.class] ? liveRow[@"name"] : nil;
+    NSString *name = rawName.length > 0 ? rawName : [NSString stringWithFormat:@"内嵌字幕 %lu", (unsigned long)(rows.count + 1)];
+    NSDictionary *descriptor = @{
+      @"codec": @0,
+      @"language": @"",
+      @"description": name,
+      @"encoding": @"",
+    };
+    [rows addObject:@{ @"id": token, @"name": name, @"descriptor": descriptor }];
+  }
+  return rows;
+#else
+  NSArray *indexes = _player.videoSubTitlesIndexes;
+  NSArray *names = _player.videoSubTitlesNames;
+  if (indexes.count == 0 || names.count != indexes.count) return nil;
+  NSMutableDictionary<NSNumber *, NSDictionary *> *tracksById = [NSMutableDictionary new];
+  for (NSDictionary *track in _player.media.tracksInformation ?: @[]) {
+    if (![track[VLCMediaTracksInformationType] isEqual:VLCMediaTracksInformationTypeText]) continue;
+    NSNumber *tid = track[VLCMediaTracksInformationId];
+    if ([tid isKindOfClass:NSNumber.class]) tracksById[tid] = track;
+  }
+  NSMutableArray<NSDictionary *> *rows = [NSMutableArray new];
+  for (NSUInteger i = 0; i < indexes.count; i++) {
+    id rawToken = indexes[i];
+    if (![rawToken isKindOfClass:NSNumber.class]) continue;
+    NSNumber *token = (NSNumber *)rawToken;
+    if (token.intValue < 0) continue;
+    if (_subtitleTrackFiles[token] != nil) continue;
+    NSString *rawName = [names[i] isKindOfClass:NSString.class] ? names[i] : nil;
+    NSString *name = rawName.length > 0 ? rawName : [NSString stringWithFormat:@"内嵌字幕 %lu", (unsigned long)(rows.count + 1)];
+    NSDictionary *track = tracksById[token];
+    NSDictionary *descriptor = @{
+      @"codec": track[VLCMediaTracksInformationCodec] ?: @0,
+      @"language": track[VLCMediaTracksInformationLanguage] ?: @"",
+      @"description": track[VLCMediaTracksInformationDescription] ?: name,
+      @"encoding": track[VLCMediaTracksInformationTextEncoding] ?: @"",
+    };
+    [rows addObject:@{ @"id": token, @"name": name, @"descriptor": descriptor }];
+  }
+  return rows;
+#endif
+}
+
 - (void)refreshEmbeddedSubtitleInventory
 {
   [self requestSubtitleInventoryParseIfNeeded];
   if (_subtitleInventoryResolved) { [self restoreRememberedSubtitleIfReady]; return; }
-  if (!_player.media || ![self subtitleInventoryParseCompleted]) return;
+  if (!_player.media) return;
   // Freeze genuine demux metadata before any external slave can be registered.
   // Active SPU lists alone include injected sidecars and are never source evidence.
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
-  NSArray *rows = [[self modernProductionTracks] intrinsicSubtitleRowsAfterLocalParse];
+  NSArray *rows = [self subtitleInventoryParseCompleted]
+      ? [[self modernProductionTracks] intrinsicSubtitleRowsAfterLocalParse]
+      : nil;
+  if (!rows) {
+    rows = [self liveEmbeddedSubtitleRowsFromPlayer];
+  }
   if (!rows) return; // Pending or ambiguous: never advertise an empty inventory.
 #else
+  if (![self subtitleInventoryParseCompleted]) return;
   NSMutableArray *rows = [NSMutableArray new];
   NSArray *indexes = _player.videoSubTitlesIndexes ?: @[], *names = _player.videoSubTitlesNames ?: @[];
   for (NSDictionary *track in _player.media.tracksInformation) {
@@ -10245,6 +10407,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _naturalEndReached = NO; _playbackErrorObserved = NO; _endedReplayPositionMs = 0;
   _startPositionMs = OrvexStartupResumePositionMs(startPositionMs);
   _startPositionApplied = (_startPositionMs == 0);
+  _skipIntroStartedNearBeginning = (_startPositionMs <= 15000);
   _resumeRestoreFailed=NO; _resumeSeekAttempts=0; _resumeTargetMs=0;
   _resumeManualAwaitingTime=NO; _resumeManualSubmittedAt=0;
   _resumeRestoreStartedAt=CACurrentMediaTime(); _resumeLastAttemptAt=0; _resumePausedAt=0;
@@ -11406,6 +11569,12 @@ static NSString *OrvexFormatRateValue(float rate)
   _scrubPreviewView.hidden = YES;
   _skipIntroButton.hidden = YES;
   _skipIntroDismissedForSession = NO;
+  _skipIntroStartedNearBeginning = NO;
+  _skipIntroFallbackShown = NO;
+  _skipIntroActiveIsFallback = NO;
+  _skipIntroShownChapterIndex = NSNotFound;
+  _skipIntroAutoHideDeadline = 0;
+  _skipIntroBaseTitle = nil;
   _cachedChapters = nil; _cachedChapterMedia = nil; _cachedChapterPlayer = nil;
   _sleepTimerMode = OrvexSleepTimerModeOff; _sleepTimerMinutes = 0; _sleepTimerDeadline = 0;
   _detachedDrawableForBackground = NO; _pausedForBackground = NO;

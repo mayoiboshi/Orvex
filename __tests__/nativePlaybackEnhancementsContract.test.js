@@ -39,6 +39,11 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
     '后台播放声音',
     '章节导航',
     '跳过片头',
+    '内嵌字幕',
+    'liveEmbeddedSubtitleRowsFromPlayer',
+    'rescanEmbedded',
+    '_skipIntroStartedNearBeginning',
+    '_skipIntroAutoHideDeadline',
     '定时关闭',
     'UIApplicationDidEnterBackgroundNotification',
     'UIApplicationWillEnterForegroundNotification',
@@ -48,6 +53,7 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
   ]) {
     expect(native).toContain(token);
   }
+  expect(native).not.toContain('检测未完成，请重开菜单');
   const bgMethod = native.slice(
     native.indexOf('- (void)playerDidEnterBackground'),
     native.indexOf('- (void)ensureForegroundDrawableIfNeeded'),
