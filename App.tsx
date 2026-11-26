@@ -1077,7 +1077,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     const queue = playbackRequest?.queue;
     const queueIndex = playbackRequest?.queueIndex;
     if (
-      ended && autoNext && playerOpenRef.current && appForegroundRef.current &&
+      ended && autoNext && event.error !== 'sleepTimerEnded' && playerOpenRef.current && appForegroundRef.current &&
       queue && queueIndex !== undefined &&
       playbackRequest?.media.id === event.mediaId &&
       currentSessionIdRef.current === event.sessionId

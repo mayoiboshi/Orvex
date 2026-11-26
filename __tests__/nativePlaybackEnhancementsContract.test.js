@@ -1,0 +1,62 @@
+/* eslint-env node, jest */
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const enhancements = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.h'), 'utf8');
+const native = fs.readFileSync(path.join(root, 'ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'App.tsx'), 'utf8');
+
+test('playback enhancements module defines chapters, OP/ED classifier, scrub preview, sleep timer, and Now Playing', () => {
+  for (const symbol of [
+    'OrvexBackgroundAudioEnabled',
+    'OrvexSetBackgroundAudioEnabled',
+    'OrvexSkipIntroSeconds',
+    'OrvexSetSkipIntroSeconds',
+    'OrvexClassifyChapterTitle',
+    'OrvexExtractPlayerChapters',
+    'OrvexScrubPreviewView',
+    'OrvexScrubPreviewEngine',
+    'AVAssetImageGenerator',
+    'VLCMediaThumbnailer',
+    'OrvexSleepTimerModeCountdown',
+    'OrvexSleepTimerModeEndOfEpisode',
+    'OrvexNowPlayingCoordinator',
+    'MPNowPlayingInfoCenter',
+    'MPRemoteCommandCenter',
+  ]) {
+    expect(enhancements).toContain(symbol);
+  }
+});
+
+test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, and PiP-safe background audio', () => {
+  expect(native).toContain('#import "OrvexPlaybackEnhancements.h"');
+  for (const token of [
+    'player-skip-intro',
+    'player-scrub-preview',
+    '[kind isEqualToString:@"chapters"]',
+    '[kind isEqualToString:@"sleepTimer"]',
+    '后台播放声音',
+    '章节导航',
+    '跳过片头',
+    '定时关闭',
+    'UIApplicationDidEnterBackgroundNotification',
+    'UIApplicationWillEnterForegroundNotification',
+    'consumeSleepTimerAtNaturalEnd',
+    'sleepTimerEnded',
+    'OrvexNowPlayingCoordinator.shared',
+  ]) {
+    expect(native).toContain(token);
+  }
+  const bgMethod = native.slice(
+    native.indexOf('- (void)playerDidEnterBackground'),
+    native.indexOf('- (void)ensureForegroundDrawableIfNeeded'),
+  );
+  expect(bgMethod).toContain('pipDrawable.pipActive');
+  expect(bgMethod).toContain('OrvexBackgroundAudioEnabled()');
+  expect(bgMethod).toContain('_player.drawable = nil');
+});
+
+test('App.tsx suppresses autoNext when sleep timer ends current episode', () => {
+  expect(app).toContain("event.error !== 'sleepTimerEnded'");
+});
