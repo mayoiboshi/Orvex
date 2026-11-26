@@ -18,14 +18,21 @@ test('player preferences default to gestures and persist player settings', async
 });
 
 test('invalid settings fall back to supported values', () => {
-  expect(parsePlayerPreferences('{"rate":9,"fit":"stretch"}')).toEqual({
+  expect(parsePlayerPreferences('{"rate":9,"fit":"invalid"}')).toEqual({
     rate: 1,
     fit: 'full',
     reopen: 'resume',
     autoNext: false,
     touchGestures: true,
   });
-  expect(parsePlayerPreferences('{"rate":3,"fit":"full"}').rate).toBe(3);
+  expect(parsePlayerPreferences('{"rate":3,"fit":"stretch","endMode":"listLoop"}')).toEqual({
+    rate: 3,
+    fit: 'stretch',
+    reopen: 'resume',
+    autoNext: true,
+    endMode: 'listLoop',
+    touchGestures: true,
+  });
   expect(parsePlayerPreferences('{"rate":4,"fit":"full"}').rate).toBe(4);
   expect(parsePlayerPreferences('broken')).toEqual(defaultPlayerPreferences);
 });

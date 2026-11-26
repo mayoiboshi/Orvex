@@ -405,6 +405,11 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   return self;
 }
 - (void)emit:(NSString *)type identifier:(NSString *)identifier value:(BOOL)value depth:(int)depth {
+  if ([type isEqualToString:@"toggle"] && [identifier isEqualToString:@"miniPlayer"]) {
+    OrvexSetAutoMiniWindowEnabled(value);
+  } else if ([type isEqualToString:@"select"] && [identifier hasPrefix:@"endMode:"]) {
+    OrvexSetPlaybackEndModeValue([identifier substringFromIndex:8]);
+  }
   if (!_eventEmitter || !self.window) return;
   auto emitter = std::static_pointer_cast<const OrvexSettingsEventEmitter>(_eventEmitter);
   emitter->onSettingsEvent({.type=type.UTF8String, .id=(identifier ?: @"").UTF8String, .value=(bool)value, .depth=depth});

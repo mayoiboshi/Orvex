@@ -3935,7 +3935,7 @@ static NSString *OrvexFormatRateValue(float rate)
   NSString *sessionId = [payload[@"sessionId"] isKindOfClass:NSString.class] ? payload[@"sessionId"] : @"";
   NSArray *items = [payload[@"items"] isKindOfClass:NSArray.class] ? payload[@"items"] : @[];
   NSNumber *currentIndex = [payload[@"currentIndex"] isKindOfClass:NSNumber.class] ? payload[@"currentIndex"] : nil;
-  if (sessionId.length == 0 || items.count < 2 || items.count > 5000 || currentIndex == nil) {
+  if (sessionId.length == 0 || items.count < 1 || items.count > 5000 || currentIndex == nil) {
     [self updateEpisodePickerButton];
     return;
   }
@@ -3979,7 +3979,7 @@ static NSString *OrvexFormatRateValue(float rate)
 - (void)updateEpisodePickerButton
 {
   if (_episodesGlass == nil) return;
-  BOOL available = _isFullscreen && !_controlsLocked && _player.media != nil && _episodeQueueItems.count > 1 &&
+  BOOL available = _isFullscreen && !_controlsLocked && _player.media != nil && _episodeQueueItems.count >= 1 &&
       [_episodeQueueSessionId isEqualToString:_sessionId];
   if (!available && _episodePickerOverlay != nil) [self closeEpisodePickerOverlay];
   _episodesGlass.hidden = !available;
@@ -3994,7 +3994,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [self hideVolumeFeedback];
   }
   [self closeControlPopover];
-  if (!_isFullscreen || !_fullscreenPresented || _episodeQueueItems.count < 2 ||
+  if (!_isFullscreen || !_fullscreenPresented || _episodeQueueItems.count < 1 ||
       ![_episodeQueueSessionId isEqualToString:_sessionId] || _episodePickerOverlay != nil) return;
   UIView *host = _fullscreenController.view;
   if (host == nil) return;
@@ -4558,7 +4558,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _pickGlass.frame = CGRectMake(inset, 8, 44, 44);
   _fullscreenGlass.frame = CGRectMake(_isFullscreen ? inset : w - 56, 8, 44, 44);
   _pickGlass.hidden = _isFullscreen || _controlsLocked;
-  _episodesGlass.hidden = _controlsLocked || !_isFullscreen || _episodeQueueItems.count < 2;
+  _episodesGlass.hidden = _controlsLocked || !_isFullscreen || _episodeQueueItems.count < 1;
   if (_controlsLocked) _gestureFeedbackLabel.hidden = YES;
   _fitGlass.frame = CGRectMake(_isFullscreen ? w - 56 : w - 108, 8, 44, 44);
   // Landscape has two distinct rows: passive status first, unchanged buttons
@@ -4900,7 +4900,12 @@ static NSString *OrvexFormatRateValue(float rate)
   _activeControlType = type;
   [self emitControlEvent:@"controlRequested" requestId:@"" value:value error:nil];
 }
-- (void)toggleVideoFit { [self requestOverlayControl:@"fit" value:[_currentFit isEqualToString:@"fill"] ? @"full" : @"fill"]; }
+- (void)toggleVideoFit
+{
+  NSString *nextFit = [_currentFit isEqualToString:@"full"] ? @"stretch"
+      : ([_currentFit isEqualToString:@"stretch"] ? @"fill" : @"full");
+  [self requestOverlayControl:@"fit" value:nextFit];
+}
 - (void)showSpeedPopover { [self showControlPopover:@"rate"]; }
 - (void)showSubtitlePopover {
   if (_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showSubtitlePanelPage:@"root"];
@@ -6626,7 +6631,8 @@ static NSString *OrvexFormatRateValue(float rate)
 
 - (void)applyNativeFitMode:(NSString *)mode
 {
-  NSString *normalized = [mode isEqualToString:@"fill"] ? @"fill" : @"full";
+  NSString *normalized = [mode isEqualToString:@"fill"] ? @"fill"
+      : ([mode isEqualToString:@"stretch"] ? @"stretch" : @"full");
   _currentFit = normalized;
   _preferredFit = normalized;
   [self applyFit:normalized requestId:nil];
@@ -6711,7 +6717,6 @@ static NSString *OrvexFormatRateValue(float rate)
     symbolName = @"timer";
     NSArray<NSDictionary *> *timerOpts = @[
       @{@"title": @"关闭", @"mode": @"off", @"minutes": @0, @"selected": @(_sleepTimerMode == OrvexSleepTimerModeOff)},
-      @{@"title": @"播完当前集后暂停", @"mode": @"end", @"minutes": @0, @"selected": @(_sleepTimerMode == OrvexSleepTimerModeEndOfEpisode)},
       @{@"title": @"15 分钟后", @"mode": @"countdown", @"minutes": @15, @"selected": @(_sleepTimerMode == OrvexSleepTimerModeCountdown && _sleepTimerMinutes == 15)},
       @{@"title": @"30 分钟后", @"mode": @"countdown", @"minutes": @30, @"selected": @(_sleepTimerMode == OrvexSleepTimerModeCountdown && _sleepTimerMinutes == 30)},
       @{@"title": @"45 分钟后", @"mode": @"countdown", @"minutes": @45, @"selected": @(_sleepTimerMode == OrvexSleepTimerModeCountdown && _sleepTimerMinutes == 45)},
@@ -6724,6 +6729,26 @@ static NSString *OrvexFormatRateValue(float rate)
         @"type": @"sleepTimerOption",
         @"value": [NSString stringWithFormat:@"%@:%@", opt[@"mode"], opt[@"minutes"]],
         @"selected": opt[@"selected"],
+      }];
+    }
+  } else if ([kind isEqualToString:@"playbackEndMode"]) {
+    title = @"播完后行为";
+    anchorView = _settingsGlass;
+    symbolName = @"repeat";
+    NSString *curMode = OrvexPlaybackEndModeValue();
+    NSArray<NSDictionary *> *modeOpts = @[
+      @{@"mode": @"pause", @"title": @"播放完暂停"},
+      @{@"mode": @"next", @"title": @"播完自动下一集（列表不循环）"},
+      @{@"mode": @"listLoop", @"title": @"播完自动下一集（列表循环）"},
+      @{@"mode": @"singleLoop", @"title": @"单集循环"},
+    ];
+    for (NSDictionary *opt in modeOpts) {
+      NSString *m = opt[@"mode"];
+      [rows addObject:@{
+        @"title": opt[@"title"],
+        @"type": @"playbackEndModeOption",
+        @"value": m,
+        @"selected": @([curMode isEqualToString:m]),
       }];
     }
   } else if ([kind isEqualToString:@"delay"]) {
@@ -6783,7 +6808,7 @@ static NSString *OrvexFormatRateValue(float rate)
   } else if ([kind isEqualToString:@"audio"]) {
     contentHeight = 84.0 + (CGFloat)rows.count * 52.0;
   } else if ([kind isEqualToString:@"settings"]) {
-    contentHeight = 478.0;
+    contentHeight = 534.0;
   } else {
     contentHeight = (CGFloat)rows.count * 52.0 + 4.0;
   }
@@ -7005,6 +7030,8 @@ static NSString *OrvexFormatRateValue(float rate)
     }];
   } else if ([kind isEqualToString:@"settings"]) {
     BOOL isFill = [_currentFit isEqualToString:@"fill"];
+    BOOL isStretch = [_currentFit isEqualToString:@"stretch"];
+    BOOL isAuto = !isFill && !isStretch;
     CGFloat colW = (innerW - 8.0) * 0.5;
     CGFloat col2X = 4.0 + colW + 8.0;
 
@@ -7023,21 +7050,44 @@ static NSString *OrvexFormatRateValue(float rate)
       return b;
     };
 
-    UIButton *fullBtn = makeGridBtn(CGRectMake(4, 4, colW, 48), @"rectangle.arrowtriangle.2.inward", @"完整显示", !isFill);
-    [fullBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-      RCTOrvexVLCPlayer *strongSelf = weakSelf;
-      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
-      [strongSelf applyNativeFitMode:@"full"];
-    }] forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:fullBtn];
+    UIButton *(^makeFitBtn)(CGRect, NSString *, NSString *, BOOL) = ^UIButton *(CGRect f, NSString *sym, NSString *lbl, BOOL act) {
+      UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+      b.frame = f;
+      applyCardAppearance(b, act, NO);
+      UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
+      cfg.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightMedium]];
+      cfg.title = lbl;
+      cfg.imagePadding = 4;
+      cfg.contentInsets = NSDirectionalEdgeInsetsMake(0, 4, 0, 4);
+      cfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *attrs = [incoming mutableCopy];
+        attrs[NSFontAttributeName] = [UIFont systemFontOfSize:13 weight:act ? UIFontWeightSemibold : UIFontWeightMedium];
+        return attrs;
+      };
+      cfg.baseForegroundColor = OrvexSubtitleForeground(NO);
+      b.configuration = cfg;
+      b.accessibilityLabel = lbl;
+      b.accessibilityTraits |= act ? UIAccessibilityTraitSelected : 0;
+      return b;
+    };
 
-    UIButton *fillBtn = makeGridBtn(CGRectMake(col2X, 4, colW, 48), @"rectangle.arrowtriangle.2.outward", @"填满画面", isFill);
-    [fillBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-      RCTOrvexVLCPlayer *strongSelf = weakSelf;
-      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
-      [strongSelf applyNativeFitMode:@"fill"];
-    }] forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:fillBtn];
+    CGFloat fitGap = 6.0;
+    CGFloat col3W = (innerW - fitGap * 2.0) / 3.0;
+    NSArray<NSDictionary *> *fitModes = @[
+      @{@"mode": @"full", @"sym": @"aspectratio", @"lbl": @"自动", @"act": @(isAuto)},
+      @{@"mode": @"stretch", @"sym": @"arrow.left.and.right.square", @"lbl": @"拉伸", @"act": @(isStretch)},
+      @{@"mode": @"fill", @"sym": @"rectangle.arrowtriangle.2.outward", @"lbl": @"填充", @"act": @(isFill)},
+    ];
+    [fitModes enumerateObjectsUsingBlock:^(NSDictionary *fm, NSUInteger idx, BOOL *stop) {
+      UIButton *fb = makeFitBtn(CGRectMake(4.0 + (CGFloat)idx * (col3W + fitGap), 4, col3W, 48), fm[@"sym"], fm[@"lbl"], [fm[@"act"] boolValue]);
+      NSString *m = fm[@"mode"];
+      [fb addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+        [strongSelf applyNativeFitMode:m];
+      }] forControlEvents:UIControlEventTouchUpInside];
+      [scroll addSubview:fb];
+    }];
 
     UIScreen *screen = [self currentDisplayScreen];
     double currentBrightnessPct = screen != nil ? MAX(5.0, MIN(100.0, screen.brightness * 100.0)) : 50.0;
@@ -7130,7 +7180,10 @@ static NSString *OrvexFormatRateValue(float rate)
       NSInteger remSec = MAX(0, (NSInteger)ceil(_sleepTimerDeadline - CACurrentMediaTime()));
       timerSummary = OrvexFormatPlaybackClock(remSec);
     }
+    NSString *endModeVal = OrvexPlaybackEndModeValue();
+    NSString *endModeSummary = OrvexPlaybackEndModeLabel(endModeVal, YES);
     BOOL bgAudioOn = OrvexBackgroundAudioEnabled();
+    BOOL autoMiniOn = OrvexAutoMiniWindowEnabled();
 
     UIButton *(^makeSettingRowBtn)(CGFloat, NSString *, NSString *, NSString *, BOOL) = ^UIButton *(CGFloat y, NSString *sym, NSString *ttl, NSString *val, BOOL active) {
       UIButton *rb = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -7184,7 +7237,15 @@ static NSString *OrvexFormatRateValue(float rate)
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:skipRowBtn];
 
-    UIButton *timerRowBtn = makeSettingRowBtn(322, @"timer", @"定时关闭", timerSummary, _sleepTimerMode != OrvexSleepTimerModeOff);
+    UIButton *endModeRowBtn = makeSettingRowBtn(322, @"repeat", @"播完后行为", endModeSummary, ![endModeVal isEqualToString:@"pause"]);
+    [endModeRowBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf showControlPopover:@"playbackEndMode"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:endModeRowBtn];
+
+    UIButton *timerRowBtn = makeSettingRowBtn(374, @"timer", @"定时关闭", timerSummary, _sleepTimerMode != OrvexSleepTimerModeOff);
     [timerRowBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *strongSelf = weakSelf;
       if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
@@ -7192,7 +7253,7 @@ static NSString *OrvexFormatRateValue(float rate)
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:timerRowBtn];
 
-    UIButton *bgAudioBtn = makeSettingRowBtn(374, @"headphones", @"后台播放声音", bgAudioOn ? @"已开启" : @"已关闭", bgAudioOn);
+    UIButton *bgAudioBtn = makeSettingRowBtn(426, @"headphones", @"后台播放声音", bgAudioOn ? @"已开启" : @"已关闭", bgAudioOn);
     [bgAudioBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *strongSelf = weakSelf;
       if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
@@ -7201,33 +7262,17 @@ static NSString *OrvexFormatRateValue(float rate)
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:bgAudioBtn];
 
-    UIButton *pickVideoBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    pickVideoBtn.frame = CGRectMake(4, 428, innerW, 44);
-    applyCardAppearance(pickVideoBtn, NO, YES);
-    UIImageView *vidIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"film"]];
-    vidIcon.tintColor = OrvexSubtitleForeground(NO);
-    vidIcon.contentMode = UIViewContentModeScaleAspectFit;
-    vidIcon.frame = CGRectMake(14, 13, 18, 18);
-    vidIcon.userInteractionEnabled = NO;
-    [pickVideoBtn addSubview:vidIcon];
-    UILabel *vidLabel = [[UILabel alloc] initWithFrame:CGRectMake(40, 0, MAX(0, innerW - 66), 44)];
-    vidLabel.text = @"选择视频";
-    vidLabel.textColor = OrvexSubtitleForeground(NO);
-    vidLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
-    vidLabel.userInteractionEnabled = NO;
-    [pickVideoBtn addSubview:vidLabel];
-    UIImageView *vidChevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
-    vidChevron.tintColor = UIColor.secondaryLabelColor;
-    vidChevron.frame = CGRectMake(innerW - 20, 15, 8, 14);
-    vidChevron.userInteractionEnabled = NO;
-    [pickVideoBtn addSubview:vidChevron];
-    [pickVideoBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+    UIButton *autoMiniBtn = makeSettingRowBtn(478, @"pip", @"退出自动小窗", autoMiniOn ? @"已开启" : @"已关闭", autoMiniOn);
+    [autoMiniBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *strongSelf = weakSelf;
       if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
-      [strongSelf closeControlPopover];
-      [strongSelf pickVideo];
+      BOOL nextOn = !OrvexAutoMiniWindowEnabled();
+      OrvexSetAutoMiniWindowEnabled(nextOn);
+      strongSelf->_activeControlType = @"autoMiniWindow";
+      [strongSelf emitControlEvent:@"controlRequested" requestId:@"" value:(nextOn ? @"true" : @"false") error:nil];
+      [strongSelf showControlPopover:@"settings" animated:NO toggleIfSame:NO];
     }] forControlEvents:UIControlEventTouchUpInside];
-    [scroll addSubview:pickVideoBtn];
+    [scroll addSubview:autoMiniBtn];
   } else {
     [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
       BOOL selectedRow = [row[@"selected"] boolValue];
@@ -7266,6 +7311,12 @@ static NSString *OrvexFormatRateValue(float rate)
           [strongSelf jumpToChapterIndex:chIdx fallbackMs:startMs label:label];
         } else if ([type isEqualToString:@"sleepTimerOption"]) {
           [strongSelf applySleepTimerOption:row[@"value"]];
+          [strongSelf closeControlPopover];
+        } else if ([type isEqualToString:@"playbackEndModeOption"]) {
+          OrvexSetPlaybackEndModeValue(row[@"value"]);
+          strongSelf->_activeControlType = @"playbackEndMode";
+          [strongSelf emitControlEvent:@"controlRequested" requestId:@"" value:row[@"value"] error:nil];
+          [strongSelf showGestureFeedback:OrvexPlaybackEndModeLabel(row[@"value"], YES) persistent:NO];
           [strongSelf closeControlPopover];
         } else if ([type isEqualToString:@"aiGenerate"]) { [strongSelf closeControlPopover]; [strongSelf startAISubtitleGenerationForRequestId:nil]; }
         else if ([type isEqualToString:@"aiCancel"]) { [OrvexAISubtitleBridge cancelCurrentGeneration]; [strongSelf closeControlPopover]; }
@@ -7409,8 +7460,9 @@ static NSString *OrvexFormatRateValue(float rate)
     [self updateTouchGestureAvailability];
     if (_playerVisible && _player.media != nil) [self ensureSystemVolumeViewAttached];
     if (!CGRectEqualToRect(previousVideoBounds, _videoView.bounds) &&
-        [_currentFit isEqualToString:@"fill"] && _player.media != nil) {
-      [self applyFit:@"fill" requestId:nil];
+        _player.media != nil) {
+      if ([_currentFit isEqualToString:@"fill"]) [self applyFit:@"fill" requestId:nil];
+      else if ([_currentFit isEqualToString:@"stretch"]) [self applyFit:@"stretch" requestId:nil];
     }
   }
   [self layoutOverlayControls];
@@ -7933,6 +7985,7 @@ static NSString *OrvexFormatRateValue(float rate)
             [UIView performWithoutAnimation:^{
               [owner restoreContentToHost];
               if ([owner->_currentFit isEqualToString:@"fill"]) [owner applyFit:@"fill" requestId:nil];
+              else if ([owner->_currentFit isEqualToString:@"stretch"]) [owner applyFit:@"stretch" requestId:nil];
             }];
             [UIView animateWithDuration:0.18 animations:^{ cover.alpha = 0; }
                 completion:^(BOOL finished) { restoreAndFinish(); }];
@@ -8207,6 +8260,12 @@ static NSString *OrvexFormatRateValue(float rate)
   if (pipDrawable != nil && pipDrawable.pipActive) {
     return;
   }
+  if (_player != nil && _player.media != nil && _player.isPlaying &&
+      OrvexAutoMiniWindowEnabled() && pipDrawable != nil && pipDrawable.pipReady &&
+      [pipDrawable beginNativePictureInPicture]) {
+    [self updateNowPlayingInfo];
+    return;
+  }
 #endif
   if (_player == nil || _player.media == nil || !_player.isPlaying) {
     return;
@@ -8345,12 +8404,7 @@ static NSString *OrvexFormatRateValue(float rate)
   NSArray<NSString *> *parts = [option componentsSeparatedByString:@":"];
   NSString *mode = parts.firstObject ?: @"off";
   NSInteger minutes = parts.count > 1 ? parts[1].integerValue : 0;
-  if ([mode isEqualToString:@"end"]) {
-    _sleepTimerMode = OrvexSleepTimerModeEndOfEpisode;
-    _sleepTimerMinutes = 0;
-    _sleepTimerDeadline = 0;
-    [self showGestureFeedback:@"播完当前集后暂停" persistent:NO];
-  } else if ([mode isEqualToString:@"countdown"] && minutes > 0) {
+  if ([mode isEqualToString:@"countdown"] && minutes > 0) {
     _sleepTimerMode = OrvexSleepTimerModeCountdown;
     _sleepTimerMinutes = minutes;
     _sleepTimerDeadline = CACurrentMediaTime() + (NSTimeInterval)minutes * 60.0;
@@ -8688,11 +8742,12 @@ static NSString *OrvexFormatRateValue(float rate)
   [self layoutOverlayControls];
   [_videoView setNeedsLayout];
   [_videoView layoutIfNeeded];
-  if (!_isFullscreen || ![_currentFit isEqualToString:@"fill"] || _player.media == nil) return;
+  if (!_isFullscreen || _player.media == nil) return;
+  if (![_currentFit isEqualToString:@"fill"] && ![_currentFit isEqualToString:@"stretch"]) return;
   CGSize size = _fullscreenController.view.bounds.size;
   if (CGSizeEqualToSize(size, _lastFullscreenVideoSize)) return;
   _lastFullscreenVideoSize = size;
-  [self applyFit:@"fill" requestId:nil];
+  [self applyFit:_currentFit requestId:nil];
 }
 
 - (UIViewController *)topViewController
@@ -10986,7 +11041,7 @@ static NSString *OrvexFormatRateValue(float rate)
     }
     if ([type isEqualToString:@"fit"]) {
       NSString *fit = [value isKindOfClass:NSString.class] ? value : @"";
-      if (![fit isEqualToString:@"full"] && ![fit isEqualToString:@"fill"]) {
+      if (![fit isEqualToString:@"full"] && ![fit isEqualToString:@"stretch"] && ![fit isEqualToString:@"fill"]) {
         [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"不支持此画面适配"];
         return;
       }
@@ -11122,6 +11177,29 @@ static NSString *OrvexFormatRateValue(float rate)
   CGFloat width = CGRectGetWidth(_videoView.bounds);
   CGFloat height = CGRectGetHeight(_videoView.bounds);
   if (width <= 0 || height <= 0) return NO;
+  if ([fit isEqualToString:@"stretch"]) {
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+    [_player setCropRatioWithNumerator:0 denominator:0];
+    unsigned numerator = 0, denominator = 0;
+    if (!OrvexModernFillRatio(width, height, numerator, denominator)) return NO;
+    _player.videoAspectRatio = [NSString stringWithFormat:@"%u:%u", numerator, denominator];
+    _player.scaleFactor = 0;
+    _currentFit = @"stretch";
+    return YES;
+#else
+    _player.videoCropGeometry = NULL;
+    NSInteger widthUnits = MAX(1, lround(width * 100));
+    NSInteger heightUnits = MAX(1, lround(height * 100));
+    NSInteger divisor = std::gcd(widthUnits, heightUnits);
+    NSString *aspect = [NSString stringWithFormat:@"%ld:%ld", (long)(widthUnits / divisor), (long)(heightUnits / divisor)];
+    char *aspectRatio = strdup(aspect.UTF8String);
+    _player.videoAspectRatio = aspectRatio;
+    free(aspectRatio);
+    _player.scaleFactor = 0;
+    _currentFit = @"stretch";
+    return YES;
+#endif
+  }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   // The modern setter accepts an unsigned ratio and synchronously stores it
   // for current/future vouts. There is no display or getter acknowledgement.

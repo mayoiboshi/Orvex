@@ -21,7 +21,7 @@ export function OrvexVLCPlayer(
     startPositionMs?: number;
     sessionId?: string;
     preferredRate?: number;
-    preferredFit?: 'full' | 'fill';
+    preferredFit?: 'full' | 'stretch' | 'fill';
     controlCommand?: string;
     episodeQueueJson?: string;
     episodeAccentColor?: string;

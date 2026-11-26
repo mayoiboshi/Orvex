@@ -14,6 +14,8 @@ NS_ASSUME_NONNULL_BEGIN
 static NSString *const OrvexBackgroundAudioEnabledKey = @"orvex.player.backgroundAudioEnabled";
 static NSString *const OrvexSkipIntroSecondsKey = @"orvex.player.skipIntroSeconds";
 static NSString *const OrvexSkipPromptMemoryDefaultsKey = @"orvex.player.skipPromptMemory.v2";
+static NSString *const OrvexPlaybackEndModeKey = @"orvex.player.playbackEndMode.v1";
+static NSString *const OrvexAutoMiniWindowEnabledKey = @"orvex.player.autoMiniWindowEnabled";
 
 typedef NS_ENUM(NSInteger, OrvexSleepTimerMode) {
   OrvexSleepTimerModeOff = 0,
@@ -37,6 +39,50 @@ static inline BOOL OrvexBackgroundAudioEnabled(void)
 static inline void OrvexSetBackgroundAudioEnabled(BOOL enabled)
 {
   [NSUserDefaults.standardUserDefaults setBool:enabled forKey:OrvexBackgroundAudioEnabledKey];
+}
+
+static inline NSString *OrvexPlaybackEndModeValue(void)
+{
+  NSString *raw = [NSUserDefaults.standardUserDefaults stringForKey:OrvexPlaybackEndModeKey];
+  if ([raw isEqualToString:@"next"] || [raw isEqualToString:@"listLoop"] || [raw isEqualToString:@"singleLoop"]) {
+    return raw;
+  }
+  return @"pause";
+}
+
+static inline void OrvexSetPlaybackEndModeValue(NSString * _Nullable mode)
+{
+  NSString *normalized = @"pause";
+  if ([mode isEqualToString:@"next"] || [mode isEqualToString:@"listLoop"] || [mode isEqualToString:@"singleLoop"]) {
+    normalized = mode;
+  }
+  [NSUserDefaults.standardUserDefaults setObject:normalized forKey:OrvexPlaybackEndModeKey];
+}
+
+static inline NSString *OrvexPlaybackEndModeLabel(NSString * _Nullable mode, BOOL shortLabel)
+{
+  if ([mode isEqualToString:@"next"]) {
+    return shortLabel ? @"自动下一集" : @"播完自动下一集（列表不循环）";
+  }
+  if ([mode isEqualToString:@"listLoop"]) {
+    return shortLabel ? @"列表循环" : @"播完自动下一集（列表循环）";
+  }
+  if ([mode isEqualToString:@"singleLoop"]) {
+    return @"单集循环";
+  }
+  return shortLabel ? @"播完暂停" : @"播放完暂停";
+}
+
+static inline BOOL OrvexAutoMiniWindowEnabled(void)
+{
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  if ([defaults objectForKey:OrvexAutoMiniWindowEnabledKey] == nil) return YES;
+  return [defaults boolForKey:OrvexAutoMiniWindowEnabledKey];
+}
+
+static inline void OrvexSetAutoMiniWindowEnabled(BOOL enabled)
+{
+  [NSUserDefaults.standardUserDefaults setBool:enabled forKey:OrvexAutoMiniWindowEnabledKey];
 }
 
 static inline NSInteger OrvexSkipIntroSeconds(void)

@@ -13,6 +13,10 @@ test('playback enhancements module defines chapters, OP/ED classifier, scrub pre
     'OrvexSetBackgroundAudioEnabled',
     'OrvexSkipIntroSeconds',
     'OrvexSetSkipIntroSeconds',
+    'OrvexPlaybackEndModeValue',
+    'OrvexSetPlaybackEndModeValue',
+    'OrvexAutoMiniWindowEnabled',
+    'OrvexSetAutoMiniWindowEnabled',
     'orvex.player.skipPromptMemory.v2',
     'OrvexHasPromptedSkipForMedia',
     'OrvexMarkSkipPromptedForMedia',
@@ -56,6 +60,10 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
     'OrvexMarkSkipPromptedForMedia',
     'OrvexClearSkipPromptForMedia',
     '定时关闭',
+    '播完后行为',
+    '单集循环',
+    '退出自动小窗',
+    'beginNativePictureInPicture',
     'UIApplicationDidEnterBackgroundNotification',
     'UIApplicationWillEnterForegroundNotification',
     'consumeSleepTimerAtNaturalEnd',
@@ -65,6 +73,8 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
     expect(native).toContain(token);
   }
   expect(native).not.toContain('检测未完成，请重开菜单');
+  expect(native).not.toContain('播完当前集后暂停');
+  expect(native).not.toContain('vidLabel.text = @"选择视频"');
   const bgMethod = native.slice(
     native.indexOf('- (void)playerDidEnterBackground'),
     native.indexOf('- (void)ensureForegroundDrawableIfNeeded'),

@@ -142,8 +142,10 @@ import {
   PLAYBACK_RATES,
   getPlayerPreferencesSnapshot,
   loadPlayerPreferences,
+  resolvePlaybackEndMode,
   subscribePlayerPreferences,
   updatePlayerPreferences,
+  type PlaybackEndMode,
   type PlaybackRate,
   type PlayerPreferences,
   type ReopenBehavior,
@@ -228,7 +230,6 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
     getPlayerPreferencesSnapshot,
   );
   const reopenBehavior: ReopenBehavior = sharedPreferences.reopen ?? 'resume';
-  const autoNext = sharedPreferences.autoNext;
   const touchGestures = sharedPreferences.touchGestures;
   const [reduceTransparency, setReduceTransparency] = useState(false);
   const [systemReduceTransparency, setSystemReduceTransparency] = useState(false);
@@ -1076,15 +1077,32 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
 
     const queue = playbackRequest?.queue;
     const queueIndex = playbackRequest?.queueIndex;
+    const endMode = resolvePlaybackEndMode(sharedPreferences);
     if (
-      ended && autoNext && event.error !== 'sleepTimerEnded' && playerOpenRef.current && appForegroundRef.current &&
-      queue && queueIndex !== undefined &&
-      playbackRequest?.media.id === event.mediaId &&
+      ended && event.error !== 'sleepTimerEnded' && playerOpenRef.current && appForegroundRef.current &&
+      playbackRequest && playbackRequest.media.id === event.mediaId &&
       currentSessionIdRef.current === event.sessionId
     ) {
-      const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
-      if (nextIndex !== null) {
-        openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
+      if (endMode === 'singleLoop') {
+        openPlayer(playbackRequest.media, 0, playbackRequest.queue, playbackRequest.queueIndex, true, playbackRequest.queueKind);
+      } else if (endMode === 'next' && queue && queueIndex !== undefined) {
+        const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
+        if (nextIndex !== null) {
+          openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
+        }
+      } else if (endMode === 'listLoop') {
+        if (queue && queueIndex !== undefined && queue.length > 0) {
+          const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
+          if (nextIndex !== null) {
+            openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
+          } else if (queueIndex + 1 < queue.length) {
+            openPlayer(queue[queueIndex + 1], undefined, queue, queueIndex + 1, true, playbackRequest.queueKind);
+          } else {
+            openPlayer(queue[0], 0, queue, 0, true, playbackRequest.queueKind);
+          }
+        } else {
+          openPlayer(playbackRequest.media, 0, playbackRequest.queue, playbackRequest.queueIndex, true, playbackRequest.queueKind);
+        }
       }
     }
   };
@@ -1829,6 +1847,7 @@ function HomeScreen({ systemDark }: { systemDark: boolean }) {
                 onBrowseOpen={(item, queue, queueIndex, queueKind) =>
                   openPlayer(item, undefined, queue, queueIndex, true, queueKind)
                 }
+                onAutoMiniWindowChange={changeMiniPlayerEnabled}
                 onPlaybackEvent={event => {if (playbackCallbackEpoch === catalogEpochRef.current) handlePlaybackEventRef.current(event);}}
               />
             </ErrorBoundary>
@@ -2487,6 +2506,7 @@ function PlayerPage({
   opaqueColor,
   onQueueSelect,
   onBrowseOpen,
+  onAutoMiniWindowChange,
   onPlaybackEvent,
 }: {
   portraitChrome: boolean;
@@ -2517,6 +2537,7 @@ function PlayerPage({
   opaqueColor: string;
   onQueueSelect: (index: number) => void;
   onBrowseOpen: (media: ImportedMedia, queue?: ImportedMedia[], queueIndex?: number, queueKind?: 'folder-directory' | 'collection') => void;
+  onAutoMiniWindowChange: (enabled: boolean) => void;
   onPlaybackEvent: (event: PlaybackEvent) => void;
 }) {
   const sharedPreferences = useSyncExternalStore(
@@ -2645,13 +2666,15 @@ function PlayerPage({
     }
     const matches = buildAnimeLibraryWorks(mediaCatalog, metadataRecords, {groupLocalEpisodes: true})
       .filter(work => work.files.some(item => item.id === request.media.id));
-    if (matches.length !== 1 || matches[0].files.length < 2) return undefined;
-    const items = matches[0].files;
-    return {items, index: items.findIndex(item => item.id === request.media.id), explicit: false};
+    if (matches.length === 1 && matches[0].files.length >= 2) {
+      const items = matches[0].files;
+      return {items, index: items.findIndex(item => item.id === request.media.id), explicit: false};
+    }
+    return {items: [request.media], index: 0, explicit: false};
   }, [request, mediaCatalog, metadataRecords]);
 
   const episodeQueueJson = useMemo(() => {
-    if (!request || !landscapeEpisodeQueue || landscapeEpisodeQueue.items.length < 2) return '';
+    if (!request || !landscapeEpisodeQueue || landscapeEpisodeQueue.items.length < 1) return '';
     return JSON.stringify({
       sessionId: request.sessionId,
       currentIndex: landscapeEpisodeQueue.index,
@@ -3009,7 +3032,14 @@ function PlayerPage({
       if (type === 'replay') {onPlaybackEvent(event);}
       else if (type === 'subtitleDirectoryScan' && event.generation) {scanSubtitleDirectory(raw, event.generation).catch(() => {});}
       else if (type === 'subtitleDirectoryInvalidate') {subtitleDirectoryController.current?.invalidate(); subtitleScanSequence.current += 1; setSubtitleScanResult(null);}
-      else if (type === 'fit' && (raw === 'full' || raw === 'fill')) sendCommand(type, raw);
+      else if (type === 'fit' && (raw === 'full' || raw === 'stretch' || raw === 'fill')) sendCommand(type, raw);
+      else if (type === 'playbackEndMode' && (raw === 'pause' || raw === 'next' || raw === 'listLoop' || raw === 'singleLoop')) {
+        const mode = raw as PlaybackEndMode;
+        updatePlayerPreferences({endMode: mode, autoNext: mode === 'next' || mode === 'listLoop'}).catch(() => undefined);
+      }
+      else if (type === 'autoMiniWindow') {
+        onAutoMiniWindowChange(raw === 'true');
+      }
       else if (type === 'externalSubtitlePick') sendCommand(type, '');
       else if (type === 'subtitleDelay' && Number.isFinite(Number(raw))) submitSubtitleDelay(Number(raw));
       else if (type && ['rate', 'audioTrack', 'subtitleTrack', 'audioAuto', 'subtitleAuto'].includes(type)) {
@@ -3181,8 +3211,10 @@ function PlayerPage({
             setControlStatus('VLC 已应用保存的速度');
           }
         }
-      } else if (event.controlType === 'fit' && event.controlValue === 'full' ||
-                 event.controlType === 'fit' && event.controlValue === 'fill') {
+      } else if (event.controlType === 'fit' && (
+                   event.controlValue === 'full' ||
+                   event.controlValue === 'stretch' ||
+                   event.controlValue === 'fill')) {
         const applied = event.controlValue as VideoFit;
         setCurrentFit(applied);
         if (pendingCommand.current?.type === 'fit' &&
@@ -3314,8 +3346,9 @@ function PlayerPage({
           <Text style={[styles.settingLabel, {color: secondary}]}>画面适配</Text>
           <View style={styles.playerOptionRow}>
             {([
-              {value: 'full', label: '完整显示'},
-              {value: 'fill', label: '填满画面'},
+              {value: 'full', label: '自动'},
+              {value: 'stretch', label: '拉伸'},
+              {value: 'fill', label: '填充'},
             ] as {value: VideoFit; label: string}[]).map(option => (
               <PlayerOption
                 key={option.value}

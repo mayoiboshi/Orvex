@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native';
 import NativeSettingsView from '../../specs/OrvexSettingsNativeComponent';
 import type {Appearance} from './appearanceStore';
 import type {MetadataControllerSnapshot} from '../metadata/metadataController';
-import {PLAYBACK_RATES, type PlaybackRate, type ReopenBehavior, type VideoFit} from './playerPreferenceStore';
+import {PLAYBACK_RATES, resolvePlaybackEndMode, type PlaybackEndMode, type PlaybackRate, type ReopenBehavior, type VideoFit} from './playerPreferenceStore';
 import {usePlayerPreferencesEditor} from './usePlayerPreferencesEditor';
 import {
   AI_MIRROR_SOURCE_LABELS,
@@ -69,6 +69,13 @@ export type NativeSettingsProps = {
 };
 const appearanceLabels = {system: '跟随系统', light: '浅色', dark: '深色'};
 const reopenLabels = {resume: '继续上次进度', ask: '每次询问', restart: '从头开始'};
+const fitLabels: Record<VideoFit, string> = {full: '自动', stretch: '拉伸', fill: '填充'};
+const endModeLabels: Record<PlaybackEndMode, string> = {
+  pause: '播放完暂停',
+  next: '播完自动下一集（列表不循环）',
+  listLoop: '播完自动下一集（列表循环）',
+  singleLoop: '单集循环',
+};
 function buildAIModelActionRow(
   model: {
     id: string;
@@ -137,6 +144,7 @@ function buildAIModelDeleteSection(
 }
 export function NativeSettings(p: NativeSettingsProps) {
   const {preferences, ready, issue, update} = usePlayerPreferencesEditor();
+  const endMode = resolvePlaybackEndMode(preferences);
   const ai = useAISubtitleSettings();
   const categories = useMemo<Category[]>(() => {
     const records = Object.values(p.metadataSnapshot.state.records);
@@ -167,13 +175,14 @@ export function NativeSettings(p: NativeSettingsProps) {
       {id: 'playback', title: '播放', group: '使用偏好', icon: 'play.circle', rows: [
         {id: 'reopen', title: '重新打开视频', icon: 'arrow.counterclockwise', value: ready ? reopenLabels[preferences.reopen ?? 'resume'] : '读取中…', detail: '再次打开时决定是否恢复上次进度。', kind: 'action', disabled: !ready,
           options: (['resume', 'ask', 'restart'] as const).map(value => ({id: value, title: reopenLabels[value], selected: (preferences.reopen ?? 'resume') === value}))},
-        {id: 'miniPlayer', title: '迷你播放器', icon: 'pip', detail: p.miniPlayerIssue || '退出播放页后暂停并收起到小条；关闭后退出会停止播放。', kind: 'toggle', on: p.miniPlayerEnabled, disabled: !p.miniPlayerReady},
+        {id: 'miniPlayer', title: '退出自动小窗', icon: 'pip', detail: p.miniPlayerIssue || '退出播放页收起到小条，退出应用时自动开启系统画中画；关闭后退出将停止播放。', kind: 'toggle', on: p.miniPlayerEnabled, disabled: !p.miniPlayerReady},
         {id: 'gestures', title: '触控手势', icon: 'hand.tap', detail: '两侧边缘双击前后 10 秒，中间双击播放/暂停；横滑定位、长按临时 2×，左右竖滑调节亮度与系统音量。', kind: 'toggle', on: preferences.touchGestures, disabled: !ready},
-        {id: 'autoNext', title: '自动播放下一集', icon: 'forward.end', detail: '仅在同一确认作品中下一集集号连续且唯一时自动推进。', kind: 'toggle', on: preferences.autoNext, disabled: !ready},
+        {id: 'endMode', title: '播完后行为', icon: 'repeat', value: ready ? endModeLabels[endMode] : '读取中…', detail: '设置视频播放结束后的暂停、下一集连播或单集循环策略。', kind: 'action', disabled: !ready,
+          options: (['pause', 'next', 'listLoop', 'singleLoop'] as const).map(value => ({id: value, title: endModeLabels[value], selected: endMode === value}))},
         {id: 'rate', title: '默认播放速度', icon: 'speedometer', value: ready ? `${preferences.rate}×` : '读取中…', kind: 'action', disabled: !ready,
           options: PLAYBACK_RATES.map(value => ({id: String(value), title: `${value}×`, selected: preferences.rate === value}))},
-        {id: 'fit', title: '默认画面适配', icon: 'aspectratio', value: ready ? preferences.fit === 'fill' ? '填满画面' : '完整显示' : '读取中…', detail: preferences.fit === 'fill' ? '填满画面可能裁切边缘。' : '', kind: 'action', disabled: !ready,
-          options: [{id: 'full', title: '完整显示', selected: preferences.fit === 'full'}, {id: 'fill', title: '填满画面', selected: preferences.fit === 'fill'}]},
+        {id: 'fit', title: '默认画面适配', icon: 'aspectratio', value: ready ? fitLabels[preferences.fit] : '读取中…', detail: preferences.fit === 'fill' ? '填充画面可能裁切边缘。' : preferences.fit === 'stretch' ? '拉伸至屏幕宽高比。' : '', kind: 'action', disabled: !ready,
+          options: (['full', 'stretch', 'fill'] as const).map(value => ({id: value, title: fitLabels[value], selected: preferences.fit === value}))},
         {id: 'externalSubtitleInfo', title: '字幕能力', icon: 'captions.bubble', detail: '支持内置/本地/搜索/AI 双字幕、实时样式、自定义字体与 ±10s 同步。', value: '已接入', kind: 'info'},
       ], announcement: issue, footer: issue || undefined},
       {id: 'home', title: '首页', group: '使用偏好', icon: 'sparkles', rows: [
@@ -390,7 +399,7 @@ export function NativeSettings(p: NativeSettingsProps) {
     p.showContinue,
     p.systemReduceTransparency,
     p.transparencyPreferenceIssue,
-    preferences.autoNext,
+    endMode,
     preferences.fit,
     preferences.rate,
     preferences.reopen,
@@ -429,7 +438,14 @@ export function NativeSettings(p: NativeSettingsProps) {
       if (rate !== undefined) update({rate: rate as PlaybackRate});
     },
     fit: optionId => {
-      if (optionId === 'full' || optionId === 'fill') update({fit: optionId as VideoFit});
+      if (optionId === 'full' || optionId === 'stretch' || optionId === 'fill') update({fit: optionId as VideoFit});
+    },
+    endMode: optionId => {
+      if (optionId === 'pause' || optionId === 'next' || optionId === 'listLoop' || optionId === 'singleLoop') {
+        const nextAutoNext = optionId === 'next' || optionId === 'listLoop';
+        update({endMode: optionId as PlaybackEndMode, autoNext: nextAutoNext});
+        p.onAutoNextChange(nextAutoNext);
+      }
     },
     aiModel: optionId => {
       ai.selectModel(optionId).catch(() => {});
@@ -452,7 +468,6 @@ export function NativeSettings(p: NativeSettingsProps) {
     miniPlayer: p.onMiniPlayerEnabledChange,
     transparency: p.onReduceTransparencyChange, continue: p.onShowContinueChange, automatic: p.onAutomaticMetadataChange,
     gestures: value => {update({touchGestures: value}); p.onTouchGesturesChange(value);},
-    autoNext: value => {update({autoNext: value}); p.onAutoNextChange(value);},
   };
   return <NativeSettingsView testID="native-settings" style={styles.fill} modelJson={modelJson} dark={p.dark}
     reduceTransparency={p.reduceTransparency || p.systemReduceTransparency} bottomInset={p.bottomInset} detailBottomInset={p.detailBottomInset}
