@@ -1,8 +1,8 @@
 # ASS 缺字回退字体修复
 
 - 等级及依据：L，涉及固定版本 MobileVLCKit 的局部源码补丁与重建，不升级播放器版本。
-- 状态：待验收
-- 当前阶段：Implementation
+- 状态：已完成
+- 当前阶段：Acceptance（已被 `VLCKit 4.x` `vlckit4-ass-fallback.patch` 继承并随 `main` 合入）
 - 工作树/分支/基线：隔离 `Orvex_RN_ass_font_fallback` / `implementation/ass-font-fallback` / `f1e7759158a388616604e9d543b933612bcdea36`（Test 28）。保留原候选、原工作树和安装产物。
 - 负责人及并发占用：主实施负责原生入口、依赖构建和签名；协作者仅负责字体/许可、本记录和独立源码契约测试。
 - 阻碍：完整自定义 framework 构建、候选验证和真机验收尚未完成。

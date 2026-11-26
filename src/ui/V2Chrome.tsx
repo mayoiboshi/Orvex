@@ -289,7 +289,8 @@ export function GroupedRowDivider({
     <View
       style={[
         v2Styles.rowDivider,
-        {marginLeft: hasIcon ? 60 : 16, backgroundColor: theme.separator},
+        hasIcon ? v2Styles.rowDividerInset : v2Styles.rowDividerCompact,
+        {backgroundColor: theme.separator},
       ]}
     />
   );
@@ -431,5 +432,11 @@ const v2Styles = StyleSheet.create({
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
+  },
+  rowDividerInset: {
+    marginLeft: 60,
+  },
+  rowDividerCompact: {
+    marginLeft: 16,
   },
 });

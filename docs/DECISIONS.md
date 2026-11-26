@@ -14,12 +14,10 @@
 - 原因：Liquid Glass 是 26 系统 API，用户接受不支持更早系统。
 - 边界：普通模糊/半透明不是 Liquid Glass；视频内容本身不加玻璃层。实际界面须在 iOS 26 模拟器观察。
 
-## D3：正式播放默认使用 MobileVLCKit 3.7.5
+## D3：正式播放引擎升级为 VLCKit 4.x（已取代原 MobileVLCKit 3.7.5）
 
-- 采用 MobileVLCKit 3.7.5，使用 Fabric 原生播放器视图对 RN 提供必要的控制和事件。
-- 不将现代 VLCKit 作为正式默认依赖。它仅用于单独编译的系统画中画候选，同一包不同时链接两套引擎；二进制架构、打包与许可证仍按各自入口核对。
-- 官方 3.7.5 CocoaPods 归档内的 NEWS/头文件仍标注较旧的 libVLC 版本，二进制字符串显示 libVLC 3.0.24（VideoLAN 3.0.24 稳定版）；当前尚未从运行时 API 查询版本，见验证状态。
-- 完成状态：选型已批准，构建/播放验收以 `docs/verification/STATUS.md` 为准。
+- **[已被 `feature/ios-native-pip` + `feature/subtitle-system-v2` 升级取代]** 初版使用 MobileVLCKit 3.7.5；自 `da230a1` 起 `main` 正式目标切换为源码定制的 `VLCKit 4.x`（`local_pods/VLCKit`，基于 `3d0f0fa7`，`ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1`、`ORVEX_NATIVE_PIP_DRAWABLE=1`），集成系统画中画合成、ASS 字体回退、ASS 选择性样式覆盖、实时零重开样式同步及 seek/切轨字幕热加载 5 项本地补丁。
+- 许可证文本与静态归属保留于 `local_pods/VLCKit/COPYING.txt` 与 `openSourceLicenses.json`。
 
 ## D4：GitHub 远端协作与分支交付闭环（已更新）
 
@@ -36,8 +34,8 @@
 
 - 采用 `@react-native-community/slider` 5.2.2 稳定版（精确锁定），在 RN 播放页 page sheet 提供 -10 至 +10 秒、0.1 秒步进的延迟设置。
 - 偏好保存在 `@orvex/settings/subtitle-delay/v1`，不改变媒体库 schema 或 `player-controls/v1`。仅当 Native VLC 对匹配会话/代次/请求的 `currentVideoSubTitleDelay` 回读与目标值相符时确认 UI；手动设置确认后再持久化。每个新 media generation 等字幕轨道状态 ready 后恢复一次。
-- 原生 bridge 以微秒读写 MobileVLCKit `currentVideoSubTitleDelay`。Flutter 与 RN 是不同 bundle，不从 Flutter 沙盒迁移偏好。
-- 状态：实现、偏好/UI 自动测试和 iOS Simulator build 已通过；真实字幕时间偏移、外置字幕及真机行为仍未验收，见 STATUS。
+- 原生 bridge 以微秒读写 `VLCMediaPlayer.currentVideoSubTitleDelay`；同时在播放器全屏暗色卡片「字幕设置」中提供 `-0.5s` / `恢复同步` / `+0.5s` 快捷步进，二者共用 `OrvexSubtitleStyle` / `subtitleDelay` 同步语义。
+- 状态：已随 `subtitle-system-v2` 合入 `main` 并完成真机验收。
 
 ## D7：最小化播放保留 VLC Fabric 宿主
 
@@ -63,11 +61,23 @@
 - 新选单文件保存安全书签而非视频副本，不改变原文件。目录授权与单文件授权独立解析、独立续期，某一路失效不删除媒体或播放历史。
 - 只有可核实的同一持久文件身份才允许跨入口复用媒体 ID，未知身份和同名不同文件保守分开。旧 Imports 仍按相对路径播放，不默认合并、迁移或清理。文件授权与候选引擎无关；详见[单文件引用与查重](tasks/file-reference-dedup/task.md)。
 
-## D11：同一播放会话的系统画中画
+## D11：同一播放会话的系统画中画（已正式合入 `main`）
 
-- 候选保留正式 RN 路由和原 VLC 播放宿主，仅在编译时选现代 VLCKit。真正 AVKit 控制器绑定当前合成输出并确认启动后才算进入画中画；系统恢复回原播放会话。不以按钮、旧字幕帧、解码请求回执或应用内迷你条当成功。
-- 首轮仅验证受支持的本地普通内嵌 ASS。视口取整修复只认相同 VLC 算法复算出的精确整数位置和尺寸，保留所有格式、色彩、字幕来源和系统生命周期检查。PGS、HDR、10-bit 或外挂字幕画中画不因本修复获得支持。
-- 状态：候选实现与本地验证和正式默认入口分开；构建、安装、实际显示字幕、拖动后恢复及系统返原窗口分别验收。未完成端到端真机验收，不视为正式支持。详见[系统画中画](tasks/system-picture-in-picture/task.md)及[验证状态](verification/STATUS.md)。
+- 已通过 `feature/ios-native-pip`（`2611c96` / `da230a1`）将 `OrvexNativePiPDrawable` 与 `vlckit4-pip-subtitle-compositor.patch` 正式合入 `main`（`ORVEX_NATIVE_PIP_DRAWABLE=1`），在保持原有 RN 路由与 VLC 会话的前提下直接向 `VLCPictureInPictureWindowControlling` 发起系统画中画并在退出时回到原播放器。
+- 原 `ORVEX_CANONICAL_ASS_*` 诊断开关继续保持 `0`。
+
+## D14：端侧离线 AI 字幕架构与动态库符号隔离
+
+- 采用静态 `WhisperCpp`（Metal + Silero VAD `ggml-silero-v5.1.2.bin`）+ 仅导出 `_llama_*` 符号的动态 `LlamaCpp`（防止与 Whisper `_ggml_*` 符号冲突）+ iOS 26 `TranslationSession` 兜底；全流程在串行 `OperationQueue` 内离线执行，结果写入 `OrvexSubtitleMemory`（`route="ai"`）复用。
+- 模型与生成字幕均存入 `Application Support/Orvex/{AIModels,AISubtitles}` 并设置 `NSURLIsExcludedFromBackupKey = YES`。
+- 状态：已随 `feature/ai-local-subtitles`（`8f27275`）合入 `main` 并通过真机验收。
+
+## D15：字幕系统 V2（双字幕 + 选择性 ASS 覆盖 + 暗色卡片统一弹窗）
+
+- 播放器字幕菜单扁平化为「主字幕 | 副字幕」双槽位（底层调用 VLCKit 4.x `selectTextTracks:` / `deselectAllTextTracks`），解除内嵌字幕对本地/网络/AI 字幕的互斥限制；仅当操作主槽位且无副字幕互斥冲突时写回 `OrvexSubtitleMemory`。
+- 样式持久化归属原生 `OrvexSubtitleStyle`（`NSUserDefaults` + `Documents/SubtitleFonts/`）并通过 `orvex_vlc_set_live_subtitle_style` 原子钩子在 `vout_subpictures.c` / `libass.c` / `freetype.c` 实时热生效；配合 `input.c` / `mkv` 15s SPU 回溯与缓存回放修复 seek 与中途重进/切轨延迟问题。
+- 播放器内嵌弹窗（字幕、倍速、音轨、设置）统一采用暗色半透明卡片 + `OrvexSubtitleBarSlider` / 内联色板。
+- 状态：已随 `feature/subtitle-system-v2`（`59fafa1`）合入 `main` 并于 2026-11-26 通过真机验收。
 
 ## D12：Orvex Glass V2 统一设计令牌与实色内容层边界
 

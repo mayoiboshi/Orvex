@@ -31,9 +31,9 @@ typedef NS_OPTIONS(int,VLCMediaParsingOptions) { VLCMediaParse = 1 };
 @end
 HEADER
 common=(-std=c++17 -fobjc-arc -Wall -Wextra -Werror)
-sources=prototypes/modern-rn-adapter
-xcrun --sdk macosx clang++ "${common[@]}" -I"$temp" -fsanitize=address,undefined -framework Foundation \
-  "$sources/ProductionMediaParseHost.mm" "$sources/OrvexModernProductionMediaParse.mm" -o "$temp/host"
+sources=ios/OrvexRN
+xcrun --sdk macosx clang++ "${common[@]}" -I"$temp" -I"$sources" -fsanitize=address,undefined -framework Foundation \
+  "prototypes/modern-rn-adapter/ProductionMediaParseHost.mm" "$sources/OrvexModernProductionMediaParse.mm" -o "$temp/host"
 "$temp/host"
 xcrun --sdk iphoneos clang++ "${common[@]}" -arch arm64 -miphoneos-version-min=26.0 \
   -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" -F "$modern" -fsyntax-only \

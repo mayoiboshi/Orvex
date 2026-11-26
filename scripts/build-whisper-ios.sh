@@ -23,11 +23,13 @@ done
 
 mkdir -p "$WORK/source" "$ARTIFACTS" "$EVIDENCE" "$POD_DIR"
 
+WHISPER_REV=5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec
 if [[ ! -d "$SRC/.git" ]]; then
-  git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git "$SRC"
+  git clone --no-checkout https://github.com/ggml-org/whisper.cpp.git "$SRC"
+  git -C "$SRC" checkout --detach "$WHISPER_REV"
 fi
 
-WHISPER_REV=$(git -C "$SRC" rev-parse HEAD)
+[[ $(git -C "$SRC" rev-parse HEAD) == "$WHISPER_REV" ]] || fail 'whisper.cpp HEAD does not match pinned revision.'
 IOS_SYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
 NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 

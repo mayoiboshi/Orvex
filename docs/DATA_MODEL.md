@@ -1,6 +1,6 @@
 # Orvex RN 数据模型与持久化契约
 
-更新日期：2026-11-22。本文件集中记录当前 `main` 基线中全部 16 个 `@orvex/*` `AsyncStorage` 持久化键、Schema 版本、备份/崩溃恢复机制与重置边界。
+更新日期：2026-11-26。本文件集中记录当前 `main` 基线中全部 16 个 `@orvex/*` `AsyncStorage` 持久化键、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界。
 
 ## AsyncStorage 持久化键全量清单（共 16 键）
 
@@ -16,7 +16,7 @@
 | 8 | `@orvex/subtitle-directory-trust/pending-v1` | `src/subtitles/subtitleDirectoryTrustStore.ts` | 未完成撤销/确认意图对象 | 若上一次确认/撤销写入中断，下次读取时自动收敛清理对应 scope 后移除 | 随 trust 清理收敛 |
 | 9 | `@orvex/settings/appearance/v1` | `src/settings/appearanceStore.ts` | `'system' \| 'light' \| 'dark'` | 默认 `'system'` | 否 |
 | 10 | `@orvex/settings/reduce-transparency/v1` | `src/settings/transparencyPreferenceStore.ts` | `'true' \| 'false'`（字符串布尔） | 默认 `false` | 否 |
-| 11 | `@orvex/settings/player-controls/v1` | `src/settings/playerPreferenceStore.ts` | `PlayerPreferences` JSON（`gesturesEnabled`、`defaultSpeed`、`defaultScaleMode`、`preferredSubtitleLanguage`、`rememberSubtitleSelection`、`subtitleSources` 等） | 缺省或非法字段回退默认值（如 `gesturesEnabled: true`、`defaultSpeed: 1`） | 否 |
+| 11 | `@orvex/settings/player-controls/v1` | `src/settings/playerPreferenceStore.ts` | `PlayerPreferences` JSON：`{rate: PlaybackRate, fit: VideoFit, reopen?: ReopenBehavior, autoNext: boolean, touchGestures: boolean}`（`rate` ∈ `{0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4}`；`fit` ∈ `'full' \| 'fill'`；`reopen` ∈ `'resume' \| 'ask' \| 'restart'`） | 缺省或非法字段回退默认值（`rate: 1`、`fit: 'full'`、`autoNext: false`、`touchGestures: true`） | 否 |
 | 12 | `@orvex/settings/subtitle-delay/v1` | `src/settings/subtitleDelayPreferenceStore.ts` | `{delaySeconds: number}` JSON | 默认 `0`，限制 `[-10, 10]` 秒，步进 `0.1` 秒，写入串行化 | 否 |
 | 13 | `@orvex/settings/mini-player/v1` | `src/settings/miniPlayerPreferenceStore.ts` | `'true' \| 'false'` | 默认开启（非 `'false'` 即为 `true`），读写串行化 | 否 |
 | 14 | `@orvex/settings/show-continue/v1` | `src/settings/homePreferenceStore.ts` | `'true' \| 'false'` | 默认开启（非 `'false'` 即为 `true`） | 否 |
@@ -39,4 +39,14 @@
 
 ### 4. 运行期状态边界
 - 播放器控制偏好由全局单点外部 store（`playerPreferenceStore` + `useSyncExternalStore`）同步读写，禁止页面与设置页各自持有一份互不同步的状态副本。
-- 危险重置操作（`confirmCatalogReset`）清空 `@orvex/library/v1`、`@orvex/folders/v1`（含 `.backup`）、`@orvex/file-reference-grants/v1` 与 `@orvex/subtitle-directory-trust/v1`；保留用户视觉/播放设置偏好与 `@orvex/metadata/anime/v1` 元数据快照。
+- 危险重置操作（`confirmCatalogReset`）清空 `@orvex/library/v1`、`@orvex/folders/v1`（含 `.backup`）、`@orvex/file-reference-grants/v1` 与 `@orvex/subtitle-directory-trust/v1`；保留用户视觉/播放设置偏好、`@orvex/metadata/anime/v1` 元数据快照以及原生 `NSUserDefaults` / `Application Support/Orvex/*` 字幕与 AI 模型数据。
+
+## 原生 `NSUserDefaults` 与磁盘持久化清单
+
+| 类别 | 存储位置 / 键前缀 | 内容与不变量 | 清空范围 |
+| --- | --- | --- | --- |
+| 字幕全局样式（11 键） | `NSUserDefaults`: `orvex.subtitleStyle.*`（`fontScale`、`positionPercent`、`opacity`、`bold`、`shadowEnabled.v2`、`textColorHex`、`outlineColorHex`、`outlineEnabled`、`backgroundEnabled`、`fontName`、`fontPath`） | 由 `OrvexSubtitleStyle.h` 读写，默认 `shadowEnabled = NO`、`positionPercent = 8`，`fontPath` 关联自定义字体 | 字幕设置「重置」恢复默认样式（保留已导入字体文件） |
+| 自定义字幕字体 | `Documents/SubtitleFonts/` | 用户导入的 `.ttf` / `.otf` / `.ttc` 字体文件（受 `CTFontManagerRegisterFontsForURL` 注册与名称去重约束） | 用户在字体子页单独删除 |
+| 媒体字幕选择记忆 | `Application Support/Orvex/SubtitleMemory/` | 二进制 `.plist` 记录（`kind`: `'off' \| 'embedded' \| 'file' \| 'default'`, `route`, `file`, `name`, `descriptor`）及不可变外挂字幕副本，以 `OrvexSubtitleMediaMemoryKey` 的 SHA-256 命名 | 单文件 `32 MiB` 上限，受递归锁序列化保护 |
+| 在线字幕搜索与缓存 | `NSUserDefaults`: `orvex.onlineSubtitle.assrtToken`；目录 `Application Support/Orvex/OnlineSubtitles/` | ASSRT 用户可选 API Token；下载字幕暂存 `<safeId>.<ext>`（上限 `10 MiB`）后再复制导入 `ExternalSubtitles` | Token 可在搜字页清除 |
+| 端侧 AI 字幕配置（5 键）与模型/缓存 | `NSUserDefaults`: `orvex.aiSubtitles.*`（`selectedModelId`、`selectedTranslationModelId`、`outputMode`、`sourceLanguage`、`mirrorSource`）；目录 `Application Support/Orvex/AIModels/` 与 `AISubtitles/` | 按需下载的 Whisper `.bin` / Silero VAD / GGUF `.gguf` 模型（含 `.part` 断点续传）及 SHA-256 视频指纹缓存 `<sha256>.json` + `.srt`，均设置 `isExcludedFromBackup = true` | 设置页「AI 字幕」支持单模型删改、清空全部模型与清空 AI 字幕缓存 |

@@ -59,7 +59,7 @@ test('embedded source allows external routes alongside direct embedded rows and 
   const auth = method('- (BOOL)modernSubtitleTokenAuthorized:');
   expect(auth).toContain('NSDictionary *trackedFile = _subtitleTrackFiles[token];');
   expect(auth).toContain('verifiedSubtitleTokenForCopiedURL:copied');
-  const tracksAdapter = fs.readFileSync('prototypes/modern-rn-adapter/OrvexModernProductionTracks.mm', 'utf8');
+  const tracksAdapter = fs.readFileSync('ios/OrvexRN/OrvexModernProductionTracks.mm', 'utf8');
   expect(tracksAdapter).toContain('selectTextTracks:');
   expect(tracksAdapter).toContain('deselectAllTextTracks');
 });

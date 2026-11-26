@@ -1,13 +1,13 @@
 # Orvex RN 架构现状
 
-更新日期：2026-11-22。本文件只记录 React Native 实现。启用候选开关、构建通过、真机安装和功能验收是不同状态。
+更新日期：2026-11-26。本文件只记录 React Native 实现。启用候选开关、构建通过、真机安装和功能验收是不同状态。
 
 ## 平台与依赖
 
 - UI/业务入口：React Native 0.88.1，React 19.3，TypeScript，New Architecture（Fabric）。
-- 原生视图桥接：7 个 Fabric Native Components（`OrvexVLCPlayer`、`OrvexGlassSurface`、`OrvexThumbnail`、`OrvexSymbol`、`OrvexSystemTabs`、`OrvexEdgeBackView`、`OrvexSettings`）以及 `@expo/ui` 58.0.28（SwiftUI Menu/Button 试点）。
+- 原生视图与模块桥接：7 个 Fabric Native Components（`OrvexVLCPlayer`、`OrvexGlassSurface`、`OrvexThumbnail`、`OrvexSymbol`、`OrvexSystemTabs`、`OrvexEdgeBackView`、`OrvexSettings`）、NativeModules（`OrvexFolderAccess`、`OrvexAISubtitles`、`OrvexTestDiagnostics`）以及 `@expo/ui` 58.0.28（SwiftUI Menu/Button 试点）。
 - Apple UI：iOS/iPadOS 26+，UIKit/SwiftUI 系统控件与 Liquid Glass 原生效果；统一设计令牌与实色内容原语见 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)。
-- 正式默认播放：MobileVLCKit 3.7.5（libVLC 3.0.24 + ASS 字体回退补丁）。独立画中画候选以编译开关选择现代 VLCKit；每个包只链接自己对应的一个引擎，不在运行时切换。
+- 正式默认播放与端侧 AI 引擎：`VLCKit 4.x`（`local_pods/VLCKit`，启用 `ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1` 与 `ORVEX_NATIVE_PIP_DRAWABLE=1`，附带 5 项本地补丁）、静态 `WhisperCpp`（Metal + Silero VAD）与符号隔离动态 `LlamaCpp`（仅导出 `_llama_*` 避免与 Whisper `_ggml_*` 冲突）。三者当前均包含 `ios-arm64` 真机 slice。
 - 应用标识：`dev.orvex.orvex.rn`。
 
 以上是批准的技术基线；具体版本集成、Xcode 构建、模拟器架构、文件访问和播放器行为须看验证记录，不以依赖声明推断成功。
@@ -33,27 +33,27 @@ React Native / TypeScript
 - JS `libraryState` 管理 schema v1 媒体/历史状态，`libraryStore` 通过 AsyncStorage 键 `@orvex/library/v1` 持久化。视图只显示这些真实记录，不填充样例媒体。
 - 文件夹来源另由 `folderLibrary` 使用 `@orvex/folders/v1` 保存根目录安全书签和相对目录条目，并用 `@orvex/folders/v1.backup` 保护最近有效快照，不更改 library schema v1。主索引 JSON/结构损坏或未知 schema 时回退到有效备份；写入只有在当前主索引有效时才先更新 backup，恢复后的首写不会覆盖唯一可恢复副本。iOS `OrvexFolderAccess` NativeModule 由系统文件夹 picker 建立 minimal security-scoped bookmark；TS 从不接收绝对路径。扫描 lease 在完成/取消后释放，thumbnail service 在单次请求内解析并持有 scope，文件夹来源只用 AVAssetImageGenerator；取消请求后由 generator completion callback 持有 scope 到实际完成。Imports 缩略图仍可回退到 VLC。播放器在当前媒体生命周期内持有 scope；release/switch/recycle 时停止访问。picker、书签解析后的根/子项元数据读取都在对应 scope 内；metadata read failure 与实际 symlink 分开拒绝。原生目录与播放路径拒绝 `..`、绝对路径和符号链接，并对 root/target 使用同一 symlink-resolved、standardized 路径形式做边界比较。RN 仅在 player/thumbnail props 和本进程队列 JSON 中临时传 bookmark；切集前按当前 root bookmark 和 entry path 重建 queue snapshot；库媒体行只保留 root UUID、entry UUID、根相对路径与 available，合成 media ID 为 `Folders/<rootUUID>/<entryUUID>`。
 - `animeFilename` 仅从本地文件名派生展示标题、季/集数和年份，不会重写文件名或媒体 UUID；在此基础上，`src/metadata/`（`BangumiClient`、`MetadataController`、`metadataStore`、`AnimeMetadataSheet`）已接入 Bangumi API 检索、串行限流匹配、人工确认与按确认作品聚合（仅发送整理后标题，不上传文件路径或媒体）。
-- 全量 16 个 `@orvex/*` AsyncStorage 键、备份/崩溃恢复契约及重置范围集中记录于 [DATA_MODEL.md](DATA_MODEL.md)。
+- 全部 16 个 `@orvex/*` AsyncStorage 键、原生 `NSUserDefaults` / 文件缓存（字幕样式、`OrvexSubtitleMemory`、ASSRT Token、AI 模型与字幕缓存）、备份/崩溃恢复契约及重置范围集中记录于 [DATA_MODEL.md](DATA_MODEL.md)。
 - AsyncStorage 3.1.1 的 iOS TurboModule 在 RN 0.88 New Architecture 下需要显式 provider。应用自有 `OrvexRNDependencyProvider` 在 `moduleProviders` 中注册 `RNAsyncStorage`；它补足当前 codegen 生成的空映射，不修改依赖源码、Pods 或生成代码。模拟器已经验证存储读取、外观值写入及进程重启后的恢复；真实文件写入与真机恢复仍待验证。
 - 单文件「导入视频」现在使用系统文档选择器原地打开，保存独立的安全书签，不复制、移动或修改原文件。引用和目录来源分别授权，播放与缩略图按需解析、协调读取并在使用期间持有作用域；解析失败保留媒体和历史以便重新授权。库和历史继续使用稳定媒体 ID。旧 `Imports/...` 副本仍可读取，不自动迁移或删除。
 - Fabric `OrvexVLCPlayer` props 提供 `sourcePath`、`sourceMediaId`、`sessionId`、`startPositionMs` 和确认队列快照；播放事件携带 session ID 和相对路径/分集索引。原生过滤旧 VLC player 对象回调，JS 也丢弃过期 session、generation 与队列选择事件。原生全屏控制器在同一宿主内绘制分集缩略图选择层，并在切集时保留全屏呈现。
 - JS 维护跨页的库/历史状态：约每 5 秒 checkpoint，暂停/结束/后台/退出播放器时立即排队保存；历史限制为最近 100 个媒体 UUID，时间单位为毫秒。详见 [ROADMAP](ROADMAP.md) schema 兼容说明。
 - 文件引用与目录入口仅在已核实的持久文件身份一致时复用媒体 ID 和续播。未确认、同名不同文件或旧副本不自动合并；书签能打开也不单独作为去重证据。原生路径、过时授权或过期会话不得被旧回调重新发布。详见[单文件引用与查重](tasks/file-reference-dedup/task.md)。
 
-## 系统画中画（独立候选，默认关闭）
+## 系统画中画、双字幕系统与端侧离线 AI 字幕（已集成）
 
-- 候选沿用真实 `App.tsx` 播放入口、Fabric 宿主、同一 VLC 会话及选中音字幕轨。局部画面由该会话合成后送入 AVKit，不重开视频、不另建解码器，也不以应用内迷你条代替系统画中画。原生控制只接受当前会话、代次、媒体和实际输出一致的结果；恢复必须回到原窗口和播放会话。
-- 当前只面向符合合成约束的本地视频与已选中的普通内嵌 ASS；字幕空档必须由同一解码链路证实。拖进度、切换轨道或换集后，旧证据作废，需要实际新画面及对应字幕证明。只有 AVKit 实际确认启动才标记为已开启。
-- 候选修复了 VLC 将 16:9 视口按物理像素向下取整时被误拒的问题：仅在原尺寸、方像素、窗口内的受支持 fit 模式下复算同一 VLC 布局并比对位置和尺寸，不改正式播放器排版，也不放宽到任意裁切、缩放或误差。宿主验证不是整条真机验收。PGS、HDR、10-bit、外挂字幕画中画不在本候选的支持范围内；不支持或未能证明时继续正常内联播放。
+- **原生系统画中画（`OrvexNativePiPDrawable`）**：已随 `feature/ios-native-pip` 在正式构建中启用（`ORVEX_NATIVE_PIP_DRAWABLE=1`）。复用当前 `OrvexVLCPlayer` 会话与画面/字幕合成控制器（`vlckit4-pip-subtitle-compositor.patch`），竖屏与横屏播放页均在 `pipReady && !pipActive` 时展示画中画入口。（实验诊断开关 `ORVEX_CANONICAL_ASS_*` 保持关闭为 `0`。）
+- **字幕系统 V2（`subtitle-system-v2`）**：由 `OrvexModernProductionTracks`、`OrvexSubtitleStyle.h`、`OrvexOnlineSubtitleService.h`、`OrvexSubtitleMemory.h` 及 `vlckit4-ass-style-overrides.patch`、`vlckit4-subtitle-live-style-and-seek.patch` 协同支撑；支持 `主 | 副` 双轨并发（`selectTextTracks:`）、同目录与导入字幕解禁、迅雷直链/可选 ASSRT 在线搜字下载、ASS/SSA 选择性样式覆盖、自定义 `.ttf/.otf/.ttc` 字体导入、播放器零重开实时样式钩子（`orvex_vlc_set_live_subtitle_style`）以及 seek / 中途退出重进 / 切轨字幕热加载。
+- **端侧离线 AI 字幕（`OrvexAISubtitles`）**：`OrvexAudioExtractor`（MP4/MOV 走 `AVAssetReader`，MKV 等走离屏 `VLCMediaPlayer` `:sout` WAV）→ `OrvexWhisperEngine`（Metal + Silero VAD）→ `OrvexLocalLLMTranslator`（`llama.xcframework`）或 iOS 26 `OrvexAITranslator`，生成 `.srt` 经 `OrvexSubtitleMemory`（`route="ai"`）复用与挂载。
 
 ## 尚待验证的边界
 
-- RN 0.88.1、Xcode 当前版本和 MobileVLCKit 3.7.5 的 iOS 26 模拟器/真机架构兼容。
+- RN 0.88.1、Xcode 当前版本与 `VLCKit 4.x` / `WhisperCpp` / `LlamaCpp` 的真机 `arm64` 维护与多格式解码回归。
 - Fabric 视图卸载、重挂、旋转、iPad 多窗口以及 VLC 渲染层与 RN overlay 的合成表现。
 - 用户选择文件后的访问期限、重启恢复、音频会话、中断处理、字幕/音轨选择与播放事件顺序。
 - 本地媒体库支持原地单文件引用、iOS 安全书签目录源，并兼容既有 Imports 副本；目录索引与主库分开持久化，重新授权失败保留旧条目/历史；**完整且目录可读的重新扫描发现文件已在磁盘删除时，同步从目录索引、主库及孤立历史中移除该条目**（若该媒体同时被其他来源支撑，则刷新 `sourceKind` 保留存活来源），取消扫描或某子目录读取失败时保留未访问条目；支持同名目录消歧、手动移除失效文件夹与失效单文件引用。媒体库页和播放详情均可浏览目录/breadcrumb，播放详情支持目录与队列的搜索及仅未播放筛选，同目录播放维持同一个播放器 host 中的队列切换；详情的 Bangumi collection 视图可与目录浏览切换。宽屏详情用左右两列，窄屏列表随同播放器页面纵向滚动。外部 Files provider 的长周期书签续期、设备重启恢复、大目录性能及多编码真机播放矩阵仍需持续完善。
-- 原生全屏选集通过当前 session/generation 回传索引，切集时保留 fullscreen controller 和 video view；真实全屏叠层、缩略图加载、方向连续性和实际媒体切集尚未运行时验收。
-- MobileVLCKit 的许可证文本、发布二进制与应用分发方式的合规材料。
+- 原生全屏选集通过当前 session/generation 回传索引，切集时保留 fullscreen controller 和 video view；长周期真机多尺寸与连续旋转矩阵仍需持续回归。
+- `VLCKit`（LGPL-2.1，见 `local_pods/VLCKit/COPYING.txt`）、`whisper.cpp` / `llama.cpp` 的开源许可证文本与分发合规材料。
 
 ## 参考
 

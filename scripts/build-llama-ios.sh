@@ -24,11 +24,13 @@ done
 
 mkdir -p "$WORK/source" "$ARTIFACTS" "$EVIDENCE" "$POD_DIR"
 
+LLAMA_REV=7d9b931df9bb7c689f067a7fed23e7f5253951f6
 if [[ ! -d "$SRC/.git" ]]; then
-  git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$SRC"
+  git clone --no-checkout https://github.com/ggml-org/llama.cpp.git "$SRC"
+  git -C "$SRC" checkout --detach "$LLAMA_REV"
 fi
 
-LLAMA_REV=$(git -C "$SRC" rev-parse HEAD)
+[[ $(git -C "$SRC" rev-parse HEAD) == "$LLAMA_REV" ]] || fail 'llama.cpp HEAD does not match pinned revision.'
 IOS_SYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
 NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 

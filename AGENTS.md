@@ -4,7 +4,7 @@
 
 - 本仓库是 Orvex 的独立 React Native 实现，代码与 Git 仓库位于 `orvex_rn`（Xcode 工程 `OrvexRN`）。独立的 Flutter 源仓库是产品理念、历史里程碑与学习笔记的来源；不得从本仓库反向修改它。
 - 当前只交付 **iPhone 与 iPad**，最低系统为 **iOS/iPadOS 26**。产品标识为 `dev.orvex.orvex.rn`，与 Flutter 版并存。
-- 固定基线为 **React Native 0.88.1、New Architecture、MobileVLCKit/libVLC 3.7.5**。依赖均使用稳定版；未经明确讨论不切到预览版或 alpha。
+- 固定基线为 **React Native 0.88.1、New Architecture、VLCKit 4.x（`local_pods/VLCKit`，基于 `3d0f0fa7` 含 ASS 回退/样式覆盖/实时更新与 seek 热加载/系统画中画合成补丁）以及端侧 `WhisperCpp` / `LlamaCpp`（均为 iOS 26+ `arm64` 本地 XCFramework）**。JS 依赖使用稳定版；原生 VLCKit/Whisper/Llama 均通过 `scripts/build-*.sh` 锁定修订与补丁哈希构建。
 - iOS/iPadOS 界面采用 Apple 原生 Liquid Glass API；普通半透明/模糊效果不得标作 Liquid Glass。清晰区分 React Native 页面、UIKit/SwiftUI 原生控件与播放器视图的职责。
 - 小步交付可观察行为，不预建空接口、通用插件框架或大型工作流。实际架构见 `docs/ARCHITECTURE.md`，采用中的决定见 `docs/DECISIONS.md`，数据契约见 `docs/DATA_MODEL.md`，现行功能规格见 `docs/FEATURES.md`，进度见 `docs/ROADMAP.md`。
 - 功能以旧版 Flutter 为追齐基准，UI 与交互参考 VidHub，iOS 采用真正的 Apple Liquid Glass；按阶段汇报已验证进展、待验收项、阻碍和下一步。总体方向不跳过 L 级需求的原型与技术设计审批关卡。
@@ -35,7 +35,7 @@
 ## 实施要求
 
 - 优先复用 React Native 与 Apple 标准控件。跨 RN 与原生的抽象只在真实交互需要时建立。
-- 播放会话管理命令顺序、生命周期与进度；MobileVLCKit 负责媒体播放。处理播放器销毁、视图重建、旧会话回调和失败状态，避免过期事件覆盖新会话。
+- 播放会话管理命令顺序、生命周期与进度；`VLCKit`（`VLCMediaPlayer`）负责媒体播放。处理播放器销毁、视图重建、旧会话回调和失败状态，避免过期事件覆盖新会话。
 - 文件身份使用稳定标识，避免只依赖会因容器变化而失效的绝对路径。更改持久化格式时同步更新 `docs/DATA_MODEL.md` 并说明旧数据兼容与恢复路径。
 - 保留用户已有修改。不顺手升级依赖或修改 Pods、生成代码及构建产物。
 - 物理设备只使用用户自备媒体；不在真机导入生成测试素材，不清空/卸载应用数据。构建、安装成功均不等同于播放验收。

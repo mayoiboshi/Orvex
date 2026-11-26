@@ -57,9 +57,9 @@
 #import "OrvexCanonicalASSSeek.h"
 #endif
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
-#import "../../prototypes/modern-rn-adapter/OrvexModernProductionMediaParse.h"
-#import "../../prototypes/modern-rn-adapter/OrvexModernProductionTracks.h"
-#import "../../prototypes/modern-rn-adapter/OrvexModernProductionTrackCommands.h"
+#import "OrvexModernProductionMediaParse.h"
+#import "OrvexModernProductionTracks.h"
+#import "OrvexModernProductionTrackCommands.h"
 #else
 #import <MobileVLCKit/MobileVLCKit.h>
 #endif

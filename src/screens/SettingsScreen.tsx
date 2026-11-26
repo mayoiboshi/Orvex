@@ -220,9 +220,9 @@ export function SettingsPage({
             <SettingRow
               dark={dark}
               icon="captions.bubble"
-              title="外挂字幕"
-              detail="播放页可选择外置字幕；样式与同步设置尚未迁移。"
-              status="部分接入"
+              title="字幕能力"
+              detail="支持内置/本地/搜索/AI 双字幕、实时样式、自定义字体与 ±10s 同步。"
+              status="已接入"
               foreground={foreground}
               secondary={secondary}
             />

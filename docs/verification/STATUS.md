@@ -2,7 +2,18 @@
 
 本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。
 
-## 2026-11-22：当前主线基线与全量回归清单
+## 2026-11-26：当前主线基线与近期合入汇总（`main` @ `59fafa1`）
+
+- **引擎与构建基线**：主线已全面采用 `VLCKit 4.x`（`local_pods/VLCKit`，启用 `ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1` 与 `ORVEX_NATIVE_PIP_DRAWABLE=1`）、静态 `WhisperCpp` 与动态符号隔离 `LlamaCpp`；支持 iOS 26+ `arm64` 真机目标 `OrvexRN-Test`（Bundle ID `dev.orvex.orvex.rn`）。
+- **近期已合入真机验收功能**：
+  - `fcfc253`（`feature/design-language-v2-ui-alignment`）：V2 浅/深玻璃视觉语言、媒体库网格与 A1 播放页交互统一。
+  - `da230a1`（`feature/ios-native-pip`）：`OrvexNativePiPDrawable` 系统画中画与字幕合成正式合入默认构建。
+  - `8f27275`（`feature/ai-local-subtitles`）：端侧离线 AI 字幕生成与模型管理（Whisper Metal + Silero VAD + HY-MT1.5 / Qwen2.5）。
+  - `33af926`（`bugfix/player-glass-tap-flicker`）：去按钮独立玻璃防闪烁、暗色浮层衬底、动态长按变速 HUD 与多次 seek/变速音画同步修复。
+  - `59fafa1`（`feature/subtitle-system-v2`）：扁平化双字幕菜单、迅雷/ASSRT 在线搜字、暗色卡片统一浮层、`OrvexSubtitleStyle` 实时样式与自定义字体、ASS 选择性样式覆盖、seek 与中途重进/切轨字幕热加载（已于 2026-11-26 在 `iPhone 17 Pro Max` 验收通过）。
+- **自动化验证状态**：`make check`（TypeScript 0 error、ESLint 0 error、Jest `86/86` 套件 / `497/497` 用例、`git diff --check`）及原生主机脚本 `test-player-eof.py`、`test-system-pip-boundary.py`、`test-ass-media-setup.py` 全部通过。
+
+## 2026-11-22：历史基线快照（已被 2026-11-26 记录取代）
 
 - **基线状态**：已合入 Orvex Glass V2 设计语言与原型（保留既有 `PlayerPage` 排版），并完成 `MobileVLCKit` 3.7.5（libVLC 3.0.24 + ASS 字体回退补丁）源码构建挂载于本地 `local_pods/MobileVLCKit/MobileVLCKit.xcframework`；当前正依次推进稳定性修复、流程与文档同步、性能安全与模块化清理四批重构，全部本地门禁汇总见 [TESTING.md](../TESTING.md)。
 - **真机安装**：测试配置为 `OrvexRN-Test`（Bundle ID `dev.orvex.orvex.rn`），支持对已连接物理 iPhone/iPad 原位覆盖安装（不清空用户数据、不主动拉起 App）。待全部修复批次合并后再向用户汇报真机装机结果并等待验收；验收前不执行 `git push origin main`。
@@ -97,7 +108,7 @@
 ## 基线
 
 - 工程迁移开始：2026-11-13。
-- React Native：0.88.1 stable；MobileVLCKit：3.7.5 stable；最低 iOS/iPadOS：26；Bundle ID：`dev.orvex.orvex.rn`。
+- React Native：0.88.1 stable；VLCKit：4.x（`3d0f0fa7` + 5 项本地补丁）+ `WhisperCpp` + `LlamaCpp`；最低 iOS/iPadOS：26；Bundle ID：`dev.orvex.orvex.rn`。
 - 已初始化本地 Git 仓库；工程基线通过适用检查后建立本地初始提交。
 
 ## 验证记录
