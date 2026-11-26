@@ -1,12 +1,12 @@
 # subtitle-system-v2：播放器字幕系统重构与增强（扁平菜单 + 主副双字幕 + 网络搜字 + 样式设置）
 
 - 等级及依据：L；横跨 VLCKit 4.x 双轨渲染 API（`selectTextTracks:` / `currentSubTitleFontScale` / 自由类型字体与边距选项）、播放器两级原生悬浮菜单重构、RN/原生设置持久化以及外部网络字幕接口搜索下载缓存。
-- 状态：开发中
-- 当前阶段：Phase 3（完整字幕样式配置与卡片排版重构）
+- 状态：已完成
+- 当前阶段：Acceptance（真机验收通过并合入 `main`）
 - 工作树/分支/基线：`feature/subtitle-system-v2`（基于 `main` @ `33af926`）
 - 负责人及并发占用：单线程执行
 - 阻碍：无
-- 下一步：完成 Phase 3 真机验收后合并至 `main` 并收尾文档。
+- 下一步：—（已合入 `main`，进入定期 Review 与后续按需迭代）
 
 ## 需求与验收标准
 
@@ -34,7 +34,7 @@
 
 - [x] **Phase 1**：扁平化字幕菜单 + 顶部 `主 | 副` 切换 + VLCKit 4.x 主副双字幕引擎 + 统一 `本地字幕`（解除内置字幕阻塞）+ 基础实时字号/延迟调整 + 合约测试更新。
 - [x] **Phase 2**：`OrvexOnlineSubtitleService`（迅雷公开直链 + 可选 ASSRT Token 搜索/下载）+ 播放器内嵌关键词修改与 ASSRT Token 配置 + 「网络字幕搜索」主副双槽位下载挂载与记忆。
-- [x] **Phase 3**：`OrvexSubtitleStyle` 持久化与 VLC FreeType 选项应用 + `主 | 副` 分段、`字幕开关`、`搜索字幕` 文案优化 + 卡片式「字幕设置」UI（延迟步进、条形滑块调节尺寸/位置/透明度、粗体/斜体、文字/描边彩虹色板选择器、描边粗细与背景开关、一键重置）。
+- [x] **Phase 3**：`OrvexSubtitleStyle` 持久化与 VLC FreeType/libass 选项应用 + `主 | 副` 分段、`字幕开关`、`搜索字幕` 文案优化 + 卡片式「字幕设置」UI（延迟步进、条形滑块调节尺寸/0%–100% 位置/透明度、默认不勾选阴影、粗体/斜体、文字/描边内联色板选择器、自定义字体导入、一键重置）+ 倍速/音轨/设置暗色卡片浮层统一（`d8d58be`）+ `vlckit4-ass-style-overrides.patch`（ASS/SSA 选择性样式覆盖）+ `vlckit4-subtitle-live-style-and-seek.patch`（零重开实时样式生效、seek 与中途退出重进/切轨字幕热加载，commits `0a18744`, `c5f22d2`）。
 
 ## 验收与交接
 
@@ -42,4 +42,4 @@
 | --- | --- | --- | --- | --- |
 | Phase 1 静态检查与真机安装 | iPhone 17 Pro Max (`OrvexRN-Test`) | `make check` / `xcodebuild` / `devicectl install` | 通过 | commits `b4a9b3d`, `b71c0e50` |
 | Phase 2 静态检查与真机安装 | iPhone 17 Pro Max (`OrvexRN-Test`) | `make check` / `xcodebuild` / `devicectl install` | 通过 | commit `fdbb28c` |
-| Phase 3 静态检查与真机安装 | iPhone 17 Pro Max (`OrvexRN-Test`) | `make check` / `xcodebuild` / `devicectl install` | 进行中 | — |
+| Phase 3 实时样式/位置/字体/UI 与真机验收 | iPhone 17 Pro Max (`OrvexRN-Test`) | `make check` / `xcodebuild` / `devicectl install` + 真机 ASS/SRT/退出重进热加载验收 | 通过（2026-11-26） | commits `0a18744`, `c5f22d2` |
