@@ -4540,7 +4540,10 @@ static NSString *OrvexFormatRateValue(float rate)
   CGFloat inset = 12, bottom = MAX(4, h - (_isFullscreen ? 54 : 56));
   BOOL compact = w < 600;
   for (UIView *view in _controlsContainer.subviews) {
-    if (view != _gestureFeedbackLabel && view != _seekTargetLabel) view.hidden = _controlsLocked;
+    if (view != _gestureFeedbackLabel && view != _seekTargetLabel &&
+        view != _skipIntroButton && view != _scrubPreviewView) {
+      view.hidden = _controlsLocked;
+    }
   }
   _topScrimView.frame = CGRectMake(0, 0, w, portrait ? 72 : 88);
   _bottomScrimView.frame = CGRectMake(0, MAX(0, h - (portrait ? 76 : 124)), w, portrait ? 76 : 124);
@@ -4638,7 +4641,10 @@ static NSString *OrvexFormatRateValue(float rate)
         _playGlass, _episodesGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass,
         _topScrimView, _bottomScrimView]) view.hidden = YES;
   }
-  if (_controlsLocked || _episodePickerOverlay != nil || _player.media == nil || _naturalEndReached || _controlPopover != nil) {
+  BOOL hasActiveSkipPrompt = (_skipIntroBaseTitle.length > 0 && _skipIntroAutoHideDeadline > 0 &&
+                              CACurrentMediaTime() < _skipIntroAutoHideDeadline);
+  if (!hasActiveSkipPrompt || _controlsLocked || _episodePickerOverlay != nil ||
+      _player.media == nil || _naturalEndReached || _controlPopover != nil) {
     _skipIntroButton.hidden = YES;
   } else if (!_skipIntroButton.hidden) {
     CGSize fit = [_skipIntroButton sizeThatFits:CGSizeMake(220, 34)];
