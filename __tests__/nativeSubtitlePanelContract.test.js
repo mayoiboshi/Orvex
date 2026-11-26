@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8');
 const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
 // Source contracts only; UIKit touch/VoiceOver and actual subtitle rendering need device review.
@@ -11,7 +12,60 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
     expect(method(`- (void)${name}`)).not.toMatch(/\[_player (?:play|pause|stop|setTime)/);
   }
   const panel = method('- (void)renderSubtitlePanel\n');
-  for (const text of ['字幕设置', '同目录字幕', '导入字幕', '关闭字幕', '从文件选择', '重新扫描', '智能匹配']) expect(panel).toContain(text);
+  for (const text of [
+    '@"主", @"副"',
+    '字幕开关',
+    '本地字幕',
+    '搜索字幕',
+    'AI 字幕',
+    '字幕设置',
+    '从文件选择',
+    '重新扫描',
+    '智能匹配',
+    '字幕延迟（秒）',
+    '字幕尺寸',
+    '字幕位置',
+    '字幕透明度',
+    '粗体',
+    '阴影',
+    '文字颜色',
+    '描边颜色',
+    '描边粗细',
+    '字幕背景',
+    '重置',
+    'OrvexSubtitleBarSlider',
+  ]) {
+    expect(panel).toContain(text);
+  }
+  expect(source).toContain('#import "OrvexSubtitleStyle.h"');
+  expect(source).toContain('OrvexSubtitleStylePlayerOptions()');
+  expect(source).toContain('initWithOptions:');
+  expect(source).toContain('OrvexApplySubtitleStyleOptions(media)');
+  expect(source).toContain('applyNativeSubtitleDelaySeconds:');
+  expect(styleHeader).toContain('--text-renderer=freetype');
+  expect(styleHeader).toContain('OrvexSubtitleStylePlayerOptions');
+  expect(styleHeader).toContain('ssa-opacity=');
+  expect(styleHeader).toContain('ssa-override-colors');
+  expect(styleHeader).toContain('ssa-override-border');
+  expect(styleHeader).toContain('ssa-border-style=');
+  expect(styleHeader).toContain('OrvexSubtitleMarginPixelsForPercent');
+  expect(styleHeader).toContain('ssa-font-name=');
+  expect(styleHeader).toContain('ssa-font-file=');
+  expect(styleHeader).toContain('freetype-font=');
+  expect(styleHeader).toContain('orvex.subtitleStyle.shadowEnabled.v2');
+  expect(styleHeader).toContain('style.shadowEnabled = NO;');
+  const assStylePatch = fs.readFileSync(path.join(__dirname, '../patches/vlckit4-ass-style-overrides.patch'), 'utf8');
+  expect(assStylePatch).toContain('ass_set_selective_style_override');
+  expect(assStylePatch).toContain('ssa-font-name');
+  expect(styleHeader).toContain('orvex_vlc_set_live_subtitle_style');
+  expect(styleHeader).toContain('OrvexPushLiveSubtitleStyle');
+  const liveSeekPatch = fs.readFileSync(path.join(__dirname, '../patches/vlckit4-subtitle-live-style-and-seek.patch'), 'utf8');
+  expect(liveSeekPatch).toContain('orvex_vlc_set_live_subtitle_style');
+  expect(liveSeekPatch).toContain('i_spu_preroll_end_fpos');
+  expect(liveSeekPatch).toContain('ResetCurrentIndex');
+  expect(panel).toContain('自定义字体');
+  expect(panel).toContain('顶部');
+  expect(panel).toContain('上移 ');
   expect(panel).toContain('UIScrollView');
   expect(panel).toContain('host.safeAreaInsets');
   expect(panel).toContain('NSLineBreakByTruncatingMiddle');
@@ -59,10 +113,10 @@ test('compact chrome keeps root mounted beneath a separate row-anchored child', 
   expect(panel).toContain('[_subtitleGlass convertRect:_subtitleGlass.bounds toView:host]');
   expect(panel).toContain('if (!parentScroll)');
   expect(panel).toContain('[_controlPopover addSubview:_subtitleChildGlass]');
-  expect(panel).toContain('pageIndex * rowHeight - parentScroll.contentOffset.y');
+  expect(panel).toContain('rootPageRowIndex * rowHeight - parentScroll.contentOffset.y');
   expect(panel).toContain('CGRectGetMaxX(_controlPopoverGlass.frame) - 36');
   expect(source).toContain('accessibilityPerformEscape');
-  expect(panel).toContain('rowCount * 50');
+  expect(panel).toContain('totalContentHeight');
   expect(panel).toContain('_controlPopoverGlass.contentView.alpha = root ? 1 : .64');
   expect(panel).not.toContain('for (UIView *child in _controlPopoverGlass.contentView.subviews)');
   expect(panel).not.toContain('heading.text = title');
@@ -107,4 +161,38 @@ test('recommendation reasons are visible but selection remains the guarded manua
   expect(load).toContain('if (!automatic) { _subtitleRestorePending = NO; [self invalidateSubtitleDirectoryContext:YES]');
   expect(load).toContain('_subtitleDirectoryToken = nil');
   expect(load).not.toContain('_subtitleDirectoryTrust = nil');
+});
+
+test('online subtitle search supports both primary and secondary slots and uses isolated route', () => {
+  const serviceHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.h'), 'utf8');
+  expect(serviceHeader).toContain('api-shoulei-ssl.xunlei.com/oracle/subtitle');
+  expect(serviceHeader).toContain('api.assrt.net/v1/sub/search');
+  expect(serviceHeader).toContain('OrvexOnlineSubtitleDownload');
+  expect(source).toContain('#import "OrvexOnlineSubtitleService.h"');
+  const panel = method('- (void)renderSubtitlePanel\n');
+  for (const token of ['onlineEditQuery', 'onlineSearch', 'onlineConfigAssrt', 'selectOnlineSubtitleItem:', 'promptOnlineSubtitleQuery']) {
+    expect(panel).toContain(token);
+  }
+  expect(panel).toContain('[_subtitlePanelPage isEqual:@"online"]');
+  const selectOnline = method('- (void)selectOnlineSubtitleItem:');
+  expect(selectOnline).toContain('OrvexOnlineSubtitleDownload');
+  expect(selectOnline).toContain('_pendingSubtitleRoute = @"online"');
+  expect(selectOnline).toContain('_pendingSubtitleRemember = (owner->_subtitleSlotIndex == 0)');
+  expect(selectOnline).toContain('importExternalSubtitleAtURL:fileURL directoryScope:nil');
+});
+
+test('in-player rate, audio, and settings popovers match dark-card style language', () => {
+  const popover = method('- (void)showControlPopover:(NSString *)kind animated:');
+  for (const token of [
+    'OrvexSubtitleBarSlider',
+    '音频延迟（秒）',
+    '画面亮度',
+    '完整显示',
+    '填满画面',
+    'applyNativePlaybackRate:',
+    'applyNativeAudioDelaySeconds:',
+    'applyNativeFitMode:',
+  ]) {
+    expect(popover).toContain(token);
+  }
 });

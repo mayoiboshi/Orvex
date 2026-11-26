@@ -1,0 +1,371 @@
+diff --git a/modules/codec/libass.c b/modules/codec/libass.c
+--- a/modules/codec/libass.c
++++ b/modules/codec/libass.c
+@@ -30,6 +30,7 @@
+
+ #include <stdarg.h>
+ #include <string.h>
++#include <ctype.h>
+ #include <limits.h>
+ #include <assert.h>
+ #include <math.h>
+@@ -69,6 +70,19 @@
+     add_string("ssa-fontsdir", NULL, TEXT_SSA_FONTSDIR, NULL)
+     add_string("ssa-fallback-family", NULL, N_("Fallback font family"), NULL)
+     add_string("ssa-fallback-file", NULL, N_("Fallback font file"), NULL)
++    add_integer_with_range("ssa-opacity", 255, 0, 255, N_("ASS opacity"), NULL)
++    add_integer_with_range("ssa-bold", -1, -1, 1, N_("ASS bold override"), NULL)
++    add_bool("ssa-override-colors", false, N_("Override ASS colors"), NULL)
++    add_integer("ssa-primary-color", 0xFFFFFF, N_("ASS primary color"), NULL)
++    add_integer("ssa-outline-color", 0x000000, N_("ASS outline color"), NULL)
++    add_integer("ssa-back-color", 0x000000, N_("ASS background color"), NULL)
++    add_integer_with_range("ssa-back-opacity", 160, 0, 255, N_("ASS background opacity"), NULL)
++    add_bool("ssa-override-border", false, N_("Override ASS border"), NULL)
++    add_integer_with_range("ssa-border-style", 1, 1, 4, N_("ASS border style"), NULL)
++    add_float_with_range("ssa-outline", 1.8f, 0.0f, 10.0f, N_("ASS outline width"), NULL)
++    add_float_with_range("ssa-shadow", 0.0f, 0.0f, 10.0f, N_("ASS shadow depth"), NULL)
++    add_string("ssa-font-name", NULL, N_("ASS override font family"), NULL)
++    add_string("ssa-font-file", NULL, N_("ASS override font file"), NULL)
+ vlc_module_end ()
+
+ /*****************************************************************************
+@@ -93,6 +107,9 @@
+
+     /* */
+     ASS_Track      *p_track;
++
++    unsigned       i_opacity;
++    int            i_override_bits;
+ } decoder_sys_t;
+ static void DecSysRelease( decoder_sys_t *p_sys );
+ static void DecSysHold( decoder_sys_t *p_sys );
+@@ -116,8 +133,136 @@
+ } rectangle_t;
+
+ static int BuildRegions( rectangle_t *p_region, int i_max_region, ASS_Image *p_img_list, int i_width, int i_height );
+-static void RegionDraw( subpicture_region_t *p_region, ASS_Image *p_img );
++static void RegionDraw( subpicture_region_t *p_region, ASS_Image *p_img, unsigned i_opacity );
+ static void OldEngineClunkyRollInfoPatch( decoder_t *p_dec, ASS_Track * );
++
++static char *OrvexStripOverriddenInlineTags( const char *src, size_t len, int override_bits, size_t *out_len )
++{
++    if( !src || len == 0 || override_bits == 0 )
++        return NULL;
++
++    size_t text_start = 0;
++    int commas = 0;
++    for( size_t i = 0; i < len; i++ )
++    {
++        if( src[i] == ',' )
++        {
++            commas++;
++            if( commas == 8 )
++            {
++                text_start = i + 1;
++                break;
++            }
++        }
++    }
++
++    bool in_brace = false;
++    for( size_t i = text_start; i < len; i++ )
++    {
++        if( src[i] == '{' )
++            in_brace = true;
++        else if( src[i] == '}' )
++            in_brace = false;
++        else if( in_brace && src[i] == '\\' )
++        {
++            if( i + 4 < len && !strncasecmp( src + i + 1, "pos(", 4 ) )
++                return NULL;
++            if( i + 5 < len && !strncasecmp( src + i + 1, "move(", 5 ) )
++                return NULL;
++        }
++    }
++
++    char *out = malloc( len + 1 );
++    if( !out )
++        return NULL;
++
++    if( text_start > 0 )
++        memcpy( out, src, text_start );
++    size_t out_pos = text_start;
++
++    for( size_t i = text_start; i < len; )
++    {
++        if( src[i] != '{' )
++        {
++            out[out_pos++] = src[i++];
++            continue;
++        }
++        size_t brace_end = i + 1;
++        while( brace_end < len && src[brace_end] != '}' )
++            brace_end++;
++        if( brace_end >= len )
++        {
++            memcpy( out + out_pos, src + i, len - i );
++            out_pos += len - i;
++            break;
++        }
++
++        out[out_pos++] = '{';
++        size_t seg_start = i + 1;
++        int paren_depth = 0;
++        for( size_t j = i + 1; j <= brace_end; j++ )
++        {
++            bool is_end = ( j == brace_end );
++            bool is_split = ( !is_end && src[j] == '\\' && paren_depth == 0 );
++            if( !is_end && !is_split )
++            {
++                if( src[j] == '(' )
++                    paren_depth++;
++                else if( src[j] == ')' && paren_depth > 0 )
++                    paren_depth--;
++                continue;
++            }
++            size_t seg_len = j - seg_start;
++            bool drop = false;
++            if( seg_len > 1 && src[seg_start] == '\\' )
++            {
++                const char *tag = src + seg_start + 1;
++                size_t tlen = seg_len - 1;
++#define ORVEX_MATCH_TAG( name, nlen ) \
++    ( tlen >= (size_t)(nlen) && !strncmp( tag, (name), (size_t)(nlen) ) && \
++      ( tlen == (size_t)(nlen) || !isalpha( (unsigned char)tag[(nlen)] ) ) )
++                if( ( override_bits & ASS_OVERRIDE_BIT_COLORS ) &&
++                    ( ORVEX_MATCH_TAG( "c", 1 ) || ORVEX_MATCH_TAG( "1c", 2 ) ||
++                      ORVEX_MATCH_TAG( "2c", 2 ) || ORVEX_MATCH_TAG( "3c", 2 ) ||
++                      ORVEX_MATCH_TAG( "4c", 2 ) ) )
++                {
++                    drop = true;
++                }
++                else if( ( override_bits & ASS_OVERRIDE_BIT_ATTRIBUTES ) &&
++                         ORVEX_MATCH_TAG( "b", 1 ) )
++                {
++                    drop = true;
++                }
++                else if( ( override_bits & ASS_OVERRIDE_BIT_BORDER ) &&
++                         ( ORVEX_MATCH_TAG( "bord", 4 ) || ORVEX_MATCH_TAG( "xbord", 5 ) ||
++                           ORVEX_MATCH_TAG( "ybord", 5 ) || ORVEX_MATCH_TAG( "shad", 4 ) ||
++                           ORVEX_MATCH_TAG( "xshad", 5 ) || ORVEX_MATCH_TAG( "yshad", 5 ) ) )
++                {
++                    drop = true;
++                }
++                else if( ( override_bits & ASS_OVERRIDE_BIT_FONT_NAME ) &&
++                         tlen >= 2 && tag[0] == 'f' && tag[1] == 'n' )
++                {
++                    drop = true;
++                }
++#undef ORVEX_MATCH_TAG
++            }
++            if( !drop && seg_len > 0 )
++            {
++                memcpy( out + out_pos, src + seg_start, seg_len );
++                out_pos += seg_len;
++            }
++            seg_start = j;
++        }
++        out[out_pos++] = '}';
++        i = brace_end + 1;
++    }
++
++    out[out_pos] = '\0';
++    if( out_len )
++        *out_len = out_pos;
++    return out;
++}
+
+ //#define DEBUG_REGION
+
+@@ -152,6 +297,8 @@
+     p_sys->p_library  = NULL;
+     p_sys->p_renderer = NULL;
+     p_sys->p_track    = NULL;
++    p_sys->i_opacity  = 255;
++    p_sys->i_override_bits = 0;
+
+     /* Create libass library */
+     ASS_Library *p_library = p_sys->p_library = ass_library_init();
+@@ -207,6 +354,36 @@
+         free( psz_fontsdir );
+     }
+
++    char *psz_font_file = var_InheritString( p_dec, "ssa-font-file" );
++    if( psz_font_file && *psz_font_file )
++    {
++        FILE *fp = fopen( psz_font_file, "rb" );
++        if( fp )
++        {
++            if( fseek( fp, 0, SEEK_END ) == 0 )
++            {
++                long sz = ftell( fp );
++                if( sz > 0 && sz <= 64L * 1024L * 1024L && fseek( fp, 0, SEEK_SET ) == 0 )
++                {
++                    char *buf = malloc( (size_t)sz );
++                    if( buf )
++                    {
++                        size_t nread = fread( buf, 1, (size_t)sz, fp );
++                        if( nread > 0 )
++                        {
++                            const char *slash = strrchr( psz_font_file, '/' );
++                            const char *base = slash ? ( slash + 1 ) : psz_font_file;
++                            ass_add_font( p_library, base, buf, (int)nread );
++                        }
++                        free( buf );
++                    }
++                }
++            }
++            fclose( fp );
++        }
++    }
++    free( psz_font_file );
++
+     ass_set_extract_fonts( p_library, true );
+     ass_set_style_overrides( p_library, NULL );
+
+@@ -222,7 +399,15 @@
+     ass_set_use_margins( p_renderer, false);
+     //if( false )
+     //    ass_set_margins( p_renderer, int t, int b, int l, int r);
+-    ass_set_font_scale( p_renderer, 1.0 );
++    int i_opacity = var_InheritInteger( p_dec, "ssa-opacity" );
++    if( i_opacity < 0 )
++        i_opacity = 0;
++    if( i_opacity > 255 )
++        i_opacity = 255;
++    p_sys->i_opacity = (unsigned)i_opacity;
++
++    int i_scale = var_InheritInteger( p_dec, "sub-text-scale" );
++    ass_set_font_scale( p_renderer, ( i_scale >= 25 && i_scale <= 400 ) ? ( (double)i_scale / 100.0 ) : 1.0 );
+     ass_set_line_spacing( p_renderer, 0.0 );
+
+ #if defined( __ANDROID__ )
+@@ -284,7 +469,75 @@
+     /* Anything else than NONE will break smooth img updating.
+        TODO: List and force ASS_HINTING_LIGHT for known problematic fonts */
+     ass_set_hinting( p_renderer, ASS_HINTING_NONE );
++
++    ASS_Style user_style;
++    memset( &user_style, 0, sizeof(user_style) );
++    user_style.Name = (char *)"OrvexOverride";
++    user_style.FontName = (char *)"";
++    user_style.ScaleX = 1.0;
++    user_style.ScaleY = 1.0;
++
++    int override_bits = 0;
++    int i_bold = var_InheritInteger( p_dec, "ssa-bold" );
++    if( i_bold >= 0 )
++    {
++        user_style.Bold = ( i_bold > 0 ) ? 1 : 0;
++        override_bits |= ASS_OVERRIDE_BIT_ATTRIBUTES;
++    }
++
++    if( var_InheritBool( p_dec, "ssa-override-colors" ) )
++    {
++        uint32_t primary_rgb = (uint32_t)var_InheritInteger( p_dec, "ssa-primary-color" ) & 0xFFFFFFu;
++        uint32_t outline_rgb = (uint32_t)var_InheritInteger( p_dec, "ssa-outline-color" ) & 0xFFFFFFu;
++        uint32_t back_rgb = (uint32_t)var_InheritInteger( p_dec, "ssa-back-color" ) & 0xFFFFFFu;
++        int back_opacity = var_InheritInteger( p_dec, "ssa-back-opacity" );
++        if( back_opacity < 0 )
++            back_opacity = 0;
++        if( back_opacity > 255 )
++            back_opacity = 255;
+
++        user_style.PrimaryColour   = ( primary_rgb << 8 ) | 0x00u;
++        user_style.SecondaryColour = user_style.PrimaryColour;
++        user_style.OutlineColour   = ( outline_rgb << 8 ) | 0x00u;
++        user_style.BackColour      = ( back_rgb << 8 ) | ( ( 255u - (unsigned)back_opacity ) & 0xFFu );
++        override_bits |= ASS_OVERRIDE_BIT_COLORS;
++    }
++
++    if( var_InheritBool( p_dec, "ssa-override-border" ) )
++    {
++        int i_border_style = var_InheritInteger( p_dec, "ssa-border-style" );
++        float f_outline = var_InheritFloat( p_dec, "ssa-outline" );
++        float f_shadow = var_InheritFloat( p_dec, "ssa-shadow" );
++        if( f_outline < 0.0f )
++            f_outline = 0.0f;
++        if( f_outline > 10.0f )
++            f_outline = 10.0f;
++        if( f_shadow < 0.0f )
++            f_shadow = 0.0f;
++        if( f_shadow > 10.0f )
++            f_shadow = 10.0f;
++
++        user_style.BorderStyle = ( i_border_style == 4 ) ? 4 : 1;
++        user_style.Outline = f_outline;
++        user_style.Shadow = f_shadow;
++        override_bits |= ASS_OVERRIDE_BIT_BORDER;
++    }
++
++    char *psz_font_name = var_InheritString( p_dec, "ssa-font-name" );
++    if( psz_font_name && *psz_font_name )
++    {
++        user_style.FontName = psz_font_name;
++        override_bits |= ASS_OVERRIDE_BIT_FONT_NAME;
++    }
++
++    if( override_bits != 0 )
++    {
++        p_sys->i_override_bits = override_bits;
++        ass_set_selective_style_override( p_renderer, &user_style );
++        ass_set_selective_style_override_enabled( p_renderer, override_bits );
++    }
++    free( psz_font_name );
++
+     /* Add a track */
+     ASS_Track *p_track = p_sys->p_track = ass_new_track( p_sys->p_library );
+     if( !p_track )
+@@ -419,8 +672,21 @@
+     vlc_mutex_lock( &p_sys->lock );
+     if( p_sys->p_track )
+     {
+-        ass_process_chunk( p_sys->p_track,(void *) p_block->p_buffer, p_block->i_buffer,
+-                           MS_FROM_VLC_TICK( p_block->i_pts ), MS_FROM_VLC_TICK( p_block->i_length ) );
++        size_t filtered_len = 0;
++        char *filtered = ( p_sys->i_override_bits != 0 )
++            ? OrvexStripOverriddenInlineTags( (const char *)p_block->p_buffer, p_block->i_buffer, p_sys->i_override_bits, &filtered_len )
++            : NULL;
++        if( filtered )
++        {
++            ass_process_chunk( p_sys->p_track, filtered, (int)filtered_len,
++                               MS_FROM_VLC_TICK( p_block->i_pts ), MS_FROM_VLC_TICK( p_block->i_length ) );
++            free( filtered );
++        }
++        else
++        {
++            ass_process_chunk( p_sys->p_track, (void *)p_block->p_buffer, p_block->i_buffer,
++                               MS_FROM_VLC_TICK( p_block->i_pts ), MS_FROM_VLC_TICK( p_block->i_length ) );
++        }
+     }
+     vlc_mutex_unlock( &p_sys->lock );
+
+@@ -527,7 +793,7 @@
+         r->i_align = SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_LEFT;
+
+         /* */
+-        RegionDraw( r, p_img );
++        RegionDraw( r, p_img, p_sys->i_opacity );
+
+         /* */
+         vlc_spu_regions_push(&p_subpic->regions, r);
+@@ -697,7 +963,7 @@
+     return i_region;
+ }
+
+-static void RegionDraw( subpicture_region_t *p_region, ASS_Image *p_img )
++static void RegionDraw( subpicture_region_t *p_region, ASS_Image *p_img, unsigned i_opacity )
+ {
+     const plane_t *p = &p_region->p_picture->p[0];
+     const int i_x = p_region->i_x;
+@@ -715,7 +981,9 @@
+             continue;
+
+         /* /!\ Bogus alpha channel is inverted */
+-        const unsigned a = (~p_img->color      )&0xff;
++        unsigned a = (~p_img->color      )&0xff;
++        if( i_opacity < 255 )
++            a = ( a * i_opacity ) / 255U;
+         if( a == 0 )
+             continue;
+

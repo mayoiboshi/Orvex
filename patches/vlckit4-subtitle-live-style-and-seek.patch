@@ -1,0 +1,938 @@
+diff --git a/include/vlc_subpicture.h b/include/vlc_subpicture.h
+--- a/include/vlc_subpicture.h
++++ b/include/vlc_subpicture.h
+@@ -338,7 +338,37 @@
+  * Destroy a vlc_render_subpicture.
+  */
+ VLC_API void vlc_render_subpicture_Delete(vlc_render_subpicture *);
++
++typedef struct orvex_live_subtitle_style_t
++{
++    uint64_t generation;
++    int      active;
++    int      margin_px;
++    int      font_scale_pct;
++    int      opacity;
++    int      bold;
++    int      override_colors;
++    uint32_t primary_color;
++    uint32_t outline_color;
++    uint32_t back_color;
++    int      back_opacity;
++    int      override_border;
++    int      border_style;
++    float    outline_width;
++    float    shadow_depth;
++    int      ft_outline_thickness;
++    int      ft_outline_opacity;
++    int      ft_bg_opacity;
++    int      ft_shadow_opacity;
++    float    ft_shadow_distance;
++    char     font_name[128];
++    char     font_file[512];
++} orvex_live_subtitle_style_t;
+
++VLC_API void orvex_vlc_set_live_subtitle_style(const orvex_live_subtitle_style_t *style);
++VLC_API int orvex_vlc_get_live_subtitle_style(orvex_live_subtitle_style_t *out);
++VLC_API uint64_t orvex_vlc_live_subtitle_style_generation(void);
++
+ /**@}*/
+
+ #endif /* _VLC_SUBPICTURE_H */
+diff --git a/src/libvlccore.sym b/src/libvlccore.sym
+--- a/src/libvlccore.sym
++++ b/src/libvlccore.sym
+@@ -1081,3 +1081,6 @@
+ vlc_preparser_msg_Init
+ vlc_preparser_msg_Clean
+ vlc_preparser_msg_serdes_Create
++orvex_vlc_set_live_subtitle_style
++orvex_vlc_get_live_subtitle_style
++orvex_vlc_live_subtitle_style_generation
+diff --git a/src/video_output/vout_subpictures.c b/src/video_output/vout_subpictures.c
+--- a/src/video_output/vout_subpictures.c
++++ b/src/video_output/vout_subpictures.c
+@@ -31,6 +31,8 @@
+
+ #include <assert.h>
+ #include <limits.h>
++#include <pthread.h>
++#include <stdatomic.h>
+
+ #include <vlc_common.h>
+ #include <vlc_filter.h>
+@@ -44,6 +46,38 @@
+ #include "../input/input_internal.h"
+ #include "../clock/clock.h"
+
++static pthread_mutex_t g_orvex_live_style_lock = PTHREAD_MUTEX_INITIALIZER;
++static atomic_uint_fast64_t g_orvex_live_style_gen = 0;
++static orvex_live_subtitle_style_t g_orvex_live_style;
++
++void orvex_vlc_set_live_subtitle_style(const orvex_live_subtitle_style_t *style)
++{
++    if (!style)
++        return;
++    pthread_mutex_lock(&g_orvex_live_style_lock);
++    g_orvex_live_style = *style;
++    g_orvex_live_style.font_name[sizeof(g_orvex_live_style.font_name) - 1] = '\0';
++    g_orvex_live_style.font_file[sizeof(g_orvex_live_style.font_file) - 1] = '\0';
++    uint64_t next = (uint64_t)atomic_fetch_add_explicit(&g_orvex_live_style_gen, 1, memory_order_acq_rel) + 1;
++    g_orvex_live_style.generation = next;
++    pthread_mutex_unlock(&g_orvex_live_style_lock);
++}
++
++int orvex_vlc_get_live_subtitle_style(orvex_live_subtitle_style_t *out)
++{
++    if (!out)
++        return 0;
++    pthread_mutex_lock(&g_orvex_live_style_lock);
++    *out = g_orvex_live_style;
++    pthread_mutex_unlock(&g_orvex_live_style_lock);
++    return out->active;
++}
++
++uint64_t orvex_vlc_live_subtitle_style_generation(void)
++{
++    return (uint64_t)atomic_load_explicit(&g_orvex_live_style_gen, memory_order_acquire);
++}
++
+ /*****************************************************************************
+  * Local prototypes
+  *****************************************************************************/
+@@ -1025,8 +1059,15 @@
+      * Note: Margin will also be applied to secondary subtitles if they exist
+      * to ensure that overlap does not occur. */
+     int y_margin = 0;
+-    if (!crop_requested && subpic->b_subtitle)
+-        y_margin = apply_scale ? spu_invscale_h(sys->margin, scale_size) : sys->margin;
++    if (!crop_requested && subpic->b_subtitle) {
++        int margin_val = sys->margin;
++        if (orvex_vlc_live_subtitle_style_generation() != 0) {
++            orvex_live_subtitle_style_t live;
++            if (orvex_vlc_get_live_subtitle_style(&live))
++                margin_val = live.margin_px;
++        }
++        y_margin = apply_scale ? spu_invscale_h(margin_val, scale_size) : margin_val;
++    }
+
+     /* Place the picture
+      * We compute the position in the rendered size */
+diff --git a/modules/codec/libass.c b/modules/codec/libass.c
+--- a/modules/codec/libass.c
++++ b/modules/codec/libass.c
+@@ -38,6 +38,7 @@
+ #include <vlc_common.h>
+ #include <vlc_plugin.h>
+ #include <vlc_codec.h>
++#include <vlc_subpicture.h>
+ #include <vlc_input.h>
+ #include <vlc_dialog.h>
+ #include <vlc_stream.h>
+@@ -91,6 +92,15 @@
+ static int DecodeBlock( decoder_t *, block_t * );
+ static void Flush( decoder_t * );
+
++#define ORVEX_ASS_CHUNK_CAP 48
++typedef struct
++{
++    char *data;
++    size_t len;
++    long long pts_ms;
++    long long dur_ms;
++} orvex_ass_chunk_t;
++
+ /* */
+ typedef struct
+ {
+@@ -110,6 +120,13 @@
+
+     unsigned       i_opacity;
+     int            i_override_bits;
++    uint64_t       i_live_style_gen;
++    char           sz_loaded_font_file[512];
++    char           sz_fallback_family[128];
++    char           sz_fallback_file[512];
++    orvex_ass_chunk_t chunks[ORVEX_ASS_CHUNK_CAP];
++    unsigned       i_chunk_head;
++    unsigned       i_chunk_count;
+ } decoder_sys_t;
+ static void DecSysRelease( decoder_sys_t *p_sys );
+ static void DecSysHold( decoder_sys_t *p_sys );
+@@ -262,8 +279,134 @@
+     if( out_len )
+         *out_len = out_pos;
+     return out;
++}
++
++static void OrvexAddFontFileToLibrary( ASS_Library *p_library, const char *psz_font_file )
++{
++    if( !p_library || !psz_font_file || !*psz_font_file )
++        return;
++    FILE *fp = fopen( psz_font_file, "rb" );
++    if( !fp )
++        return;
++    if( fseek( fp, 0, SEEK_END ) == 0 )
++    {
++        long sz = ftell( fp );
++        if( sz > 0 && sz <= 64L * 1024L * 1024L && fseek( fp, 0, SEEK_SET ) == 0 )
++        {
++            char *buf = malloc( (size_t)sz );
++            if( buf )
++            {
++                size_t nread = fread( buf, 1, (size_t)sz, fp );
++                if( nread > 0 )
++                {
++                    const char *slash = strrchr( psz_font_file, '/' );
++                    const char *base = slash ? ( slash + 1 ) : psz_font_file;
++                    ass_add_font( p_library, base, buf, (int)nread );
++                }
++                free( buf );
++            }
++        }
++    }
++    fclose( fp );
+ }
+
++static void OrvexApplyLiveStyleToLibass( decoder_sys_t *p_sys, const orvex_live_subtitle_style_t *live, bool replay_chunks )
++{
++    if( !p_sys || !p_sys->p_renderer || !live || !live->active )
++        return;
++
++    int op = VLC_CLIP( live->opacity, 0, 255 );
++    p_sys->i_opacity = (unsigned)op;
++
++    ass_set_font_scale( p_sys->p_renderer,
++        ( live->font_scale_pct >= 25 && live->font_scale_pct <= 400 ) ? ( (double)live->font_scale_pct / 100.0 ) : 1.0 );
++
++    if( live->font_file[0] && strncmp( p_sys->sz_loaded_font_file, live->font_file, sizeof(p_sys->sz_loaded_font_file) ) != 0 )
++    {
++        OrvexAddFontFileToLibrary( p_sys->p_library, live->font_file );
++        strncpy( p_sys->sz_loaded_font_file, live->font_file, sizeof(p_sys->sz_loaded_font_file) - 1 );
++        p_sys->sz_loaded_font_file[sizeof(p_sys->sz_loaded_font_file) - 1] = '\0';
++        if( replay_chunks )
++        {
++            const char *fb_file = p_sys->sz_fallback_file[0] ? p_sys->sz_fallback_file : NULL;
++            const char *fb_family = p_sys->sz_fallback_family[0] ? p_sys->sz_fallback_family : "Helvetica Neue";
++            ass_set_fonts( p_sys->p_renderer, fb_file, fb_family, ASS_FONTPROVIDER_AUTODETECT, NULL, 0 );
++        }
++    }
++
++    ASS_Style user_style;
++    memset( &user_style, 0, sizeof(user_style) );
++    user_style.Name = (char *)"OrvexOverride";
++    user_style.FontName = (char *)"";
++    user_style.ScaleX = 1.0;
++    user_style.ScaleY = 1.0;
++
++    int override_bits = 0;
++    if( live->bold >= 0 )
++    {
++        user_style.Bold = ( live->bold > 0 ) ? 1 : 0;
++        override_bits |= ASS_OVERRIDE_BIT_ATTRIBUTES;
++    }
++    if( live->override_colors )
++    {
++        uint32_t primary_rgb = live->primary_color & 0xFFFFFFu;
++        uint32_t outline_rgb = live->outline_color & 0xFFFFFFu;
++        uint32_t back_rgb = live->back_color & 0xFFFFFFu;
++        int back_op = VLC_CLIP( live->back_opacity, 0, 255 );
++        user_style.PrimaryColour   = ( primary_rgb << 8 ) | 0x00u;
++        user_style.SecondaryColour = user_style.PrimaryColour;
++        user_style.OutlineColour   = ( outline_rgb << 8 ) | 0x00u;
++        user_style.BackColour      = ( back_rgb << 8 ) | ( ( 255u - (unsigned)back_op ) & 0xFFu );
++        override_bits |= ASS_OVERRIDE_BIT_COLORS;
++    }
++    if( live->override_border )
++    {
++        float f_out = VLC_CLIP( live->outline_width, 0.0f, 10.0f );
++        float f_shd = VLC_CLIP( live->shadow_depth, 0.0f, 10.0f );
++        user_style.BorderStyle = ( live->border_style == 4 ) ? 4 : 1;
++        user_style.Outline = f_out;
++        user_style.Shadow = f_shd;
++        override_bits |= ASS_OVERRIDE_BIT_BORDER;
++    }
++    if( live->font_name[0] )
++    {
++        user_style.FontName = (char *)live->font_name;
++        override_bits |= ASS_OVERRIDE_BIT_FONT_NAME;
++    }
++
++    ass_set_selective_style_override( p_sys->p_renderer, &user_style );
++    ass_set_selective_style_override_enabled( p_sys->p_renderer, override_bits );
++
++    if( replay_chunks && override_bits != p_sys->i_override_bits && p_sys->p_track )
++    {
++        ass_flush_events( p_sys->p_track );
++        unsigned start = ( p_sys->i_chunk_head + ORVEX_ASS_CHUNK_CAP - p_sys->i_chunk_count ) % ORVEX_ASS_CHUNK_CAP;
++        for( unsigned k = 0; k < p_sys->i_chunk_count; k++ )
++        {
++            unsigned pos = ( start + k ) % ORVEX_ASS_CHUNK_CAP;
++            orvex_ass_chunk_t *c = &p_sys->chunks[pos];
++            if( !c->data || c->len == 0 )
++                continue;
++            size_t filtered_len = 0;
++            char *filtered = ( override_bits != 0 )
++                ? OrvexStripOverriddenInlineTags( c->data, c->len, override_bits, &filtered_len )
++                : NULL;
++            if( filtered )
++            {
++                ass_process_chunk( p_sys->p_track, filtered, (int)filtered_len, c->pts_ms, c->dur_ms );
++                free( filtered );
++            }
++            else
++            {
++                ass_process_chunk( p_sys->p_track, c->data, (int)c->len, c->pts_ms, c->dur_ms );
++            }
++        }
++    }
++
++    p_sys->i_override_bits = override_bits;
++    p_sys->i_live_style_gen = live->generation;
++}
++
+ //#define DEBUG_REGION
+
+ static void vlc_ass_msg_handler(int level, const char *fmt, va_list va, void *data) {
+@@ -299,6 +442,13 @@
+     p_sys->p_track    = NULL;
+     p_sys->i_opacity  = 255;
+     p_sys->i_override_bits = 0;
++    p_sys->i_live_style_gen = 0;
++    p_sys->sz_loaded_font_file[0] = '\0';
++    p_sys->sz_fallback_family[0] = '\0';
++    p_sys->sz_fallback_file[0] = '\0';
++    memset( p_sys->chunks, 0, sizeof(p_sys->chunks) );
++    p_sys->i_chunk_head = 0;
++    p_sys->i_chunk_count = 0;
+
+     /* Create libass library */
+     ASS_Library *p_library = p_sys->p_library = ass_library_init();
+@@ -357,30 +507,9 @@
+     char *psz_font_file = var_InheritString( p_dec, "ssa-font-file" );
+     if( psz_font_file && *psz_font_file )
+     {
+-        FILE *fp = fopen( psz_font_file, "rb" );
+-        if( fp )
+-        {
+-            if( fseek( fp, 0, SEEK_END ) == 0 )
+-            {
+-                long sz = ftell( fp );
+-                if( sz > 0 && sz <= 64L * 1024L * 1024L && fseek( fp, 0, SEEK_SET ) == 0 )
+-                {
+-                    char *buf = malloc( (size_t)sz );
+-                    if( buf )
+-                    {
+-                        size_t nread = fread( buf, 1, (size_t)sz, fp );
+-                        if( nread > 0 )
+-                        {
+-                            const char *slash = strrchr( psz_font_file, '/' );
+-                            const char *base = slash ? ( slash + 1 ) : psz_font_file;
+-                            ass_add_font( p_library, base, buf, (int)nread );
+-                        }
+-                        free( buf );
+-                    }
+-                }
+-            }
+-            fclose( fp );
+-        }
++        OrvexAddFontFileToLibrary( p_library, psz_font_file );
++        strncpy( p_sys->sz_loaded_font_file, psz_font_file, sizeof(p_sys->sz_loaded_font_file) - 1 );
++        p_sys->sz_loaded_font_file[sizeof(p_sys->sz_loaded_font_file) - 1] = '\0';
+     }
+     free( psz_font_file );
+
+@@ -445,6 +574,16 @@
+         psz_family = psz_fallback_family;
+     if( psz_fallback_file && *psz_fallback_file )
+         psz_font = psz_fallback_file;
++    if( psz_family )
++    {
++        strncpy( p_sys->sz_fallback_family, psz_family, sizeof(p_sys->sz_fallback_family) - 1 );
++        p_sys->sz_fallback_family[sizeof(p_sys->sz_fallback_family) - 1] = '\0';
++    }
++    if( psz_font )
++    {
++        strncpy( p_sys->sz_fallback_file, psz_font, sizeof(p_sys->sz_fallback_file) - 1 );
++        p_sys->sz_fallback_file[sizeof(p_sys->sz_fallback_file) - 1] = '\0';
++    }
+
+ #ifdef HAVE_FONTCONFIG
+ #if defined(_WIN32)
+@@ -548,6 +687,10 @@
+     ass_process_codec_private( p_track, p_dec->fmt_in->p_extra, p_dec->fmt_in->i_extra );
+     OldEngineClunkyRollInfoPatch( p_dec, p_track );
+
++    orvex_live_subtitle_style_t live;
++    if( orvex_vlc_get_live_subtitle_style( &live ) )
++        OrvexApplyLiveStyleToLibass( p_sys, &live, false );
++
+     p_dec->fmt_out.i_codec = VLC_CODEC_RGBA;
+
+     return VLC_SUCCESS;
+@@ -588,6 +731,8 @@
+     if( p_sys->p_library )
+         ass_library_done( p_sys->p_library );
+
++    for( unsigned k = 0; k < ORVEX_ASS_CHUNK_CAP; k++ )
++        free( p_sys->chunks[k].data );
+     free( p_sys );
+ }
+
+@@ -672,6 +817,26 @@
+     vlc_mutex_lock( &p_sys->lock );
+     if( p_sys->p_track )
+     {
++        if( p_block->i_buffer > 0 )
++        {
++            unsigned idx = p_sys->i_chunk_head;
++            free( p_sys->chunks[idx].data );
++            p_sys->chunks[idx].data = malloc( p_block->i_buffer );
++            if( p_sys->chunks[idx].data )
++            {
++                memcpy( p_sys->chunks[idx].data, p_block->p_buffer, p_block->i_buffer );
++                p_sys->chunks[idx].len = p_block->i_buffer;
++                p_sys->chunks[idx].pts_ms = MS_FROM_VLC_TICK( p_block->i_pts );
++                p_sys->chunks[idx].dur_ms = MS_FROM_VLC_TICK( p_block->i_length );
++                p_sys->i_chunk_head = ( idx + 1 ) % ORVEX_ASS_CHUNK_CAP;
++                if( p_sys->i_chunk_count < ORVEX_ASS_CHUNK_CAP )
++                    p_sys->i_chunk_count++;
++            }
++            else
++            {
++                p_sys->chunks[idx].len = 0;
++            }
++        }
+         size_t filtered_len = 0;
+         char *filtered = ( p_sys->i_override_bits != 0 )
+             ? OrvexStripOverriddenInlineTags( (const char *)p_block->p_buffer, p_block->i_buffer, p_sys->i_override_bits, &filtered_len )
+@@ -715,6 +880,18 @@
+
+     vlc_mutex_lock( &p_sys->lock );
+
++    bool b_style_changed = false;
++    uint64_t live_gen = orvex_vlc_live_subtitle_style_generation();
++    if( live_gen != 0 && live_gen != p_sys->i_live_style_gen )
++    {
++        orvex_live_subtitle_style_t live;
++        if( orvex_vlc_get_live_subtitle_style( &live ) )
++        {
++            OrvexApplyLiveStyleToLibass( p_sys, &live, true );
++            b_style_changed = true;
++        }
++    }
++
+     if( b_fmt_src || b_fmt_dst )
+     {
+         ass_set_frame_size( p_sys->p_renderer, p_fmt_dst->i_visible_width, p_fmt_dst->i_visible_height );
+@@ -736,7 +913,7 @@
+     ASS_Image *p_img = ass_render_frame( p_sys->p_renderer, p_sys->p_track,
+                                          MS_FROM_VLC_TICK( i_stream_date ), &i_changed );
+
+-    if( !i_changed && !b_fmt_src && !b_fmt_dst &&
++    if( !i_changed && !b_fmt_src && !b_fmt_dst && !b_style_changed &&
+         (p_img != NULL) == (!vlc_spu_regions_is_empty(&p_subpic->regions)) )
+     {
+         vlc_mutex_unlock( &p_sys->lock );
+diff --git a/modules/codec/substext.h b/modules/codec/substext.h
+--- a/modules/codec/substext.h
++++ b/modules/codec/substext.h
+@@ -69,6 +69,7 @@
+     text_style_t *p_default_style; /* decoder (full or partial) defaults */
+     float margin_ratio;
+     vlc_tick_t i_next_update;
++    uint64_t live_style_gen;
+     bool b_blink_even;
+ } subtext_updater_sys_t;
+
+@@ -137,15 +138,18 @@
+     }
+
+     uint64_t scaling_modes_flags = GetScalingModesAsFlags(p_updtregion);
++    uint64_t cur_live_gen = orvex_vlc_live_subtitle_style_generation();
+
+     if (render_fmt.i_visible_width == prev_render_fmt.i_visible_width &&
+         render_fmt.i_visible_height == prev_render_fmt.i_visible_height &&
+         video_format_IsSimilar(cfg->previous.video_dst, fmt_dst) &&
+         sys->scaling_modes_flags == scaling_modes_flags &&
++        sys->live_style_gen == cur_live_gen &&
+         (sys->i_next_update == VLC_TICK_INVALID || sys->i_next_update > cfg->pts))
+         return;
+
+     sys->scaling_modes_flags = scaling_modes_flags;
++    sys->live_style_gen = cur_live_gen;
+
+     if (!(p_updtregion->flags & UPDT_REGION_FIXED_DONE) &&
+         p_updtregion->b_absolute && !vlc_spu_regions_is_empty(&subpic->regions) &&
+diff --git a/modules/text_renderer/freetype/freetype.c b/modules/text_renderer/freetype/freetype.c
+--- a/modules/text_renderer/freetype/freetype.c
++++ b/modules/text_renderer/freetype/freetype.c
+@@ -711,7 +711,45 @@
+ {
+     filter_sys_t *p_sys = p_filter->p_sys;
+     text_style_t *p_style = p_sys->p_default_style;
++
++    orvex_live_subtitle_style_t live;
++    if( orvex_vlc_get_live_subtitle_style( &live ) )
++    {
++        p_style->i_font_color = (int)(live.primary_color & 0xFFFFFFu);
++        p_style->i_font_alpha = VLC_CLIP( live.opacity, 0, 255 );
++        p_style->i_outline_color = (int)(live.outline_color & 0xFFFFFFu);
++        p_style->i_outline_alpha = VLC_CLIP( live.ft_outline_opacity, 0, 255 );
++        p_sys->i_outline_thickness = live.ft_outline_thickness;
++        p_style->i_background_alpha = VLC_CLIP( live.ft_bg_opacity, 0, 255 );
++        p_style->i_background_color = (int)(live.back_color & 0xFFFFFFu);
++        p_style->i_shadow_alpha = VLC_CLIP( live.ft_shadow_opacity, 0, 255 );
++        float sd = VLC_CLIP( live.ft_shadow_distance, 0.0f, 1.0f );
++        p_sys->f_shadow_vector_x = sd * 0.70710678f;
++        p_sys->f_shadow_vector_y = sd * 0.70710678f;
+
++        if( live.bold > 0 )
++        {
++            p_sys->p_forced_style->i_style_flags |= STYLE_BOLD;
++            p_sys->p_forced_style->i_features |= STYLE_HAS_FLAGS;
++            p_style->i_style_flags |= STYLE_BOLD;
++            p_style->i_features |= STYLE_HAS_FLAGS;
++        }
++        else
++        {
++            p_sys->p_forced_style->i_style_flags &= ~STYLE_BOLD;
++            p_style->i_style_flags &= ~STYLE_BOLD;
++        }
++
++        const char *target_font = live.font_name[0] ? live.font_name : DEFAULT_FAMILY;
++        if( !p_style->psz_fontname || strcmp( p_style->psz_fontname, target_font ) != 0 )
++        {
++            free( p_style->psz_fontname );
++            p_style->psz_fontname = strdup( target_font );
++            p_sys->p_faceid = NULL;
++        }
++        return;
++    }
++
+     p_style->i_font_color = var_InheritInteger( p_filter, "freetype-color" );
+
+     p_style->i_background_alpha = var_InheritInteger( p_filter, "freetype-background-opacity" );
+@@ -1037,7 +1075,12 @@
+     filter_sys_t *p_sys = p_filter->p_sys;
+     subpicture_region_t *region = NULL;
+     bool b_grid = (p_region_in->text_flags & VLC_SUBPIC_TEXT_FLAG_GRID_MODE) != 0;
+-    p_sys->i_scale = ( b_grid ) ? 100 : var_InheritInteger( p_filter, "sub-text-scale");
++    orvex_live_subtitle_style_t live;
++    if( !b_grid && orvex_vlc_get_live_subtitle_style( &live ) &&
++        live.font_scale_pct >= 25 && live.font_scale_pct <= 400 )
++        p_sys->i_scale = live.font_scale_pct;
++    else
++        p_sys->i_scale = ( b_grid ) ? 100 : var_InheritInteger( p_filter, "sub-text-scale");
+
+     UpdateDefaultLiveStyles( p_filter );
+
+diff --git a/modules/demux/subtitle.c b/modules/demux/subtitle.c
+--- a/modules/demux/subtitle.c
++++ b/modules/demux/subtitle.c
+@@ -762,13 +762,26 @@
+ ResetCurrentIndex( demux_t *p_demux )
+ {
+     demux_sys_t *p_sys = p_demux->p_sys;
++    size_t first_active = p_sys->subtitles.i_count;
++    size_t last_started = 0;
+     for( size_t i = 0; i < p_sys->subtitles.i_count; i++ )
+     {
+-        if( p_sys->subtitles.p_array[i].i_start * p_sys->f_rate >
+-            p_sys->i_next_demux_date && i > 0 )
++        const subtitle_t *s = &p_sys->subtitles.p_array[i];
++        vlc_tick_t start = s->i_start * p_sys->f_rate;
++        if( start > p_sys->i_next_demux_date )
+             break;
+-        p_sys->subtitles.i_current = i;
++        last_started = i;
++        vlc_tick_t stop = (s->i_stop != VLC_TICK_INVALID && s->i_stop >= s->i_start)
++            ? (s->i_stop * p_sys->f_rate)
++            : VLC_TICK_INVALID;
++        if( stop == VLC_TICK_INVALID || stop > p_sys->i_next_demux_date )
++        {
++            if( first_active == p_sys->subtitles.i_count )
++                first_active = i;
++        }
+     }
++    p_sys->subtitles.i_current =
++        (first_active < p_sys->subtitles.i_count) ? first_active : last_started;
+ }
+
+ /*****************************************************************************
+diff --git a/modules/demux/mkv/demux.hpp b/modules/demux/mkv/demux.hpp
+index c781fa9d27..143a59f9c7 100644
+--- a/modules/demux/mkv/demux.hpp
++++ b/modules/demux/mkv/demux.hpp
+@@ -57,4 +57,6 @@ public:
+         ,i_updates(0)
+         ,i_duration(-1)
++        ,i_spu_preroll_end_fpos(0)
++        ,i_spu_preroll_target_pts(VLC_TICK_INVALID)
+         ,trust_cues(trust_cues)
+         ,ev(&demux)
+@@ -74,4 +76,6 @@ public:
+     vlc_tick_t              i_start_pts;
+     vlc_tick_t              i_mk_chapter_time;
++    uint64_t                i_spu_preroll_end_fpos;
++    vlc_tick_t              i_spu_preroll_target_pts;
+
+     vlc_meta_t              *meta;
+diff --git a/modules/demux/mkv/matroska_segment.cpp b/modules/demux/mkv/matroska_segment.cpp
+index 9951c0bd83..befb3f5d7b 100644
+--- a/modules/demux/mkv/matroska_segment.cpp
++++ b/modules/demux/mkv/matroska_segment.cpp
+@@ -783,4 +783,6 @@ bool matroska_segment_c::Seek( demux_t &demuxer, vlc_tick_t i_absolute_mk_date,
+
+     // reset information for all tracks //
++    sys.i_spu_preroll_end_fpos = 0;
++    sys.i_spu_preroll_target_pts = VLC_TICK_INVALID;
+
+     for( tracks_map_t::iterator it = tracks.begin(); it != tracks.end(); ++it )
+@@ -788,4 +790,5 @@ bool matroska_segment_c::Seek( demux_t &demuxer, vlc_tick_t i_absolute_mk_date,
+         mkv_track_t &track = *it->second;
+
++        track.spu_cache.clear();
+         track.i_skip_until_fpos = std::numeric_limits<uint64_t>::max();
+         if( track.i_last_dts != VLC_TICK_INVALID )
+@@ -865,4 +868,47 @@ bool matroska_segment_c::Seek( demux_t &demuxer, vlc_tick_t i_absolute_mk_date,
+         sys.i_start_pts = sys.i_pts;
+
++    bool has_any_spu = false;
++    for( tracks_map_t::iterator tit = tracks.begin(); tit != tracks.end(); ++tit )
++    {
++        if( tit->second->fmt.i_cat == SPU_ES )
++        {
++            has_any_spu = true;
++            break;
++        }
++    }
++    if( has_any_spu && i_mk_date > 0 )
++    {
++        vlc_tick_t spu_lookback = ( i_mk_date > VLC_TICK_FROM_SEC(15) )
++            ? ( i_mk_date - VLC_TICK_FROM_SEC(15) )
++            : 0;
++        SegmentSeeker::seekpoint_pair_t lb = _seeker.get_seekpoints_around( spu_lookback, priority );
++        if( lb.first.fpos != std::numeric_limits<SegmentSeeker::fptr_t>::max() &&
++            lb.first.fpos < i_seek_position )
++        {
++            uint64_t orig_seek_pos = i_seek_position;
++            for( tracks_map_t::iterator tit = tracks.begin(); tit != tracks.end(); ++tit )
++            {
++                mkv_track_t &tk = *tit->second;
++                if( tk.fmt.i_cat == SPU_ES )
++                    tk.i_skip_until_fpos = lb.first.fpos;
++                else if( tk.i_skip_until_fpos == std::numeric_limits<uint64_t>::max() ||
++                         tk.i_skip_until_fpos < orig_seek_pos )
++                    tk.i_skip_until_fpos = orig_seek_pos;
++            }
++            sys.i_spu_preroll_end_fpos = orig_seek_pos;
++            sys.i_spu_preroll_target_pts = VLC_TICK_0 + i_absolute_mk_date;
++            i_seek_position = lb.first.fpos;
++        }
++        else
++        {
++            for( tracks_map_t::iterator tit = tracks.begin(); tit != tracks.end(); ++tit )
++            {
++                mkv_track_t &tk = *tit->second;
++                if( tk.fmt.i_cat == SPU_ES )
++                    tk.i_skip_until_fpos = i_seek_position;
++            }
++        }
++    }
++
+     // make the jump //
+
+diff --git a/modules/demux/mkv/mkv.cpp b/modules/demux/mkv/mkv.cpp
+index a6a5abd5c7..aa83a942fa 100644
+--- a/modules/demux/mkv/mkv.cpp
++++ b/modules/demux/mkv/mkv.cpp
+@@ -309,4 +309,36 @@ static void Close( vlc_object_t *p_this )
+  * Control:
+  *****************************************************************************/
++static void ReplayCachedSpuForTrack( demux_t *p_demux, mkv_track_t &tk, bool only_unselected )
++{
++    if( tk.fmt.i_cat != SPU_ES || tk.p_es == NULL || tk.spu_cache.empty() )
++        return;
++
++    demux_sys_t *p_sys = (demux_sys_t *)p_demux->p_sys;
++    vlc_tick_t current_pts = ( p_sys->i_pcr != VLC_TICK_INVALID ) ? p_sys->i_pcr : p_sys->i_pts;
++
++    for( orvex_cached_spu_t &c : tk.spu_cache )
++    {
++        if( only_unselected && c.was_selected )
++            continue;
++        if( current_pts != VLC_TICK_INVALID )
++        {
++            if( c.i_length > 0 && c.i_pts + c.i_length < current_pts )
++                continue;
++            if( c.i_length == 0 && ( c.i_pts > current_pts || current_pts - c.i_pts > VLC_TICK_FROM_SEC(15) ) )
++                continue;
++        }
++        block_t *p_dup = block_Alloc( c.data.size() );
++        if( !p_dup )
++            continue;
++        memcpy( p_dup->p_buffer, c.data.data(), c.data.size() );
++        p_dup->i_pts = c.i_pts;
++        p_dup->i_dts = c.i_dts;
++        p_dup->i_length = c.i_length;
++        p_dup->i_flags = c.i_flags & ~(BLOCK_FLAG_PREROLL | BLOCK_FLAG_DISCONTINUITY);
++        es_out_Send( p_demux->out, tk.p_es, p_dup );
++        c.was_selected = true;
++    }
++}
++
+ static int Control( demux_t *p_demux, int i_query, va_list args )
+ {
+@@ -490,4 +522,48 @@ static int Control( demux_t *p_demux, int i_query, va_list args )
+             return demux_vaControlHelper( p_demux->s, 0, -1, 0, 1, i_query, args );
+
++        case DEMUX_SET_ES:
++        {
++            int i_id = va_arg( args, int );
++            virtual_segment_c *p_vseg = p_sys->GetCurrentVSegment();
++            matroska_segment_c *p_seg = p_vseg ? p_vseg->CurrentSegment() : NULL;
++            if( !p_seg )
++                return VLC_EGENERIC;
++            for( auto &it : p_seg->tracks )
++            {
++                mkv_track_t &tk = *it.second;
++                if( tk.fmt.i_cat == SPU_ES && tk.fmt.i_id == i_id )
++                {
++                    ReplayCachedSpuForTrack( p_demux, tk, false );
++                    return VLC_SUCCESS;
++                }
++            }
++            return VLC_EGENERIC;
++        }
++
++        case DEMUX_SET_ES_LIST:
++        {
++            size_t count = va_arg( args, size_t );
++            const int *ids = va_arg( args, const int * );
++            virtual_segment_c *p_vseg = p_sys->GetCurrentVSegment();
++            matroska_segment_c *p_seg = p_vseg ? p_vseg->CurrentSegment() : NULL;
++            if( !p_seg || !ids )
++                return VLC_EGENERIC;
++            bool matched = false;
++            for( size_t idx = 0; idx < count; idx++ )
++            {
++                for( auto &it : p_seg->tracks )
++                {
++                    mkv_track_t &tk = *it.second;
++                    if( tk.fmt.i_cat == SPU_ES && tk.fmt.i_id == ids[idx] )
++                    {
++                        ReplayCachedSpuForTrack( p_demux, tk, true );
++                        matched = true;
++                        break;
++                    }
++                }
++            }
++            return matched ? VLC_SUCCESS : VLC_EGENERIC;
++        }
++
+         default:
+             return VLC_EGENERIC;
+@@ -865,15 +941,14 @@ static int Demux( demux_t *p_demux)
+         : static_cast<KaxInternalBlock&>( *simpleblock );
+
++    mkv_track_t *p_track = p_segment->FindTrackByBlock( block, simpleblock );
++    if( p_track == NULL )
+     {
+-        mkv_track_t *p_track = p_segment->FindTrackByBlock( block, simpleblock );
+-
+-        if( p_track == NULL )
+-        {
+-            msg_Err( p_demux, "invalid track number" );
+-            delete block;
+-            delete additions;
+-            return VLC_DEMUXER_EGENERIC;
+-        }
++        msg_Err( p_demux, "invalid track number" );
++        delete block;
++        delete additions;
++        return VLC_DEMUXER_EGENERIC;
++    }
+
++    {
+         mkv_track_t &track = *p_track;
+
+@@ -892,4 +967,33 @@ static int Demux( demux_t *p_demux)
+     }
+
++    if( p_sys->i_spu_preroll_end_fpos > 0 )
++    {
++        uint64_t block_fpos = internal_block.GetElementPosition();
++        if( block_fpos >= p_sys->i_spu_preroll_end_fpos )
++        {
++            p_sys->i_spu_preroll_end_fpos = 0;
++            p_sys->i_spu_preroll_target_pts = VLC_TICK_INVALID;
++        }
++        else
++        {
++            vlc_tick_t block_pts = p_sys->i_mk_chapter_time + VLC_TICK_0 +
++                VLC_TICK_FROM_NS(internal_block.GlobalTimestamp());
++            vlc_tick_t block_dur = ( !p_track->b_no_duration && i_block_duration > 0 )
++                ? VLC_TICK_FROM_NS(i_block_duration * p_track->f_timecodescale * p_segment->i_timescale)
++                : 0;
++            if( block_dur > 0 && block_pts + block_dur < p_sys->i_spu_preroll_target_pts )
++            {
++                delete block;
++                delete additions;
++                return VLC_DEMUXER_SUCCESS;
++            }
++            BlockDecode( p_demux, block, simpleblock, additions,
++                         block_pts, i_block_duration, b_key_picture, b_discardable_picture );
++            delete block;
++            delete additions;
++            return VLC_DEMUXER_SUCCESS;
++        }
++    }
++
+     if (UpdatePCR( p_demux ) != VLC_SUCCESS)
+     {
+diff --git a/modules/demux/mkv/mkv.hpp b/modules/demux/mkv/mkv.hpp
+index 06a3eb8bb3..edf900bf77 100644
+--- a/modules/demux/mkv/mkv.hpp
++++ b/modules/demux/mkv/mkv.hpp
+@@ -46,4 +46,5 @@
+ #include <string>
+ #include <vector>
++#include <deque>
+ #include <algorithm>
+ #include <map>
+@@ -189,4 +190,14 @@ public:
+ };
+
++struct orvex_cached_spu_t
++{
++    std::vector<uint8_t> data;
++    vlc_tick_t i_pts;
++    vlc_tick_t i_dts;
++    vlc_tick_t i_length;
++    uint32_t i_flags;
++    bool was_selected;
++};
++
+ class mkv_track_t
+ {
+@@ -244,4 +255,6 @@ class mkv_track_t
+         vlc_tick_t i_seek_preroll;
+         vlc_tick_t i_codec_delay;
++
++        std::deque<orvex_cached_spu_t> spu_cache;
+ };
+
+diff --git a/modules/demux/mkv/util.cpp b/modules/demux/mkv/util.cpp
+index d731d6d216..f03d1c581f 100644
+--- a/modules/demux/mkv/util.cpp
++++ b/modules/demux/mkv/util.cpp
+@@ -457,7 +457,25 @@ void send_Block( demux_t * p_demux, mkv_track_t * p_tk, block_t * p_block, unsig
+     }
+
+-    if ( p_sys->i_pcr == VLC_TICK_INVALID )
++    if ( p_sys->i_pcr == VLC_TICK_INVALID && p_sys->i_spu_preroll_end_fpos == 0 )
+         UpdatePCR( p_demux );
+
++    if( p_tk->fmt.i_cat == SPU_ES && p_block != NULL && p_block->i_buffer > 0 &&
++        p_block->i_pts != VLC_TICK_INVALID )
++    {
++        bool es_selected = false;
++        if( p_tk->p_es )
++            es_out_Control( p_demux->out, ES_OUT_GET_ES_STATE, p_tk->p_es, &es_selected );
++        orvex_cached_spu_t cached;
++        cached.data.assign( p_block->p_buffer, p_block->p_buffer + p_block->i_buffer );
++        cached.i_pts = p_block->i_pts;
++        cached.i_dts = p_block->i_dts;
++        cached.i_length = p_block->i_length;
++        cached.i_flags = p_block->i_flags;
++        cached.was_selected = es_selected;
++        if( p_tk->spu_cache.size() >= 32 )
++            p_tk->spu_cache.pop_front();
++        p_tk->spu_cache.push_back( std::move( cached ) );
++    }
++
+     es_out_Send( p_demux->out, p_tk->p_es, p_block);
+ }
+diff --git a/src/input/input.c b/src/input/input.c
+index 082389218d..d9c554937d 100644
+--- a/src/input/input.c
++++ b/src/input/input.c
+@@ -95,4 +95,6 @@ static void InputSourceMeta( input_thread_t *, input_source_t *, vlc_meta_t * );
+ static void SlaveDemux( input_thread_t *p_input );
+ static void SlaveSeek( input_thread_t *p_input );
++static void SlaveSeekOne( input_thread_t *p_input, input_source_t *in );
++static void SlaveSeekForSource( input_thread_t *p_input, const input_source_t *target );
+
+ static void InputMetaUser( input_thread_t *p_input, vlc_meta_t *p_meta );
+@@ -1924,4 +1926,5 @@ static void ControlSetEsList(input_thread_t *input,
+         demux_Control(source->p_demux, DEMUX_SET_ES,
+                       vlc_es_id_GetInputId(ids[0]));
++        SlaveSeekForSource(input, source);
+         return;
+     }
+@@ -1957,4 +1960,6 @@ static void ControlSetEsList(input_thread_t *input,
+                 demux_Control(source->p_demux, DEMUX_SET_ES_LIST, set_es_idx,
+                               array);
++            if (i > 0 && source->b_slave_sub)
++                SlaveSeekOne(input, source);
+         }
+     }
+@@ -2272,4 +2277,5 @@ static bool Control( input_thread_t *p_input,
+                 demux_Control( source->p_demux, DEMUX_SET_ES,
+                                vlc_es_id_GetInputId( param.id ) );
++                SlaveSeekForSource( p_input, source );
+             }
+             break;
+@@ -3193,4 +3199,41 @@ static void SlaveDemux( input_thread_t *p_input )
+ }
+
++static void SlaveSeekOne( input_thread_t *p_input, input_source_t *in )
++{
++    vlc_tick_t i_time;
++
++    if( demux_Control( input_priv(p_input)->master->p_demux, DEMUX_GET_TIME, &i_time ) )
++    {
++        msg_Err( p_input, "demux doesn't like DEMUX_GET_TIME" );
++        return;
++    }
++
++    if( demux_Control( in->p_demux, DEMUX_SET_TIME, i_time, true ) )
++    {
++        if( !in->b_eof )
++            msg_Err(p_input, "seek failed for slave -> EOF");
++        in->b_eof = true;
++    }
++    else
++    {
++        in->b_eof = false;
++    }
++}
++
++static void SlaveSeekForSource( input_thread_t *p_input, const input_source_t *target )
++{
++    input_thread_private_t *priv = input_priv(p_input);
++    for( size_t i = 0; i < priv->i_slave; i++ )
++    {
++        input_source_t *in = priv->slave[i];
++        if( in == target )
++        {
++            if( in->b_slave_sub )
++                SlaveSeekOne( p_input, in );
++            break;
++        }
++    }
++}
++
+ static void SlaveSeek( input_thread_t *p_input )
+ {
+@@ -3635,5 +3678,9 @@ static int input_SlaveSourceAdd( input_thread_t *p_input,
+     }
+     else
++    {
+         p_source->b_slave_sub = true;
++        if( b_set_time )
++            SlaveSeekOne( p_input, p_source );
++    }
+
+     TAB_APPEND( priv->i_slave, priv->slave, p_source );
