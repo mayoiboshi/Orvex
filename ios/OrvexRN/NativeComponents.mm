@@ -2930,6 +2930,7 @@ static NSString *OrvexFormatRateValue(float rate)
     [self cancelActiveGestureRestoringRate:YES];
     [self stopSystemVolumeObservation];
     [self hideVolumeFeedback];
+    _skipIntroButton.hidden = YES;
   } else if (!wasPlayerVisible && _playerVisible && _player.media != nil) {
     [self startSystemVolumeObservation];
     [self emitDisplayLevels];
@@ -4462,7 +4463,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _skipIntroButton.configuration = skipCfg;
   _skipIntroButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
   [_skipIntroButton addTarget:self action:@selector(skipIntroPressed) forControlEvents:UIControlEventTouchUpInside];
-  [_controlsContainer addSubview:_skipIntroButton];
+  [self addSubview:_skipIntroButton];
 
   _scrubPreviewEngine = [OrvexScrubPreviewEngine new];
   _scrubPreviewView = [[OrvexScrubPreviewView alloc] initWithFrame:CGRectMake(0, 0, 164, 118)];
@@ -4641,22 +4642,7 @@ static NSString *OrvexFormatRateValue(float rate)
         _playGlass, _episodesGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass,
         _topScrimView, _bottomScrimView]) view.hidden = YES;
   }
-  BOOL hasActiveSkipPrompt = (_skipIntroBaseTitle.length > 0 && _skipIntroAutoHideDeadline > 0 &&
-                              CACurrentMediaTime() < _skipIntroAutoHideDeadline);
-  if (!hasActiveSkipPrompt || _controlsLocked || _episodePickerOverlay != nil ||
-      _player.media == nil || _naturalEndReached || _controlPopover != nil) {
-    _skipIntroButton.hidden = YES;
-  } else if (!_skipIntroButton.hidden) {
-    CGSize fit = [_skipIntroButton sizeThatFits:CGSizeMake(220, 34)];
-    CGFloat btnW = MAX(108.0, MIN(176.0, ceil(fit.width)));
-    if (portrait) {
-      CGFloat y = MAX(0, h - 48);
-      _skipIntroButton.frame = CGRectMake(MAX(8.0, w - btnW - 10.0), MAX(52.0, y - 40.0), btnW, 34.0);
-    } else {
-      _skipIntroButton.frame = CGRectMake(MAX(inset, w - 16.0 - btnW), MAX(52.0, CGRectGetMinY(_timeline.frame) - 42.0), btnW, 34.0);
-    }
-    [_controlsContainer bringSubviewToFront:_skipIntroButton];
-  }
+  [self layoutSkipIntroButton];
   if (_isSeeking && !_controlsLocked && _episodePickerOverlay == nil) {
     [_controlsContainer bringSubviewToFront:_scrubPreviewView];
   } else {
@@ -7395,6 +7381,7 @@ static NSString *OrvexFormatRateValue(float rate)
   else {
     [self stopSystemVolumeObservation];
     [self hideVolumeFeedback];
+    _skipIntroButton.hidden = YES;
     [self cancelActiveGestureRestoringRate:YES];
   }
 }
@@ -7578,6 +7565,7 @@ static NSString *OrvexFormatRateValue(float rate)
   [self layoutOverlayControls];
   OrvexRefreshManagedGlassDescendants(self->_controlsContainer);
   [self layoutVolumeFeedback];
+  [self layoutSkipIntroButton];
   _lastFullscreenVideoSize = host.bounds.size;
 #if ORVEX_TEST_DIAGNOSTICS
   OrvexTraceManagedGlassDescendants(_controlsContainer, OrvexGlassTraceAttach, nullptr);
@@ -7618,6 +7606,7 @@ static NSString *OrvexFormatRateValue(float rate)
   [self addSubview:_videoView];
   [self addSubview:_controlsContainer];
   [self layoutVolumeFeedback];
+  [self layoutSkipIntroButton];
   _videoView.userInteractionEnabled = YES;
   [self updateTouchGestureAvailability];
   [_fullscreenButton setImage:[UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right"] forState:UIControlStateNormal];
@@ -8393,6 +8382,49 @@ static NSString *OrvexFormatRateValue(float rate)
   return nil;
 }
 
+- (void)layoutSkipIntroButton
+{
+  if (_skipIntroButton == nil) return;
+  BOOL hasActiveSkipPrompt = (_skipIntroBaseTitle.length > 0 && _skipIntroAutoHideDeadline > 0 &&
+                              CACurrentMediaTime() < _skipIntroAutoHideDeadline);
+  if (!hasActiveSkipPrompt || !_playerVisible || _controlsLocked || _episodePickerOverlay != nil ||
+      _player.media == nil || _naturalEndReached || _controlPopover != nil || _isSeeking) {
+    _skipIntroButton.hidden = YES;
+    return;
+  }
+  UIView *host = (_isFullscreen && _fullscreenController != nil) ? _fullscreenController.view : self;
+  if (host.window == nil) {
+    _skipIntroButton.hidden = YES;
+    return;
+  }
+  if (_skipIntroButton.superview != host) {
+    [_skipIntroButton removeFromSuperview];
+    [host addSubview:_skipIntroButton];
+  }
+  UIEdgeInsets safe = host.safeAreaInsets;
+  CGFloat hostW = CGRectGetWidth(host.bounds);
+  CGFloat hostH = CGRectGetHeight(host.bounds);
+  if (hostW <= 0 || hostH <= 0) return;
+  CGSize fit = [_skipIntroButton sizeThatFits:CGSizeMake(240, 34)];
+  CGFloat btnW = MAX(124.0, MIN(220.0, ceil(fit.width)));
+  BOOL portrait = [self usesPortraitChrome];
+  CGFloat x = portrait
+      ? MAX(8.0, hostW - btnW - 10.0)
+      : MAX(safe.left + 12.0, hostW - safe.right - 16.0 - btnW);
+  CGFloat y;
+  if (portrait) {
+    y = MAX(safe.top + 52.0, hostH - 48.0 - 40.0);
+  } else {
+    CGFloat bottomRef = (_controlsContainer.superview == host && CGRectGetMinY(_timeline.frame) > 0)
+        ? [_controlsContainer convertPoint:CGPointMake(0, CGRectGetMinY(_timeline.frame)) toView:host].y
+        : (hostH - safe.bottom - 96.0);
+    y = MAX(safe.top + 52.0, bottomRef - 42.0);
+  }
+  _skipIntroButton.frame = CGRectMake(x, y, btnW, 34.0);
+  _skipIntroButton.hidden = NO;
+  [host bringSubviewToFront:_skipIntroButton];
+}
+
 - (void)updateSkipIntroButtonState
 {
   NSTimeInterval now = CACurrentMediaTime();
@@ -8402,8 +8434,9 @@ static NSString *OrvexFormatRateValue(float rate)
     _skipIntroActiveIsFallback = NO;
     _skipIntroButton.hidden = YES;
   }
+  UIView *skipHost = (_isFullscreen && _fullscreenController != nil) ? _fullscreenController.view : self;
   if (_player == nil || _player.media == nil || _naturalEndReached || !_playerVisible ||
-      (_startPositionMs > 0 && !_startPositionApplied) ||
+      skipHost.window == nil || (_startPositionMs > 0 && !_startPositionApplied) ||
       _controlsLocked || _isSeeking || _controlPopover != nil || _episodePickerOverlay != nil) {
     _skipIntroButton.hidden = YES;
     return;
@@ -8492,7 +8525,7 @@ static NSString *OrvexFormatRateValue(float rate)
       }
     }
     NSInteger skipSec = OrvexSkipIntroSeconds();
-    if (!hasOPChapter && skipSec > 0 && durationMs >= 600000) {
+    if (!hasOPChapter && skipSec > 0 && durationMs >= MAX(180000, skipSec * 1000 + 30000)) {
       NSInteger jumpTarget = MIN(curMs + skipSec * 1000, durationMs - 2000);
       if (jumpTarget > curMs + 5000) {
         BOOL alreadyCounting = (_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
@@ -8500,7 +8533,7 @@ static NSString *OrvexFormatRateValue(float rate)
         BOOL opAlreadyPrompted = OrvexHasPromptedSkipForMedia(promptKey, @"op");
         BOOL freshEligible = !opAlreadyPrompted &&
                               !_skipIntroFallbackShown && _skipIntroStartedNearBeginning &&
-                              curMs >= 1000 && curMs <= 15000;
+                              curMs >= 500 && curMs <= 20000;
         if (alreadyCounting || freshEligible) {
           baseTitle = [NSString stringWithFormat:@"跳过片头 +%lds", (long)skipSec];
           targetMs = _skipIntroTargetMs > curMs + 5000 && alreadyCounting ? _skipIntroTargetMs : jumpTarget;
@@ -8536,14 +8569,8 @@ static NSString *OrvexFormatRateValue(float rate)
     UIButtonConfiguration *cfg = _skipIntroButton.configuration;
     cfg.title = displayTitle;
     _skipIntroButton.configuration = cfg;
-    if (!_skipIntroButton.hidden) {
-      [self layoutOverlayControls];
-    }
   }
-  if (_skipIntroButton.hidden) {
-    _skipIntroButton.hidden = NO;
-    [self layoutOverlayControls];
-  }
+  [self layoutSkipIntroButton];
 }
 
 - (void)skipIntroPressed
@@ -10366,6 +10393,7 @@ static NSString *OrvexFormatRateValue(float rate)
   if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
     [self stopSystemVolumeObservation];
     [self hideVolumeFeedback];
+    _skipIntroButton.hidden = YES;
   }
   [self cancelActiveGestureRestoringRate:YES];
   [self restoreBrightness];

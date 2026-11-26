@@ -13,7 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 static NSString *const OrvexBackgroundAudioEnabledKey = @"orvex.player.backgroundAudioEnabled";
 static NSString *const OrvexSkipIntroSecondsKey = @"orvex.player.skipIntroSeconds";
-static NSString *const OrvexSkipPromptMemoryDefaultsKey = @"orvex.player.skipPromptMemory.v1";
+static NSString *const OrvexSkipPromptMemoryDefaultsKey = @"orvex.player.skipPromptMemory.v2";
 
 typedef NS_ENUM(NSInteger, OrvexSleepTimerMode) {
   OrvexSleepTimerModeOff = 0,
