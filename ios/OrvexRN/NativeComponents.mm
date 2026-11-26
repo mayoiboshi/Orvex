@@ -8379,6 +8379,14 @@ static NSString *OrvexFormatRateValue(float rate)
   return NO;
 }
 
+- (nullable NSString *)skipPromptMediaKey
+{
+  if (_mediaId.length > 0) return _mediaId;
+  if (_subtitleMemoryKey.length > 0) return _subtitleMemoryKey;
+  if (_relativePath.length > 0) return _relativePath;
+  return nil;
+}
+
 - (void)updateSkipIntroButtonState
 {
   NSTimeInterval now = CACurrentMediaTime();
@@ -8388,7 +8396,8 @@ static NSString *OrvexFormatRateValue(float rate)
     _skipIntroActiveIsFallback = NO;
     _skipIntroButton.hidden = YES;
   }
-  if (_player == nil || _player.media == nil || _naturalEndReached ||
+  if (_player == nil || _player.media == nil || _naturalEndReached || !_playerVisible ||
+      (_startPositionMs > 0 && !_startPositionApplied) ||
       _controlsLocked || _isSeeking || _controlPopover != nil || _episodePickerOverlay != nil) {
     _skipIntroButton.hidden = YES;
     return;
@@ -8408,10 +8417,12 @@ static NSString *OrvexFormatRateValue(float rate)
     _lastChapterScanAt = now;
   }
 
+  NSString *promptKey = [self skipPromptMediaKey];
   NSString *baseTitle = nil;
   NSInteger targetMs = -1;
   BOOL triggerNext = NO;
   BOOL isFallbackCandidate = NO;
+  BOOL promptIsED = NO;
   NSInteger triggeredChapterIndex = NSNotFound;
 
   if (_cachedChapters.count > 0) {
@@ -8423,9 +8434,11 @@ static NSString *OrvexFormatRateValue(float rate)
         BOOL alreadyCounting = (!_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
                                 _skipIntroShownChapterIndex == (NSInteger)currentIdx &&
                                 now < _skipIntroAutoHideDeadline);
-        BOOL freshEligible = (_skipIntroShownChapterIndex != (NSInteger)currentIdx) &&
-            ((_skipIntroStartedNearBeginning && curMs <= 25000) ||
-             (current.startMs > 15000 && curMs - current.startMs <= 15000));
+        BOOL opAlreadyPrompted = OrvexHasPromptedSkipForMedia(promptKey, @"op");
+        BOOL freshEligible = !opAlreadyPrompted &&
+            (_skipIntroShownChapterIndex != (NSInteger)currentIdx) &&
+            ((current.startMs <= 15000 && _skipIntroStartedNearBeginning && curMs <= 20000) ||
+             (current.startMs > 15000 && _startPositionMs < current.startMs && curMs - current.startMs <= 15000));
         if (alreadyCounting || freshEligible) {
           baseTitle = @"跳过片头";
           targetMs = chapterEndMs;
@@ -8450,12 +8463,15 @@ static NSString *OrvexFormatRateValue(float rate)
         BOOL alreadyCounting = (!_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
                                 _skipIntroShownChapterIndex == (NSInteger)currentIdx &&
                                 now < _skipIntroAutoHideDeadline);
-        BOOL resumedInsideED = (_startPositionMs > current.startMs && curMs - _startPositionMs < 15000);
-        BOOL freshEligible = (_skipIntroShownChapterIndex != (NSInteger)currentIdx) &&
-            !resumedInsideED && (curMs - current.startMs <= 15000);
+        BOOL edAlreadyPrompted = OrvexHasPromptedSkipForMedia(promptKey, @"ed");
+        BOOL freshEligible = !edAlreadyPrompted &&
+            (_skipIntroShownChapterIndex != (NSInteger)currentIdx) &&
+            (_startPositionMs < current.startMs) &&
+            (curMs - current.startMs <= 15000);
         if (alreadyCounting || freshEligible) {
           baseTitle = edTitle;
           triggeredChapterIndex = (NSInteger)currentIdx;
+          promptIsED = YES;
         }
       }
     }
@@ -8475,8 +8491,10 @@ static NSString *OrvexFormatRateValue(float rate)
       if (jumpTarget > curMs + 5000) {
         BOOL alreadyCounting = (_skipIntroActiveIsFallback && _skipIntroBaseTitle.length > 0 &&
                                 now < _skipIntroAutoHideDeadline && curMs <= 35000);
-        BOOL freshEligible = (!_skipIntroFallbackShown && _skipIntroStartedNearBeginning &&
-                              curMs >= 1000 && curMs <= 18000);
+        BOOL opAlreadyPrompted = OrvexHasPromptedSkipForMedia(promptKey, @"op");
+        BOOL freshEligible = !opAlreadyPrompted &&
+                              !_skipIntroFallbackShown && _skipIntroStartedNearBeginning &&
+                              curMs >= 1000 && curMs <= 15000;
         if (alreadyCounting || freshEligible) {
           baseTitle = [NSString stringWithFormat:@"跳过片头 +%lds", (long)skipSec];
           targetMs = _skipIntroTargetMs > curMs + 5000 && alreadyCounting ? _skipIntroTargetMs : jumpTarget;
@@ -8501,6 +8519,7 @@ static NSString *OrvexFormatRateValue(float rate)
     _skipIntroActiveIsFallback = isFallbackCandidate;
     if (isFallbackCandidate) _skipIntroFallbackShown = YES;
     if (triggeredChapterIndex != NSNotFound) _skipIntroShownChapterIndex = triggeredChapterIndex;
+    OrvexMarkSkipPromptedForMedia(promptKey, promptIsED ? @"ed" : @"op");
   }
 
   NSInteger remainingSec = MAX(1, (NSInteger)ceil(_skipIntroAutoHideDeadline - now));
@@ -10407,7 +10426,7 @@ static NSString *OrvexFormatRateValue(float rate)
   _naturalEndReached = NO; _playbackErrorObserved = NO; _endedReplayPositionMs = 0;
   _startPositionMs = OrvexStartupResumePositionMs(startPositionMs);
   _startPositionApplied = (_startPositionMs == 0);
-  _skipIntroStartedNearBeginning = (_startPositionMs <= 15000);
+  _skipIntroStartedNearBeginning = (_startPositionMs <= 3000);
   _resumeRestoreFailed=NO; _resumeSeekAttempts=0; _resumeTargetMs=0;
   _resumeManualAwaitingTime=NO; _resumeManualSubmittedAt=0;
   _resumeRestoreStartedAt=CACurrentMediaTime(); _resumeLastAttemptAt=0; _resumePausedAt=0;
@@ -11322,6 +11341,7 @@ static NSString *OrvexFormatRateValue(float rate)
     (long)(MAX(0, self->_player.media.length.intValue) / 60000),
     (long)((MAX(0, self->_player.media.length.intValue) / 1000) % 60)];
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+  OrvexClearSkipPromptForMedia([self skipPromptMediaKey]);
   BOOL sleepTimerEnded = [self consumeSleepTimerAtNaturalEnd];
   [self emitEvent:@"ended" error:(sleepTimerEnded ? @"sleepTimerEnded" : @"")];
 #else

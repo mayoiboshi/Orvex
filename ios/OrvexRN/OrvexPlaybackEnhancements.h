@@ -13,6 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 static NSString *const OrvexBackgroundAudioEnabledKey = @"orvex.player.backgroundAudioEnabled";
 static NSString *const OrvexSkipIntroSecondsKey = @"orvex.player.skipIntroSeconds";
+static NSString *const OrvexSkipPromptMemoryDefaultsKey = @"orvex.player.skipPromptMemory.v1";
 
 typedef NS_ENUM(NSInteger, OrvexSleepTimerMode) {
   OrvexSleepTimerModeOff = 0,
@@ -62,6 +63,62 @@ static inline NSInteger OrvexNextCycledSkipIntroSeconds(NSInteger current)
   NSUInteger idx = [presets indexOfObject:@(current)];
   if (idx == NSNotFound) return 90;
   return presets[(idx + 1) % presets.count].integerValue;
+}
+
+static inline NSString * _Nullable OrvexSkipPromptStorageKey(NSString * _Nullable mediaKey, NSString * _Nullable kind)
+{
+  if (mediaKey.length == 0 || kind.length == 0) return nil;
+  return [NSString stringWithFormat:@"%@::%@", mediaKey, kind];
+}
+
+static inline BOOL OrvexHasPromptedSkipForMedia(NSString * _Nullable mediaKey, NSString * _Nullable kind)
+{
+  NSString *storageKey = OrvexSkipPromptStorageKey(mediaKey, kind);
+  if (storageKey.length == 0) return NO;
+  NSDictionary *stored = [NSUserDefaults.standardUserDefaults dictionaryForKey:OrvexSkipPromptMemoryDefaultsKey];
+  if (![stored isKindOfClass:NSDictionary.class]) return NO;
+  return stored[storageKey] != nil;
+}
+
+static inline void OrvexMarkSkipPromptedForMedia(NSString * _Nullable mediaKey, NSString * _Nullable kind)
+{
+  NSString *storageKey = OrvexSkipPromptStorageKey(mediaKey, kind);
+  if (storageKey.length == 0) return;
+  NSDictionary *existing = [NSUserDefaults.standardUserDefaults dictionaryForKey:OrvexSkipPromptMemoryDefaultsKey];
+  NSMutableDictionary<NSString *, NSNumber *> *updated = [existing isKindOfClass:NSDictionary.class]
+      ? [existing mutableCopy]
+      : [NSMutableDictionary new];
+  updated[storageKey] = @(NSDate.date.timeIntervalSince1970);
+  if (updated.count > 200) {
+    NSArray<NSString *> *sortedKeys = [updated keysSortedByValueUsingComparator:^NSComparisonResult(id a, id b) {
+      double ta = [a respondsToSelector:@selector(doubleValue)] ? [a doubleValue] : 0;
+      double tb = [b respondsToSelector:@selector(doubleValue)] ? [b doubleValue] : 0;
+      if (ta > tb) return NSOrderedAscending;
+      if (ta < tb) return NSOrderedDescending;
+      return NSOrderedSame;
+    }];
+    if (sortedKeys.count > 200) {
+      for (NSUInteger i = 200; i < sortedKeys.count; i++) {
+        [updated removeObjectForKey:sortedKeys[i]];
+      }
+    }
+  }
+  [NSUserDefaults.standardUserDefaults setObject:updated forKey:OrvexSkipPromptMemoryDefaultsKey];
+}
+
+static inline void OrvexClearSkipPromptForMedia(NSString * _Nullable mediaKey)
+{
+  if (mediaKey.length == 0) return;
+  NSDictionary *existing = [NSUserDefaults.standardUserDefaults dictionaryForKey:OrvexSkipPromptMemoryDefaultsKey];
+  if (![existing isKindOfClass:NSDictionary.class] || existing.count == 0) return;
+  NSString *opKey = OrvexSkipPromptStorageKey(mediaKey, @"op");
+  NSString *edKey = OrvexSkipPromptStorageKey(mediaKey, @"ed");
+  if ((opKey && existing[opKey] != nil) || (edKey && existing[edKey] != nil)) {
+    NSMutableDictionary *updated = [existing mutableCopy];
+    if (opKey) [updated removeObjectForKey:opKey];
+    if (edKey) [updated removeObjectForKey:edKey];
+    [NSUserDefaults.standardUserDefaults setObject:updated forKey:OrvexSkipPromptMemoryDefaultsKey];
+  }
 }
 
 static inline NSString *OrvexFormatPlaybackClock(NSInteger totalSeconds)
