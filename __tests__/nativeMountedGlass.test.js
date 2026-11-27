@@ -1,9 +1,10 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const native = read('ios/OrvexRN/NativeComponents.mm');
-const helper = read('ios/OrvexRN/OrvexMountedGlassView.h');
+const native = readNativeComponentsSource();
+const helper = read('ios/OrvexRN/OrvexMountedGlassView.h') + '\n' + read('ios/OrvexRN/OrvexMountedGlassView.mm');
 const policy = read('ios/OrvexRN/OrvexMountedGlassPolicy.h');
 const surface = native.slice(native.indexOf('@implementation RCTOrvexGlassSurface'), native.indexOf('@interface RCTOrvexThumbnail'));
 const factory = native.slice(native.indexOf('- (UIVisualEffectView *)glassButtonWithTitle:'), native.indexOf('- (void)subtitleTransparencyChanged:'));
@@ -50,7 +51,8 @@ test('ordinary nil assignment disables cached regular mode and cannot resurrect 
 test('subtitle materials and original regular-glass appearance stay outside repair', () => {
   expect(native).toContain('_controlPopoverGlass = [[UIVisualEffectView alloc] initWithEffect:OrvexSubtitleGlassEffect()]');
   expect(update).toContain('glass.effect = opaque ? nil : (glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect())');
-  const regular = native.slice(native.indexOf('static UIGlassEffect *OrvexRegularGlassEffect'), native.indexOf('#import "OrvexMountedGlassView.h"'));
+  const glassImpl = read('ios/OrvexRN/OrvexMountedGlassView.mm');
+  const regular = glassImpl.slice(glassImpl.indexOf('UIGlassEffect *OrvexRegularGlassEffect(void)\n{'), glassImpl.indexOf('BOOL OrvexGlassViewOpacityReady'));
   expect(regular).toContain('UIGlassEffectStyleRegular');
   expect(regular).toContain('effect.interactive = YES');
   expect(regular).not.toMatch(/tintColor|UIBlurEffect|backgroundColor/);

@@ -1,6 +1,6 @@
 # Orvex RN 架构现状
 
-更新日期：2026-11-26。本文件只记录 React Native 实现。启用候选开关、构建通过、真机安装和功能验收是不同状态。
+更新日期：2026-11-27。本文件只记录 React Native 实现。启用候选开关、构建通过、真机安装和功能验收是不同状态。
 
 ## 平台与依赖
 
@@ -43,8 +43,13 @@ React Native / TypeScript
 ## 系统画中画、双字幕系统与端侧离线 AI 字幕（已集成）
 
 - **原生系统画中画（`OrvexNativePiPDrawable`）**：已随 `feature/ios-native-pip` 在正式构建中启用（`ORVEX_NATIVE_PIP_DRAWABLE=1`）。复用当前 `OrvexVLCPlayer` 会话与画面/字幕合成控制器（`vlckit4-pip-subtitle-compositor.patch`），竖屏与横屏播放页均在 `pipReady && !pipActive` 时展示画中画入口。（实验诊断开关 `ORVEX_CANONICAL_ASS_*` 保持关闭为 `0`。）
-- **字幕系统 V2（`subtitle-system-v2`）**：由 `OrvexModernProductionTracks`、`OrvexSubtitleStyle.h`、`OrvexOnlineSubtitleService.h`、`OrvexSubtitleMemory.h` 及 `vlckit4-ass-style-overrides.patch`、`vlckit4-subtitle-live-style-and-seek.patch` 协同支撑；支持 `主 | 副` 双轨并发（`selectTextTracks:`）、同目录与导入字幕解禁、迅雷直链/可选 ASSRT 在线搜字下载、ASS/SSA 选择性样式覆盖、自定义 `.ttf/.otf/.ttc` 字体导入、播放器零重开实时样式钩子（`orvex_vlc_set_live_subtitle_style`）以及 seek / 中途退出重进 / 切轨字幕热加载。
+- **字幕系统 V2（`subtitle-system-v2`）**：由 `OrvexModernProductionTracks.{h,mm}`、`OrvexSubtitleStyle.{h,mm}`、`OrvexOnlineSubtitleService.{h,mm}`、`OrvexSubtitleMemory.h` 及 `vlckit4-ass-style-overrides.patch`、`vlckit4-subtitle-live-style-and-seek.patch` 协同支撑；支持 `主 | 副` 双轨并发（`selectTextTracks:`）、同目录与导入字幕解禁、迅雷直链/可选 ASSRT 在线搜字下载、ASS/SSA 选择性样式覆盖、自定义 `.ttf/.otf/.ttc` 字体导入、播放器零重开实时样式钩子（`orvex_vlc_set_live_subtitle_style`）以及 seek / 中途退出重进 / 切轨字幕热加载。
 - **端侧离线 AI 字幕（`OrvexAISubtitles`）**：`OrvexAudioExtractor`（MP4/MOV 走 `AVAssetReader`，MKV 等走离屏 `VLCMediaPlayer` `:sout` WAV）→ `OrvexWhisperEngine`（Metal + Silero VAD）→ `OrvexLocalLLMTranslator`（`llama.xcframework`）或 iOS 26 `OrvexAITranslator`，生成 `.srt` 经 `OrvexSubtitleMemory`（`route="ai"`）复用与挂载。
+
+## 模块化代码布局
+
+- **前端（TypeScript / React Native）**：[`App.tsx`](../App.tsx) 已精简为顶层应用壳层与导航路由协调；核心状态与视图已拆分为 [`src/app/`](../src/app)（`AppChrome.tsx`、`useAppPreferences.ts`、`useMediaCatalog.ts`、`useMetadataCatalog.ts`）、[`src/screens/LibraryScreen.tsx`](../src/screens/LibraryScreen.tsx)、[`src/player/`](../src/player)（`playerTypes.ts`、`PlayerControlsChrome.tsx`、`PlayerFolderBrowser.tsx`、`PlayerSubtitleSheet.tsx`、`PlayerAdvancedSheet.tsx`、`PlayerScreen.tsx`）以及公共 [`src/media/naturalCompare.ts`](../src/media/naturalCompare.ts)。
+- **iOS 原生（Objective-C++）**：原先内联 `@implementation` 的头文件（`OrvexLandscapeStatus`、`OrvexMountedGlassView`、`OrvexOnlineSubtitleService`、`OrvexSubtitleStyle`、`OrvexPlaybackEnhancements`、`OrvexGlassTrace`）已拆为纯 `.h` 声明与 `.mm` 编译单元；原先单体 [`NativeComponents.mm`](../ios/OrvexRN/NativeComponents.mm) 已精简为模块索引，拆分到 [`ios/OrvexRN/Native/`](../ios/OrvexRN/Native)（`OrvexNativeCommon`、`OrvexFolderAccess`、`OrvexThumbnailCache`、`OrvexShellComponents`、`OrvexEdgeBackView`）与 [`ios/OrvexRN/Player/`](../ios/OrvexRN/Player)（`OrvexPlayerSupportingViews`、`RCTOrvexVLCPlayer+Private.h`、`RCTOrvexVLCPlayer.mm` 及 `GesturesAndHUD`、`ControlsAndPresentation`、`EpisodePicker`、`Popovers`、`Enhancements`、`SubtitlePanel`、`Subtitles` 类别编译单元），并由 `__tests__/modularArchitectureContract.test.js` 持续守护体量与零头文件实现约束。
 
 ## 尚待验证的边界
 

@@ -1,8 +1,10 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
-const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8');
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
+const subtitlePanelMm = readNativeFile('Player/RCTOrvexVLCPlayer+SubtitlePanel.mm');
+const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.mm'), 'utf8');
 const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
 // Source contracts only; UIKit touch/VoiceOver and actual subtitle rendering need device review.
@@ -11,7 +13,7 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
   for (const name of ['showSubtitlePanelPage:', 'renderSubtitlePanel\n', 'closeControlPopover\n']) {
     expect(method(`- (void)${name}`)).not.toMatch(/\[_player (?:play|pause|stop|setTime)/);
   }
-  const panel = method('- (void)renderSubtitlePanel\n');
+  const panel = subtitlePanelMm.slice(subtitlePanelMm.indexOf('@implementation RCTOrvexVLCPlayer (SubtitlePanel)'));
   for (const text of [
     '@"主", @"副"',
     '字幕开关',
@@ -37,7 +39,7 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
   ]) {
     expect(panel).toContain(text);
   }
-  expect(source).toContain('#import "OrvexSubtitleStyle.h"');
+  expect(source).toContain('#import "../OrvexSubtitleStyle.h"');
   expect(source).toContain('OrvexSubtitleStylePlayerOptions()');
   expect(source).toContain('initWithOptions:');
   expect(source).toContain('OrvexApplySubtitleStyleOptions(media)');
@@ -71,8 +73,8 @@ test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop
   expect(panel).toContain('NSLineBreakByTruncatingMiddle');
 });
 test('turning smart off and leaving panel invalidate pending work and roll back unconfirmed apply', () => {
-  const panel = method('- (void)renderSubtitlePanel\n');
-  expect(panel).toMatch(/else \{\s*\[owner invalidateSubtitleDirectoryContext:YES\];\s*owner->_subtitleDirectoryToken = nil; owner->_subtitleIntentRevision \+= 1;\s*if \(owner->_pendingSubtitleCandidate.length\) \[owner cancelPendingExternalSubtitlePicker\]/);
+  const panel = subtitlePanelMm.slice(subtitlePanelMm.indexOf('- (void)renderSubtitleGenericRows:'));
+  expect(panel).toMatch(/else \{\s*\[owner invalidateSubtitleDirectoryContext:YES\];\s*owner->_subtitleDirectoryToken = nil;\s*owner->_subtitleIntentRevision \+= 1;\s*if \(owner->_pendingSubtitleCandidate.length\) \[owner cancelPendingExternalSubtitlePicker\]/);
   expect(method('- (void)closeControlPopover\n')).toContain('_subtitleIntentRevision += 1');
   expect(method('- (void)cancelPendingExternalSubtitlePicker\n')).toContain('_player.currentVideoSubTitleIndex = _pendingSubtitlePreviousTrack');
   expect(method('- (void)releaseCurrentMedia\n')).toContain('_subtitleSmartMatching = NO');
@@ -109,7 +111,7 @@ test('unresolved registered slaves cannot masquerade as a later candidate', () =
 
 // Visual source contracts, not a screenshot or UIKit interaction test.
 test('compact chrome keeps root mounted beneath a separate row-anchored child', () => {
-  const panel = method('- (void)renderSubtitlePanel\n');
+  const panel = subtitlePanelMm.slice(subtitlePanelMm.indexOf('@implementation RCTOrvexVLCPlayer (SubtitlePanel)'));
   expect(panel).toContain('[_subtitleGlass convertRect:_subtitleGlass.bounds toView:host]');
   expect(panel).toContain('if (!parentScroll)');
   expect(panel).toContain('[_controlPopover addSubview:_subtitleChildGlass]');
@@ -148,7 +150,7 @@ test('invalidation is explicit, source-scoped, and incoming invalidation does no
   expect(implementation).toContain('if ([type isEqualToString:@"subtitleDirectoryInvalidate"]) {\n      [self invalidateSubtitleDirectoryContext:NO]');
 });
 test('recommendation reasons are visible but selection remains the guarded manual load route', () => {
-  const panel = method('- (void)renderSubtitlePanel\n');
+  const panel = subtitlePanelMm.slice(subtitlePanelMm.indexOf('@implementation RCTOrvexVLCPlayer (SubtitlePanel)'));
   expect(panel).toContain('candidate.subtitle = row[@"reason"]');
   expect(panel).toContain('@"推荐 · "');
   expect(panel).toContain('loadDirectorySubtitle:row[@"candidate"] automatic:NO');
@@ -164,12 +166,12 @@ test('recommendation reasons are visible but selection remains the guarded manua
 });
 
 test('online subtitle search supports both primary and secondary slots and uses isolated route', () => {
-  const serviceHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.h'), 'utf8');
+  const serviceHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.h'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.mm'), 'utf8');
   expect(serviceHeader).toContain('api-shoulei-ssl.xunlei.com/oracle/subtitle');
   expect(serviceHeader).toContain('api.assrt.net/v1/sub/search');
   expect(serviceHeader).toContain('OrvexOnlineSubtitleDownload');
-  expect(source).toContain('#import "OrvexOnlineSubtitleService.h"');
-  const panel = method('- (void)renderSubtitlePanel\n');
+  expect(source).toContain('#import "../OrvexOnlineSubtitleService.h"');
+  const panel = subtitlePanelMm.slice(subtitlePanelMm.indexOf('@implementation RCTOrvexVLCPlayer (SubtitlePanel)'));
   for (const token of ['onlineEditQuery', 'onlineSearch', 'onlineConfigAssrt', 'selectOnlineSubtitleItem:', 'promptOnlineSubtitleQuery']) {
     expect(panel).toContain(token);
   }
@@ -201,4 +203,15 @@ test('in-player rate, audio, and settings popovers match dark-card style languag
     expect(popover).toContain(token);
   }
   expect(source).toContain('rateValue >= 0.249 && rateValue <= 4.001');
+});
+
+test('transient subtitle parse retry notice is cleared once inventory resolves', () => {
+  const clearFn = method('- (void)clearTransientSubtitleParseStatus\n');
+  expect(clearFn).toContain('字幕信息读取未完成，将自动重试…');
+  expect(clearFn).toContain('_subtitleDirectoryStatus = nil');
+  const req = method('- (void)requestSubtitleInventoryParseIfNeeded\n');
+  expect(req).toContain('if (done || host->_subtitleInventoryResolved)');
+  expect(req).toContain('[host clearTransientSubtitleParseStatus]');
+  const refresh = method('- (void)refreshEmbeddedSubtitleInventory\n');
+  expect(refresh).toContain('[self clearTransientSubtitleParseStatus]');
 });

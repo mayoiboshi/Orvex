@@ -1,7 +1,8 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
 const edge = source.slice(source.indexOf('@interface RCTOrvexEdgeBackView'));
 const spec = fs.readFileSync(path.join(__dirname, '../specs/OrvexEdgeBackViewNativeComponent.ts'), 'utf8');
 const mapping = require('../package.json').codegenConfig.ios.componentProvider;

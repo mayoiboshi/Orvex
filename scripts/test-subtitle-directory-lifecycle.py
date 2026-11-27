@@ -9,8 +9,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--coordinator-denial-only", action="store_true",
                     help="assert fail-closed behavior on a host that denies even synthetic coordination")
 args = parser.parse_args()
+from native_source import read_native_components_implementations
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-source = (ROOT / 'ios/OrvexRN/NativeComponents.mm').read_text()
+source = read_native_components_implementations(ROOT)
 names = ['loadDirectorySubtitle:', 'confirmDirectorySubtitle:', 'rememberSubtitleTrack:',
          'restoreRememberedSubtitleIfReady', 'importExternalSubtitleAtURL:(NSURL *)url directoryScope:',
          'subtitleExternalActionsAllowed', 'finishExternalSubtitleRequest:', 'releaseCurrentMedia',

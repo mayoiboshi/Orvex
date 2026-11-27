@@ -1,4 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { naturalCompare } from './naturalCompare';
+
+export { naturalCompare };
 
 export type FolderRootV1 = {
   id: string;
@@ -215,22 +218,7 @@ export function createStableFolderId(random = Math.random): string {
   });
 }
 
-export function naturalCompare(a: string, b: string): number {
-  const left = a.toLocaleLowerCase().match(/\d+|\D+/g) ?? [];
-  const right = b.toLocaleLowerCase().match(/\d+|\D+/g) ?? [];
-  const count = Math.min(left.length, right.length);
-  for (let index = 0; index < count; index += 1) {
-    const x = left[index];
-    const y = right[index];
-    const numeric = /^\d+$/.test(x) && /^\d+$/.test(y);
-    const result = numeric
-      ? x.replace(/^0+(?=\d)/, '').length - y.replace(/^0+(?=\d)/, '').length ||
-        x.replace(/^0+(?=\d)/, '').localeCompare(y.replace(/^0+(?=\d)/, ''))
-      : x.localeCompare(y);
-    if (result !== 0) return result;
-  }
-  return left.length - right.length || a.localeCompare(b);
-}
+
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'mkv', 'mov', 'm4v', 'webm', 'avi', 'ts']);
 

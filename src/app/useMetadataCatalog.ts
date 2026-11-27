@@ -1,0 +1,81 @@
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {Alert} from 'react-native';
+
+import type {ImportedMedia} from '../media/libraryState';
+import {MetadataController, type MetadataControllerSnapshot} from '../metadata/metadataController';
+import {buildAnimeLibraryWorks} from '../metadata/metadataLibrary';
+
+export function useMetadataCatalog(
+  libraryReady: boolean,
+  libraryMedia: ImportedMedia[],
+  availableLibraryMedia: ImportedMedia[],
+) {
+  const [selectedWorkKey, setSelectedWorkKey] = useState<string | null>(null);
+  const [metadataController] = useState(() => new MetadataController());
+  const [metadataSnapshot, setMetadataSnapshot] = useState<MetadataControllerSnapshot>(() => metadataController.getSnapshot());
+  const [metadataReady, setMetadataReady] = useState(false);
+  const [metadataInitError, setMetadataInitError] = useState('');
+  const [metadataInitAttempt, setMetadataInitAttempt] = useState(0);
+  const [metadataTarget, setMetadataTarget] = useState<ImportedMedia[] | null>(null);
+  const metadataInitializedRef = useRef(false);
+  const metadataInitPromiseRef = useRef<Promise<void> | null>(null);
+
+  const currentWorks = useMemo(
+    () => buildAnimeLibraryWorks(availableLibraryMedia, metadataSnapshot.state.records, {groupLocalEpisodes: true}),
+    [availableLibraryMedia, metadataSnapshot.state.records],
+  );
+  const selectedWork = selectedWorkKey
+    ? currentWorks.find(work => work.key === selectedWorkKey) ?? null
+    : null;
+
+  useEffect(() => {
+    if (selectedWorkKey && !selectedWork) setSelectedWorkKey(null);
+  }, [selectedWorkKey, selectedWork]);
+
+  useEffect(() => {
+    const unsubscribe = metadataController.subscribe(() => setMetadataSnapshot(metadataController.getSnapshot()));
+    return () => {
+      unsubscribe();
+      metadataController.cancel();
+    };
+  }, [metadataController]);
+
+  useEffect(() => {
+    if (!libraryReady) return;
+    if (!metadataInitializedRef.current) {
+      metadataInitializedRef.current = true;
+      metadataInitPromiseRef.current = metadataController.initialize(libraryMedia)
+        .then(() => { setMetadataReady(true); setMetadataInitError(''); })
+        .catch(error => {
+          metadataInitializedRef.current = false;
+          metadataInitPromiseRef.current = null;
+          setMetadataInitError(error instanceof Error ? error.message : '本地资料读取失败。');
+        });
+      return;
+    }
+    metadataInitPromiseRef.current?.then(() => metadataController.updateMedia(libraryMedia)).catch(() => undefined);
+  }, [libraryReady, libraryMedia, metadataController, metadataInitAttempt]);
+
+  function openMetadata(media: ImportedMedia[]) {
+    if (!metadataReady) {
+      Alert.alert('资料暂不可用', metadataInitError || '本地 Bangumi 资料初始化完成后即可查看或更正。');
+      return;
+    }
+    setMetadataTarget(media);
+  }
+
+  return {
+    metadataController,
+    metadataSnapshot,
+    metadataReady,
+    metadataInitError,
+    setMetadataInitAttempt,
+    metadataTarget,
+    setMetadataTarget,
+    selectedWorkKey,
+    setSelectedWorkKey,
+    currentWorks,
+    selectedWork,
+    openMetadata,
+  };
+}

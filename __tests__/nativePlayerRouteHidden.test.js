@@ -1,7 +1,6 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource() + '\n' + readNativeFile('OrvexMountedGlassView.mm');
 const edge = source.slice(source.indexOf('@implementation RCTOrvexEdgeBackView'));
 function method(signature) {
   const start = edge.indexOf(signature);

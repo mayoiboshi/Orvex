@@ -2,14 +2,16 @@
 """Compile actual stable PiP capability + command admission/rejection on macOS.
 Foundation stand-ins only; no decoder, media files, UIKit, AVKit or device."""
 import pathlib, subprocess
+from native_source import read_native_components_implementations, read_native_components_source
 root = pathlib.Path(__file__).resolve().parents[1]
-source = (root / 'ios/OrvexRN/NativeComponents.mm').read_text()
-start = source.index('static NSDictionary<NSString *, id> *OrvexSystemPiPCapabilities(void)')
-end = source.index('\n}', start) + 2
-capability = source[start:end]
-start = source.index('- (void)applyControlCommand:')
-end = source.index('    if ([type isEqualToString:@"subtitleDirectoryInvalidate"])', start)
-command = source[start:end] + '  });\n}'
+source = read_native_components_source(root)
+impl = read_native_components_implementations(root)
+start = impl.index('NSDictionary<NSString *, id> *OrvexSystemPiPCapabilities(void)')
+end = impl.index('\n}', start) + 2
+capability = impl[start:end]
+start = impl.index('- (void)applyControlCommand:')
+end = impl.index('    if ([type isEqualToString:@"subtitleDirectoryInvalidate"])', start)
+command = impl[start:end] + '  });\n}'
 assert '@"pictureInPicture": OrvexSystemPiPCapabilities()' in source
 assert 'startPictureInPicture' not in source
 assert 'AVPlayer alloc' not in source

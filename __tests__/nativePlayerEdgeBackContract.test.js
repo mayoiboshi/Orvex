@@ -1,7 +1,6 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
 const playerStart = source.indexOf('@implementation RCTOrvexVLCPlayer');
 const method = name => source.slice(source.indexOf(`- (${name === 'portraitEdgeCloseIdentity' ? 'NSString *' : name === 'portraitEdgeShouldPrecedeGesture:' ? 'BOOL' : 'void'})${name}`, playerStart)).split(/\n- \(/)[0];
 const edge = source.slice(source.indexOf('@interface RCTOrvexEdgeBackView'));

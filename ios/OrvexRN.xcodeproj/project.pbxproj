@@ -34,6 +34,26 @@
 		F2A7B48C8D3748F7A12E6D51 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = F2A7B48C8D3748F7A12E6D50 /* Fonts */; };
 		FDB07F086CAC15F99E5F7103 /* OrvexModernProductionTracks.mm in Sources */ = {isa = PBXBuildFile; fileRef = D80917625072EEF9124F9740 /* OrvexModernProductionTracks.mm */; };
 		FF05968F3CE0498CBE59B4D0 /* OrvexAISubtitleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 011B71DA254FB71430D97C10 /* OrvexAISubtitleService.swift */; };
+		278F52AFEBAADDE8C6FDAAA7 /* OrvexLandscapeStatus.mm in Sources */ = {isa = PBXBuildFile; fileRef = B43171CB45D26D6BF141E2E2 /* OrvexLandscapeStatus.mm */; };
+		3BC2A37CACC75F7FF33AF360 /* OrvexMountedGlassView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 84C58B52DEB3731643D2BBD2 /* OrvexMountedGlassView.mm */; };
+		C69DFF3A46ED9C5648B8DAC7 /* OrvexOnlineSubtitleService.mm in Sources */ = {isa = PBXBuildFile; fileRef = A59BAF0B9602ECEE75225944 /* OrvexOnlineSubtitleService.mm */; };
+		9D08228C0E0EF77BFCC6BAE6 /* OrvexSubtitleStyle.mm in Sources */ = {isa = PBXBuildFile; fileRef = D20BE43C66BA67860F426F52 /* OrvexSubtitleStyle.mm */; };
+		8549B457DBFE5E1459DBCA49 /* OrvexPlaybackEnhancements.mm in Sources */ = {isa = PBXBuildFile; fileRef = 94BB27D76A7BCC6DF335E620 /* OrvexPlaybackEnhancements.mm */; };
+		EC3DAD653DBC708770BB2100 /* OrvexGlassTrace.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5047A9857CA75D4D36B48C0B /* OrvexGlassTrace.mm */; };
+		9FCF271AB8D4CADE9ACC52F7 /* OrvexNativeCommon.mm in Sources */ = {isa = PBXBuildFile; fileRef = 93B1357DAB1E49FB38924524 /* OrvexNativeCommon.mm */; };
+		ABBD48E4EE8DCF0B4298E365 /* OrvexFolderAccess.mm in Sources */ = {isa = PBXBuildFile; fileRef = 759A5EFDB9363A4C32283197 /* OrvexFolderAccess.mm */; };
+		8A86628070190B99C35F4DFB /* OrvexThumbnailCache.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0BB22CDE3D4358BC048037C5 /* OrvexThumbnailCache.mm */; };
+		39115FB6876225476C767394 /* OrvexShellComponents.mm in Sources */ = {isa = PBXBuildFile; fileRef = 00A9509A86183667EA77F5ED /* OrvexShellComponents.mm */; };
+		5326E6708E7CCE9DC3DA48EA /* OrvexEdgeBackView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 88E83FDEE8740BC955A1A218 /* OrvexEdgeBackView.mm */; };
+		451BF0616471D2CE478E8B0F /* OrvexPlayerSupportingViews.mm in Sources */ = {isa = PBXBuildFile; fileRef = 4EC25613C80C6F25474CDB0D /* OrvexPlayerSupportingViews.mm */; };
+		4DE70AEEADCBC8D5BF23C0E8 /* RCTOrvexVLCPlayer.mm in Sources */ = {isa = PBXBuildFile; fileRef = C39CA41751AB313B1221CEC3 /* RCTOrvexVLCPlayer.mm */; };
+		959F0502FB1C0893316275F1 /* RCTOrvexVLCPlayer+GesturesAndHUD.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3F47C8B92FBCC480A001F836 /* RCTOrvexVLCPlayer+GesturesAndHUD.mm */; };
+		244F7E97F9B41E3948D29DCD /* RCTOrvexVLCPlayer+ControlsAndPresentation.mm in Sources */ = {isa = PBXBuildFile; fileRef = 81B49E4BC32636C104C67CB0 /* RCTOrvexVLCPlayer+ControlsAndPresentation.mm */; };
+		C05CA271051306D5859D76A1 /* RCTOrvexVLCPlayer+EpisodePicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = 01967113351FD84F9F85484B /* RCTOrvexVLCPlayer+EpisodePicker.mm */; };
+		C9FD968C89741D72711A680B /* RCTOrvexVLCPlayer+Popovers.mm in Sources */ = {isa = PBXBuildFile; fileRef = 564F545505CF58F2C5A4CAB5 /* RCTOrvexVLCPlayer+Popovers.mm */; };
+		D70F2D12CCB9D9C14CB048BF /* RCTOrvexVLCPlayer+Enhancements.mm in Sources */ = {isa = PBXBuildFile; fileRef = 020284A675FF3E144F5A4BA1 /* RCTOrvexVLCPlayer+Enhancements.mm */; };
+		6E17528CFC36162140692B60 /* RCTOrvexVLCPlayer+SubtitlePanel.mm in Sources */ = {isa = PBXBuildFile; fileRef = 014816C2B6A54676528E7CC5 /* RCTOrvexVLCPlayer+SubtitlePanel.mm */; };
+		012B5F850201A9C3A65965BB /* RCTOrvexVLCPlayer+Subtitles.mm in Sources */ = {isa = PBXBuildFile; fileRef = 46B664F84E459F2256C0998B /* RCTOrvexVLCPlayer+Subtitles.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,6 +110,31 @@
 		F2A7B48C8D3748F7A12E6D50 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = OrvexRN/Fonts; sourceTree = "<group>"; };
 		F7EF730806416E30A4BFCD84 /* OrvexModernProductionTrackCommands.mm */ = {isa = PBXFileReference; includeInIndex = 1; name = OrvexModernProductionTrackCommands.mm; path = OrvexRN/OrvexModernProductionTrackCommands.mm; sourceTree = "<group>"; };
 		FA620BDEEFBD27267B3961CF /* OrvexAISubtitleTypes.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = OrvexAISubtitleTypes.m; path = OrvexRN/AISubtitles/OrvexAISubtitleTypes.m; sourceTree = "<group>"; };
+		B43171CB45D26D6BF141E2E2 /* OrvexLandscapeStatus.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexLandscapeStatus.mm; path = OrvexRN/OrvexLandscapeStatus.mm; sourceTree = "<group>"; };
+		84C58B52DEB3731643D2BBD2 /* OrvexMountedGlassView.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexMountedGlassView.mm; path = OrvexRN/OrvexMountedGlassView.mm; sourceTree = "<group>"; };
+		A59BAF0B9602ECEE75225944 /* OrvexOnlineSubtitleService.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexOnlineSubtitleService.mm; path = OrvexRN/OrvexOnlineSubtitleService.mm; sourceTree = "<group>"; };
+		D20BE43C66BA67860F426F52 /* OrvexSubtitleStyle.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexSubtitleStyle.mm; path = OrvexRN/OrvexSubtitleStyle.mm; sourceTree = "<group>"; };
+		94BB27D76A7BCC6DF335E620 /* OrvexPlaybackEnhancements.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexPlaybackEnhancements.mm; path = OrvexRN/OrvexPlaybackEnhancements.mm; sourceTree = "<group>"; };
+		5047A9857CA75D4D36B48C0B /* OrvexGlassTrace.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexGlassTrace.mm; path = OrvexRN/OrvexGlassTrace.mm; sourceTree = "<group>"; };
+		BB81A04AF38434025C0012EE /* OrvexNativeCommon.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexNativeCommon.h; path = OrvexRN/Native/OrvexNativeCommon.h; sourceTree = "<group>"; };
+		6B6AF33F5026F4EAF6E1B937 /* OrvexFolderAccess.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexFolderAccess.h; path = OrvexRN/Native/OrvexFolderAccess.h; sourceTree = "<group>"; };
+		3374E7A7D818887F2DF866C2 /* OrvexThumbnailCache.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexThumbnailCache.h; path = OrvexRN/Native/OrvexThumbnailCache.h; sourceTree = "<group>"; };
+		9002D3102BFF49831248C731 /* OrvexPlayerSupportingViews.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexPlayerSupportingViews.h; path = OrvexRN/Player/OrvexPlayerSupportingViews.h; sourceTree = "<group>"; };
+		FC5B21B6141DB60540936DC1 /* RCTOrvexVLCPlayer+Private.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = "RCTOrvexVLCPlayer+Private.h"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Private.h"; sourceTree = "<group>"; };
+		93B1357DAB1E49FB38924524 /* OrvexNativeCommon.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexNativeCommon.mm; path = OrvexRN/Native/OrvexNativeCommon.mm; sourceTree = "<group>"; };
+		759A5EFDB9363A4C32283197 /* OrvexFolderAccess.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexFolderAccess.mm; path = OrvexRN/Native/OrvexFolderAccess.mm; sourceTree = "<group>"; };
+		0BB22CDE3D4358BC048037C5 /* OrvexThumbnailCache.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexThumbnailCache.mm; path = OrvexRN/Native/OrvexThumbnailCache.mm; sourceTree = "<group>"; };
+		00A9509A86183667EA77F5ED /* OrvexShellComponents.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexShellComponents.mm; path = OrvexRN/Native/OrvexShellComponents.mm; sourceTree = "<group>"; };
+		88E83FDEE8740BC955A1A218 /* OrvexEdgeBackView.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexEdgeBackView.mm; path = OrvexRN/Native/OrvexEdgeBackView.mm; sourceTree = "<group>"; };
+		4EC25613C80C6F25474CDB0D /* OrvexPlayerSupportingViews.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexPlayerSupportingViews.mm; path = OrvexRN/Player/OrvexPlayerSupportingViews.mm; sourceTree = "<group>"; };
+		C39CA41751AB313B1221CEC3 /* RCTOrvexVLCPlayer.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = RCTOrvexVLCPlayer.mm; path = OrvexRN/Player/RCTOrvexVLCPlayer.mm; sourceTree = "<group>"; };
+		3F47C8B92FBCC480A001F836 /* RCTOrvexVLCPlayer+GesturesAndHUD.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+GesturesAndHUD.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+GesturesAndHUD.mm"; sourceTree = "<group>"; };
+		81B49E4BC32636C104C67CB0 /* RCTOrvexVLCPlayer+ControlsAndPresentation.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+ControlsAndPresentation.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+ControlsAndPresentation.mm"; sourceTree = "<group>"; };
+		01967113351FD84F9F85484B /* RCTOrvexVLCPlayer+EpisodePicker.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+EpisodePicker.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+EpisodePicker.mm"; sourceTree = "<group>"; };
+		564F545505CF58F2C5A4CAB5 /* RCTOrvexVLCPlayer+Popovers.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Popovers.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Popovers.mm"; sourceTree = "<group>"; };
+		020284A675FF3E144F5A4BA1 /* RCTOrvexVLCPlayer+Enhancements.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Enhancements.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Enhancements.mm"; sourceTree = "<group>"; };
+		014816C2B6A54676528E7CC5 /* RCTOrvexVLCPlayer+SubtitlePanel.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+SubtitlePanel.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+SubtitlePanel.mm"; sourceTree = "<group>"; };
+		46B664F84E459F2256C0998B /* RCTOrvexVLCPlayer+Subtitles.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Subtitles.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -140,6 +185,31 @@
 				F2A7B48C8D3748F7A12E6D50 /* Fonts */,
 				A46BA2333A66A7FA057B20FE /* OrvexNativePiPDrawable.h */,
 				65BEFAEBB8721BE52C5C39AD /* OrvexNativePiPDrawable.mm */,
+				5047A9857CA75D4D36B48C0B /* OrvexGlassTrace.mm */,
+				B43171CB45D26D6BF141E2E2 /* OrvexLandscapeStatus.mm */,
+				84C58B52DEB3731643D2BBD2 /* OrvexMountedGlassView.mm */,
+				A59BAF0B9602ECEE75225944 /* OrvexOnlineSubtitleService.mm */,
+				D20BE43C66BA67860F426F52 /* OrvexSubtitleStyle.mm */,
+				94BB27D76A7BCC6DF335E620 /* OrvexPlaybackEnhancements.mm */,
+				BB81A04AF38434025C0012EE /* OrvexNativeCommon.h */,
+				6B6AF33F5026F4EAF6E1B937 /* OrvexFolderAccess.h */,
+				3374E7A7D818887F2DF866C2 /* OrvexThumbnailCache.h */,
+				9002D3102BFF49831248C731 /* OrvexPlayerSupportingViews.h */,
+				FC5B21B6141DB60540936DC1 /* RCTOrvexVLCPlayer+Private.h */,
+				93B1357DAB1E49FB38924524 /* OrvexNativeCommon.mm */,
+				759A5EFDB9363A4C32283197 /* OrvexFolderAccess.mm */,
+				0BB22CDE3D4358BC048037C5 /* OrvexThumbnailCache.mm */,
+				00A9509A86183667EA77F5ED /* OrvexShellComponents.mm */,
+				88E83FDEE8740BC955A1A218 /* OrvexEdgeBackView.mm */,
+				4EC25613C80C6F25474CDB0D /* OrvexPlayerSupportingViews.mm */,
+				C39CA41751AB313B1221CEC3 /* RCTOrvexVLCPlayer.mm */,
+				3F47C8B92FBCC480A001F836 /* RCTOrvexVLCPlayer+GesturesAndHUD.mm */,
+				81B49E4BC32636C104C67CB0 /* RCTOrvexVLCPlayer+ControlsAndPresentation.mm */,
+				01967113351FD84F9F85484B /* RCTOrvexVLCPlayer+EpisodePicker.mm */,
+				564F545505CF58F2C5A4CAB5 /* RCTOrvexVLCPlayer+Popovers.mm */,
+				020284A675FF3E144F5A4BA1 /* RCTOrvexVLCPlayer+Enhancements.mm */,
+				014816C2B6A54676528E7CC5 /* RCTOrvexVLCPlayer+SubtitlePanel.mm */,
+				46B664F84E459F2256C0998B /* RCTOrvexVLCPlayer+Subtitles.mm */,
 				0325E075170D730E0549D266 /* OrvexModernProductionMediaParse.mm */,
 				D80917625072EEF9124F9740 /* OrvexModernProductionTracks.mm */,
 				F7EF730806416E30A4BFCD84 /* OrvexModernProductionTrackCommands.mm */,
@@ -448,6 +518,26 @@
 				18E45C4DDC3FAAF997CAD57E /* NativeComponents.mm in Sources */,
 				3A9AEF0220B443730EE1B2F7 /* ExpoModulesProvider.swift in Sources */,
 				D30C20CDCCE352904B26BBD2 /* OrvexNativePiPDrawable.mm in Sources */,
+				EC3DAD653DBC708770BB2100 /* OrvexGlassTrace.mm in Sources */,
+				278F52AFEBAADDE8C6FDAAA7 /* OrvexLandscapeStatus.mm in Sources */,
+				3BC2A37CACC75F7FF33AF360 /* OrvexMountedGlassView.mm in Sources */,
+				C69DFF3A46ED9C5648B8DAC7 /* OrvexOnlineSubtitleService.mm in Sources */,
+				9D08228C0E0EF77BFCC6BAE6 /* OrvexSubtitleStyle.mm in Sources */,
+				8549B457DBFE5E1459DBCA49 /* OrvexPlaybackEnhancements.mm in Sources */,
+				9FCF271AB8D4CADE9ACC52F7 /* OrvexNativeCommon.mm in Sources */,
+				ABBD48E4EE8DCF0B4298E365 /* OrvexFolderAccess.mm in Sources */,
+				8A86628070190B99C35F4DFB /* OrvexThumbnailCache.mm in Sources */,
+				39115FB6876225476C767394 /* OrvexShellComponents.mm in Sources */,
+				5326E6708E7CCE9DC3DA48EA /* OrvexEdgeBackView.mm in Sources */,
+				451BF0616471D2CE478E8B0F /* OrvexPlayerSupportingViews.mm in Sources */,
+				4DE70AEEADCBC8D5BF23C0E8 /* RCTOrvexVLCPlayer.mm in Sources */,
+				959F0502FB1C0893316275F1 /* RCTOrvexVLCPlayer+GesturesAndHUD.mm in Sources */,
+				244F7E97F9B41E3948D29DCD /* RCTOrvexVLCPlayer+ControlsAndPresentation.mm in Sources */,
+				C05CA271051306D5859D76A1 /* RCTOrvexVLCPlayer+EpisodePicker.mm in Sources */,
+				C9FD968C89741D72711A680B /* RCTOrvexVLCPlayer+Popovers.mm in Sources */,
+				D70F2D12CCB9D9C14CB048BF /* RCTOrvexVLCPlayer+Enhancements.mm in Sources */,
+				6E17528CFC36162140692B60 /* RCTOrvexVLCPlayer+SubtitlePanel.mm in Sources */,
+				012B5F850201A9C3A65965BB /* RCTOrvexVLCPlayer+Subtitles.mm in Sources */,
 				717C3428394552353D529B28 /* OrvexModernProductionMediaParse.mm in Sources */,
 				FDB07F086CAC15F99E5F7103 /* OrvexModernProductionTracks.mm in Sources */,
 				466BC52C0A8565889EE56598 /* OrvexModernProductionTrackCommands.mm in Sources */,

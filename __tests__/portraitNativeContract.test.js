@@ -1,7 +1,8 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
-const native = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const native = readNativeComponentsSource();
 const method = name => native.slice(native.indexOf(`- (${name.startsWith('uses') ? 'BOOL' : 'void'})${name}\n{`)).split(/\n- \(/)[0];
 
 // Static bridge/layout contracts only; these do not prove actual device hit testing or playback.

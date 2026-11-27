@@ -1,31 +1,8 @@
 import type { ImportedMedia } from './libraryState';
+import { naturalCompare } from './naturalCompare';
 
 export type LibrarySortField = 'added' | 'name';
-
-/** Compare digit runs as unbounded decimal strings, matching Flutter naturalCompare. */
-export function naturalCompare(a: string, b: string): number {
-  const left = a.toLowerCase().match(/\d+|\D+/g) ?? [];
-  const right = b.toLowerCase().match(/\d+|\D+/g) ?? [];
-  const sharedLength = Math.min(left.length, right.length);
-
-  for (let index = 0; index < sharedLength; index += 1) {
-    const x = left[index];
-    const y = right[index];
-    let result: number;
-    if (/^\d/.test(x) && /^\d/.test(y)) {
-      const normalizedX = x.replace(/^0+(?=\d)/, '');
-      const normalizedY = y.replace(/^0+(?=\d)/, '');
-      result = compareNumbers(normalizedX.length, normalizedY.length);
-      if (result === 0) result = compareText(normalizedX, normalizedY);
-    } else {
-      result = compareText(x, y);
-    }
-    if (result !== 0) return result;
-  }
-
-  const lengthResult = compareNumbers(left.length, right.length);
-  return lengthResult === 0 ? compareText(a, b) : lengthResult;
-}
+export { naturalCompare };
 
 /** Return a stable sorted copy; equal names preserve the incoming catalog order. */
 export function sortLibraryMedia(
@@ -47,9 +24,5 @@ export function sortLibraryMedia(
 }
 
 function compareNumbers(a: number, b: number): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }

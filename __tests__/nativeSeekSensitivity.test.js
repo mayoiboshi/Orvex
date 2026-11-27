@@ -3,10 +3,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {execFileSync} = require('child_process');
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
 
 test('native iPhone horizontal distance maps to 20% per width in both orientations, preserving other devices', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
-  const target = source.match(/static int OrvexGestureSeekTargetMs\([^]*?\n\}/)?.[0];
+  const source = readNativeComponentsSource();
+  const commonMm = readNativeFile('Native/OrvexNativeCommon.mm');
+  const target = commonMm.match(/int OrvexGestureSeekTargetMs\([^]*?\n\}/)?.[0];
   expect(target).toBeDefined();
   expect(source).toContain('translation.x, width, UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone);');
   expect(source).toContain('recognizer.state == UIGestureRecognizerStateEnded && (_naturalEndReached || _player.isSeekable)');

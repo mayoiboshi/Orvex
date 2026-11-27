@@ -1,9 +1,9 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
-const capture = source.slice(source.indexOf('@implementation OrvexPortraitReturnProjection'), source.indexOf('@interface OrvexFullscreenViewController'));
-const projected = source.slice(source.indexOf('- (BOOL)beginProjectedPortraitReturn:'), source.indexOf('- (void)exitFullscreenAnimated:'));
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
+const controlsMm = readNativeFile('Player/RCTOrvexVLCPlayer+ControlsAndPresentation.mm');
+const capture = source.slice(source.indexOf('@implementation OrvexPortraitReturnProjection'), source.indexOf('@implementation OrvexFullscreenViewController'));
+const projected = controlsMm.slice(controlsMm.indexOf('- (BOOL)beginProjectedPortraitReturn:'), controlsMm.indexOf('- (void)exitFullscreenAnimated:'));
 const entry = source.slice(source.indexOf('- (void)enterFullscreen\n'), source.indexOf('- (void)attachFullscreenContent\n'));
 const exit = source.slice(source.indexOf('- (void)exitFullscreenAnimated:'), source.indexOf('- (void)requestLandscapeForScene:'));
 // Source-only safety contracts. Device compositing/timing/audio remain separate QA.

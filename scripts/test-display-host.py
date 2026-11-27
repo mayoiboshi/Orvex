@@ -8,8 +8,10 @@ import pathlib
 import re
 import subprocess
 
+from native_source import read_native_components_implementations
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-source = (ROOT / 'ios/OrvexRN/NativeComponents.mm').read_text()
+source = read_native_components_implementations(ROOT)
 methods = []
 for selector in ['activePlaybackDisplayHost', 'currentDisplayScreen', 'setDisplayBrightnessPercent:', 'restoreBrightness']:
     pattern = r'^- \([^\n]+\)' + re.escape(selector) + r'[^\n]*\n\{'

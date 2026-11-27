@@ -1,6 +1,6 @@
 # Orvex RN 路线图与里程碑
 
-更新日期：2026-11-26。只记录 React Native 项目。下表中的「已接入」指有相应代码，不等于所有设备、文件来源和格式均已验收。详见 [验证状态](verification/STATUS.md) 和 [架构](ARCHITECTURE.md)。
+更新日期：2026-11-27。只记录 React Native 项目。下表中的「已接入」指有相应代码，不等于所有设备、文件来源和格式均已验收。详见 [验证状态](verification/STATUS.md) 和 [架构](ARCHITECTURE.md)。
 
 | 领域 | 最新源码状态 | 仍需确认 |
 | --- | --- | --- |
@@ -14,5 +14,5 @@
 ## 后续顺序
 
 1. 推进定期 Review 产出的 P0/P1 修复批次（倍速滑块命令、自然播完投影、纯 HTTPS 在线搜字、AI 翻译弹窗取消保护、多音轨 ID 解析等）。
-2. 补齐编译态原生主机单测与 GitHub CI 门禁，逐步拆解 `App.tsx` 与 `NativeComponents.mm`。
+2. 已完成 `App.tsx` 与 `NativeComponents.mm` 的前后端模块化拆解及架构守卫单测；后续补齐编译态原生主机单测与 GitHub CI 门禁。
 3. 按需求评估 AirPlay/DLNA、NAS/网盘、多源资料及其他平台；这些不是当前交付范围。

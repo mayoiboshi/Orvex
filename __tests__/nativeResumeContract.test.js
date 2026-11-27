@@ -1,7 +1,10 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
+const commonMm = readNativeFile('Native/OrvexNativeCommon.mm');
+const playerMm = readNativeFile('Player/RCTOrvexVLCPlayer.mm');
 const restore = source.slice(source.indexOf('- (void)advanceResumeRestoreObservedAt:'), source.indexOf('- (void)beginSeeking\n'));
 const method = name => source.slice(source.indexOf(`- (void)${name}`, source.indexOf('@implementation RCTOrvexVLCPlayer'))).split(/\n- \(/)[0];
 // Native source contracts, not a real VLC resume reproduction or device acceptance.
@@ -85,14 +88,16 @@ test('startup alone treats sub-second bookmarks as from-start without resume ret
   for (const name of ['skipBy:', 'seekToValue:', 'cancelPendingResumeForManualSeek']) {
     expect(method(name)).not.toContain('OrvexStartupResumePositionMs');
   }
-  expect(source.match(/OrvexStartupResumePositionMs\(/g)).toHaveLength(2);
+  expect((commonMm + '\n' + playerMm).match(/OrvexStartupResumePositionMs\(/g)).toHaveLength(2);
 });
 
 
 test('actual C++ resume policy handles overshoot, cached observations and retry boundaries', () => {
   const os = require('os');
   const {execFileSync} = require('child_process');
-  const policy = source.match(/enum class OrvexResumeObservation[^]*?static OrvexResumeObservation OrvexResumeObservationDecision\([^]*?\n\}/)?.[0];
+  const enumDecl = source.match(/enum class OrvexResumeObservation[^;]+;/)?.[0];
+  const fnImpl = commonMm.match(/OrvexResumeObservation OrvexResumeObservationDecision\([^]*?\n\}/)?.[0];
+  const policy = enumDecl && fnImpl ? `${enumDecl}\n${fnImpl}` : undefined;
   expect(policy).toBeDefined();
   // target, tolerance, attempts, observed time, last seek time, captured position,
   // current cached position, expected: Pending=0 / AwaitTime=1 / Confirmed=2.

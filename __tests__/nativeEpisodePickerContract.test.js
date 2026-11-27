@@ -1,7 +1,6 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
 const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
 // Static contracts: not real UIKit touch or media-playback tests.

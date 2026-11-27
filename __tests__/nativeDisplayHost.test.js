@@ -1,7 +1,6 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
 const player = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = name => player.slice(player.indexOf(name)).split(/\n- \(/)[0];
 test('brightness and volume resolve the actual foreground playback host, never arbitrary windows', () => {

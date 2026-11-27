@@ -1,10 +1,11 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const trace = read('ios/OrvexRN/OrvexGlassTrace.h');
-const helper = read('ios/OrvexRN/OrvexMountedGlassView.h');
-const native = read('ios/OrvexRN/NativeComponents.mm');
+const trace = read('ios/OrvexRN/OrvexGlassTrace.h') + '\n' + read('ios/OrvexRN/OrvexGlassTrace.mm');
+const helper = read('ios/OrvexRN/OrvexMountedGlassView.h') + '\n' + read('ios/OrvexRN/OrvexMountedGlassView.mm');
+const native = readNativeComponentsSource();
 
 function withoutDiagnostics(source) {
   let testDepth = 0;
