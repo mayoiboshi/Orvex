@@ -89,6 +89,9 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
   expect(pipDrawable).toContain('canStartPictureInPictureAutomaticallyFromInline');
   expect(pipDrawable).toContain('OrvexAutoMiniWindowChangedNotification');
   expect(pipDrawable).toContain('OrvexAutoMiniWindowEnabled()');
+  expect(pipDrawable).toContain('_manualPiPRequestedUntil');
+  expect(pipDrawable).toContain('[_pipController invalidatePlaybackState]');
+  expect(pipDrawable).toContain('UIApplicationWillResignActiveNotification');
 });
 
 test('App.tsx suppresses autoNext when sleep timer ends current episode', () => {

@@ -17,6 +17,8 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 @implementation OrvexNativePiPDrawable {
   id<VLCPictureInPictureWindowControlling> _pipController;
   id _autoMiniObserver;
+  id _resignActiveObserver;
+  NSTimeInterval _manualPiPRequestedUntil;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -32,6 +34,18 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
       OrvexNativePiPDrawable *owner = weakSelf;
       if (owner == nil) return;
       owner.autoStartPictureInPictureFromInline = OrvexAutoMiniWindowEnabled();
+    }];
+    _resignActiveObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:UIApplicationWillResignActiveNotification
+                    object:nil
+                     queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+      OrvexNativePiPDrawable *owner = weakSelf;
+      if (owner == nil) return;
+      if (!owner->_autoStartPictureInPictureFromInline && !owner->_pipActive &&
+          CACurrentMediaTime() > owner->_manualPiPRequestedUntil) {
+        [owner syncAutoStartToController];
+      }
     }];
   }
   return self;
@@ -58,6 +72,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
       ((AVPictureInPictureController *)avPip).canStartPictureInPictureAutomaticallyFromInline = _autoStartPictureInPictureFromInline;
     }
   }
+  [_pipController invalidatePlaybackState];
 }
 
 - (void)didAddSubview:(UIView *)subview
@@ -137,6 +152,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
     _pipController = nil;
     _pipReady = NO;
     _pipActive = NO;
+    _manualPiPRequestedUntil = 0;
     _player = player;
     if (player != nil) {
       [OrvexNativePiPDrawable ensurePlaybackAudioSessionActive];
@@ -163,6 +179,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
   if (!NSThread.isMainThread || _pipController == nil || _pipActive) {
     return NO;
   }
+  _manualPiPRequestedUntil = CACurrentMediaTime() + 3.0;
   [OrvexNativePiPDrawable ensurePlaybackAudioSessionActive];
   [_pipController invalidatePlaybackState];
   [_pipController startPictureInPicture];
@@ -189,6 +206,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
   _player = nil;
   _pipReady = NO;
   _pipActive = NO;
+  _manualPiPRequestedUntil = 0;
   [self notifyStateChanged];
 }
 
@@ -197,6 +215,10 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
   if (_autoMiniObserver != nil) {
     [NSNotificationCenter.defaultCenter removeObserver:_autoMiniObserver];
     _autoMiniObserver = nil;
+  }
+  if (_resignActiveObserver != nil) {
+    [NSNotificationCenter.defaultCenter removeObserver:_resignActiveObserver];
+    _resignActiveObserver = nil;
   }
   _pipController.stateChangeEventHandler = nil;
   _pipController = nil;
@@ -224,6 +246,13 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
           dispatch_async(dispatch_get_main_queue(), ^{
             OrvexNativePiPDrawable *owner = weakSelf;
             if (owner == nil) return;
+            if (isStarted && !owner->_autoStartPictureInPictureFromInline &&
+                CACurrentMediaTime() > owner->_manualPiPRequestedUntil) {
+              owner->_pipActive = NO;
+              [controller stopPictureInPicture];
+              [owner notifyStateChanged];
+              return;
+            }
             owner->_pipActive = isStarted;
             [owner notifyStateChanged];
           });
@@ -300,6 +329,10 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 
 - (BOOL)isMediaPlaying
 {
+  if (!_autoStartPictureInPictureFromInline && !_pipActive &&
+      CACurrentMediaTime() > _manualPiPRequestedUntil) {
+    return NO;
+  }
   VLCMediaPlayer *player = _player;
   return player != nil && player.isPlaying;
 }
