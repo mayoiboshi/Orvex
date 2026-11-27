@@ -1,11 +1,12 @@
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
-const between = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
+const folderMm = readNativeFile('Native/OrvexFolderAccess.mm');
+const between = (start, end, haystack = source) =>
+  haystack.slice(haystack.indexOf(start), haystack.indexOf(end, haystack.indexOf(start)));
 
 describe('native file reference source contracts (not device I/O proof)', () => {
   test('video request delegates to canonical registry and removes legacy video copy path', () => {
-    const pick = between('- (void)pickVideo\n', '- (void)pickExternalSubtitleForRequestId:');
+    const pick = source.slice(source.indexOf('- (void)pickVideo\n')).split(/\n- \(/)[0];
     expect(pick).toContain('fileReferenceRequested');
     expect(pick).not.toContain('UIDocumentPicker');
     expect(source).not.toContain('Atomic same-volume directory move publishes only a complete import');
@@ -14,7 +15,7 @@ describe('native file reference source contracts (not device I/O proof)', () => 
     expect(source).toContain('initForOpeningContentTypes:OrvexVideoPickerTypes() asCopy:NO');
   });
   test('file identities are versioned typed keys shared by fresh scans, never path fallback', () => {
-    const identity = between('static NSString *OrvexCanonicalFileIdentity', 'static NSError *OrvexFileReferenceError');
+    const identity = between('NSString *OrvexCanonicalFileIdentity(', 'NSError *OrvexFileReferenceError(', folderMm);
     expect(identity).toContain('NSURLDocumentIdentifierKey');
     expect(identity).toContain('NSURLVolumeUUIDStringKey');
     expect(identity).toContain('NSNumber.class');
@@ -23,11 +24,11 @@ describe('native file reference source contracts (not device I/O proof)', () => 
     expect(source).toContain('entry[@"canonicalIdentity"]=canonicalIdentity');
   });
   test('resolution is fail-closed on stale consumer grants, missing scope, remap and known identity change', () => {
-    const resolve = between('static NSURL *OrvexURLForFileGrant', 'static NSURL *OrvexURLForFolderPath');
+    const resolve = between('NSURL *OrvexURLForFileGrant(', 'NSURL *OrvexURLForFolderPath(', folderMm);
     expect(resolve).toContain('stale && !allowRefresh');
     expect(resolve).toContain('if(!scope.accessing)');
     expect(resolve).toContain('OrvexInspectFileURL(url,expectedIdentity,stale,error)');
-    const inspect = between('static NSDictionary *OrvexInspectFileURL', 'static NSURL *OrvexURLForFileGrant');
+    const inspect = between('NSDictionary *OrvexInspectFileURL(', 'NSURL *OrvexURLForFileGrant(', folderMm);
     expect(inspect).toContain('NSURLIsSymbolicLinkKey');
     expect(inspect).toContain('expectedIdentity.length > 0 && ![identity isEqualToString:expectedIdentity]');
     expect(inspect).toContain('if(coordinationError) result=nil');
@@ -35,7 +36,7 @@ describe('native file reference source contracts (not device I/O proof)', () => 
     expect(inspect).not.toContain('copyItem');
   });
   test('authorized folder alternative requires known identity after file grant failure', () => {
-    const resolve = between('static NSURL *OrvexURLForAuthorizedReference', '@interface OrvexFolderAccessModule');
+    const resolve = between('NSURL *OrvexURLForAuthorizedReference(', '@implementation OrvexFolderAccessModule', folderMm);
     expect(resolve).toContain('if(!identity.length || !folderGrant.length || !folderPath.length) return nil');
     expect(resolve).toContain('OrvexInspectFileURL(folderFile,identity,NO,error)');
     expect(resolve).not.toContain('copyItem');

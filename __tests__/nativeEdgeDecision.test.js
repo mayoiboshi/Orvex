@@ -4,10 +4,12 @@ const os = require('os');
 const path = require('path');
 const {execFileSync} = require('child_process');
 
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+
 // Execute the actual pure production predicate, not a JS reimplementation.
 // This C harness deliberately does NOT test UIKit recognition/animation or VLC.
 test('production native finish predicate covers completion, reversal, flick and vertical rejection', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+  const source = readNativeComponentsSource();
   const predicate = source.match(/static BOOL OrvexEdgeShouldFinish\([^]*?\n\}/)?.[0];
   expect(predicate).toBeDefined();
   expect(source).toContain('BOOL finish=OrvexEdgeShouldFinish(progress,_edgePeak,translation.x,translation.y,velocity.x)');

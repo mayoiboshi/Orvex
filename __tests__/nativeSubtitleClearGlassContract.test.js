@@ -1,8 +1,11 @@
 const fs = require('fs');
-const source = fs.readFileSync('ios/OrvexRN/NativeComponents.mm', 'utf8');
-const part = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
+const commonMm = readNativeFile('Native/OrvexNativeCommon.mm');
+const part = (start, end, haystack = source) =>
+  haystack.slice(haystack.indexOf(start), haystack.indexOf(end, haystack.indexOf(start)));
 test('subtitle popovers retain tinted regular glass availability fallback and regular shared controls', () => {
-  const helper = part('static UIVisualEffect *OrvexSubtitleGlassEffect', '// Local glyph shadows');
+  const helper = part('UIVisualEffect *OrvexSubtitleGlassEffect', '// Local glyph shadows', commonMm);
   expect(helper).toContain('@available(iOS 26.0, *)');
   expect(helper).toContain('UIGlassEffectStyleRegular');
   expect(helper).toContain('effect.tintColor');
@@ -17,12 +20,12 @@ test('subtitle popovers retain tinted regular glass availability fallback and re
   expect(panel).toContain('_controlPopoverGlass.alpha = 1');
 });
 test('both transparency switches retain opaque semantic contrast; no broad wash', () => {
-  const update = part('- (void)updateControlGlass:(UIVisualEffectView *)glass', '- (void)layoutSubviews');
+  const update = part('- (void)updateControlGlass:(UIVisualEffectView *)glass\n', '- (void)layoutSubviews');
   expect(update).toContain('_reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled()');
   expect(update).toContain('glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect()');
   expect(update).toContain('clearMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight');
   expect(update).toContain('opaque ? UIColor.secondarySystemGroupedBackgroundColor : UIColor.clearColor');
-  const glyph = part('static void OrvexSubtitleGlyphContrast', 'static NSURL *OrvexURLForRelativePath');
+  const glyph = part('void OrvexSubtitleGlyphContrast(', 'NSURL *OrvexURLForRelativePath(', commonMm);
   expect(glyph).toContain('UILabel.class');
   expect(glyph).toContain('UIImageView.class');
   expect(glyph).toContain('clearMaterial ? 0.85f : 0');
@@ -41,8 +44,8 @@ test('live system and app changes update both existing surfaces without rebuildi
 });
 
 test('both parent and child popovers use dark-tinted regular glass with matching legacy fallback', () => {
-  const parent = part('static UIVisualEffect *OrvexSubtitleGlassEffect', 'static UIVisualEffect *OrvexSubtitleChildGlassEffect');
-  const child = part('static UIVisualEffect *OrvexSubtitleChildGlassEffect', '// Local glyph shadows');
+  const parent = part('UIVisualEffect *OrvexSubtitleGlassEffect', 'UIVisualEffect *OrvexSubtitleChildGlassEffect', commonMm);
+  const child = part('UIVisualEffect *OrvexSubtitleChildGlassEffect', '// Local glyph shadows', commonMm);
   for (const effect of [parent, child]) {
     expect(effect).toContain('UIGlassEffectStyleRegular');
     expect(effect).toContain('effect.tintColor');

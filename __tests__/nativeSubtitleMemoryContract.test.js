@@ -1,5 +1,8 @@
 const fs = require('fs');
-const source = fs.readFileSync('ios/OrvexRN/NativeComponents.mm', 'utf8');
+const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
+const commonMm = readNativeFile('Native/OrvexNativeCommon.mm');
+const subtitlePanelMm = readNativeFile('Player/RCTOrvexVLCPlayer+SubtitlePanel.mm');
 const playerImpl = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = name => playerImpl.slice(playerImpl.indexOf(name)).split(/\n- \(/)[0];
 test('resolved media has stable per-file revision key and no dependency on progress writes', () => {
@@ -50,7 +53,7 @@ test('only explicit successes are saved and reset follows successful native appl
   expect(control).not.toContain('rememberSubtitleTrack:default');
 });
 test('embedded source allows external routes alongside direct embedded rows and dual subtitle slots', () => {
-  const panel = method('- (void)renderSubtitlePanel\n');
+  const panel = subtitlePanelMm.slice(subtitlePanelMm.indexOf('@implementation RCTOrvexVLCPlayer (SubtitlePanel)'));
   expect(panel).toContain('[pageId isEqual:@"local"] ? [self subtitleExternalActionsAllowed]');
   expect(panel).toContain('for (NSDictionary *track in _embeddedSubtitleTracks ?: @[])');
   expect(panel).toContain('@"track": trackId');
@@ -64,7 +67,7 @@ test('embedded source allows external routes alongside direct embedded rows and 
   expect(tracksAdapter).toContain('deselectAllTextTracks');
 });
 test('softer foregrounds stay Clear-only and preserve system high contrast', () => {
-  const palette = source.slice(source.indexOf('static UIColor *OrvexSubtitleForeground'), source.indexOf('static NSURL *OrvexURLForRelativePath'));
+  const palette = commonMm.slice(commonMm.indexOf('UIColor *OrvexSubtitleForeground('), commonMm.indexOf('NSURL *OrvexURLForRelativePath('));
   expect(palette).toContain('UIUserInterfaceStyleDark');
   expect(palette).toContain('UIAccessibilityContrastHigh');
   expect(palette).toContain('191.0 : 230.0');

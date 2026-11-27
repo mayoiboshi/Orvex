@@ -2,9 +2,11 @@
 const fs = require('fs');
 const path = require('path');
 
+const {readNativeComponentsSource, readPlaybackEnhancementsSource} = require('../scripts/readNativeSource');
+
 const root = path.join(__dirname, '..');
-const enhancements = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.h'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.mm'), 'utf8');
-const native = fs.readFileSync(path.join(root, 'ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const enhancements = readPlaybackEnhancementsSource();
+const native = readNativeComponentsSource();
 const pipDrawable = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexNativePiPDrawable.mm'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'App.tsx'), 'utf8');
 
@@ -39,7 +41,7 @@ test('playback enhancements module defines chapters, OP/ED classifier, scrub pre
 });
 
 test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, and PiP-safe background audio', () => {
-  expect(native).toContain('#import "OrvexPlaybackEnhancements.h"');
+  expect(native).toContain('#import "../OrvexPlaybackEnhancements.h"');
   for (const token of [
     'player-skip-intro',
     'player-scrub-preview',

@@ -35,8 +35,10 @@ checks = [
  ('modern seek completion reports acceptance', '- (BOOL)jumpWithOffset:(int)interval completion:' in m),
  ('modern track events carry string identities', 'mediaPlayerTrackSelected:' in m and 'selectedId:(NSString *)' in m),
 ]
+from native_source import read_native_components_source
+
 root = pathlib.Path(__file__).resolve().parents[1]
-source = (root / 'ios/OrvexRN/NativeComponents.mm').read_text()
+source = read_native_components_source(root)
 # Tie migration findings to actual stable consumers, not just unrelated APIs.
 for symbol in ['VLCMediaPlayerStateEnded', 'videoCropGeometry', 'videoAspectRatio',
                'currentAudioTrackIndex', 'currentVideoSubTitleIndex', 'currentVideoSubTitleDelay']:

@@ -1,8 +1,9 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const native = read('ios/OrvexRN/NativeComponents.mm');
+const native = readNativeComponentsSource();
 const status = read('ios/OrvexRN/OrvexLandscapeStatus.h') + '\n' + read('ios/OrvexRN/OrvexLandscapeStatus.mm');
 const policy = read('ios/OrvexRN/OrvexLandscapeStatusPolicy.h');
 const player = native.slice(native.indexOf('@implementation RCTOrvexVLCPlayer'));

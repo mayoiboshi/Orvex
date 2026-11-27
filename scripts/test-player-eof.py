@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Production-extracted native EOF/resume control flow, fake VLC/UI only. No device."""
 import pathlib,re,subprocess
+from native_source import read_native_components_implementations, read_native_components_source, read_native_file
 root=pathlib.Path(__file__).resolve().parents[1]
-s=(root/'ios/OrvexRN/NativeComponents.mm').read_text()
+full_source=read_native_components_source(root)
+s=read_native_components_implementations(root)
 names=['mediaPlayerStateChanged:', 'mediaPlayerTimeChanged:', 'completeNaturalPlaybackEnd', 'processObservedPlaybackState:', 'processObservedTimeAt:', 'advanceResumeRestoreObservedAt:', 'checkpointDuration', 'refreshProgress', 'togglePlaybackWithRequestedAction', 'stageEndedReplayPosition:', 'skipBy:']
 methods=[]
 for name in names:
@@ -16,7 +18,10 @@ branch_start=s.index('    if ([type isEqualToString:@"playPause"])',command_star
 branch_end=s.index('    if ([type isEqualToString:@"systemVolume"]',branch_start)
 methods.append(command_prefix+s[branch_start:branch_end]+'  });\n}')
 text='\n\n'.join(methods)
-policy=s[s.index('enum class OrvexResumeObservation'):s.index('\ntypedef NS_ENUM',s.index('enum class OrvexResumeObservation'))]
+common_mm=read_native_file(root,'Native/OrvexNativeCommon.mm')
+fn_start=common_mm.index('OrvexResumeObservation OrvexResumeObservationDecision(')
+fn_end=common_mm.index('\n}',fn_start)+2
+policy='enum class OrvexResumeObservation { Pending, AwaitTime, Confirmed };\n'+common_mm[fn_start:fn_end]
 bools=set('''_naturalEndReached _playbackErrorObserved _startPositionApplied _resumeRestoreFailed _resumeManualAwaitingTime _isSeeking _isFullscreen _gestureTemporaryRateActive _phonePauseRequested'''.split())
 nums=set('''_lastControlRequestId _viewGeneration _endedReplayPositionMs _startPositionMs _resumeSeekAttempts _resumeTargetMs _gestureAxis'''.split())
 times=set('''_resumeManualSubmittedAt _resumeRestoreStartedAt _resumeLastAttemptAt _resumePausedAt _lastProgressEvent _preferredRate'''.split())

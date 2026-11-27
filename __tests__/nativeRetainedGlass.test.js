@@ -1,8 +1,9 @@
 /* eslint-env node, jest */
 const fs = require('fs');
 const path = require('path');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const native = read('ios/OrvexRN/NativeComponents.mm');
+const native = readNativeComponentsSource();
 const helper = read('ios/OrvexRN/OrvexMountedGlassView.h') + '\n' + read('ios/OrvexRN/OrvexMountedGlassView.mm');
 const policy = read('ios/OrvexRN/OrvexMountedGlassPolicy.h');
 const edge = native.slice(native.indexOf('@implementation RCTOrvexEdgeBackView'));

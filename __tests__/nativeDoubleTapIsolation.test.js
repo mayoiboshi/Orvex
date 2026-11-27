@@ -1,8 +1,7 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const s = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
-const player = s.slice(s.indexOf('@implementation RCTOrvexVLCPlayer'));
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const s = readNativeComponentsSource();
+const player = s.slice(s.indexOf('@implementation RCTOrvexVLCPlayer'), s.indexOf('@implementation RCTOrvexEdgeBackView'));
 const method = signature => player.slice(player.indexOf(signature)).split(/\n- \(/)[0];
 test('double tap uses video safe insets without stealing explicit controls', () => {
   const tap = method('- (void)handleGestureDoubleTap:');

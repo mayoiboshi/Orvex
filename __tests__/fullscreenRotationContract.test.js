@@ -1,7 +1,6 @@
 /* eslint-env node, jest */
-const fs = require('fs');
-const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
+const source = readNativeComponentsSource();
 const entry = source.slice(source.indexOf('- (void)enterFullscreen\n'), source.indexOf('- (void)attachFullscreenContent\n'));
 const exit = source.slice(source.indexOf('- (void)exitFullscreenAnimated:'), source.indexOf('- (void)requestLandscapeForScene:'));
 // Source contracts, not proof of UIKit timing, native video continuity or device UX.

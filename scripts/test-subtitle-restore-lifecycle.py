@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compile actual native methods against injected Foundation/VLC stand-ins. No device."""
 import pathlib, subprocess
+from native_source import read_native_components_implementations
 root=pathlib.Path(__file__).resolve().parents[1]
-source=(root/'ios/OrvexRN/NativeComponents.mm').read_text()
+source=read_native_components_implementations(root)
 methods=[]
 for name in ['- (void)observeSubtitleTransportState:', '- (void)settleAppliedManualSubtitleBeforeDismiss', '- (BOOL)subtitleInventoryParseCompleted', '- (void)requestSubtitleInventoryParseIfNeeded', '- (void)refreshEmbeddedSubtitleInventory', '- (void)restoreRememberedSubtitleIfReady', '- (void)confirmDirectorySubtitle:']:
     start=source.index(name)

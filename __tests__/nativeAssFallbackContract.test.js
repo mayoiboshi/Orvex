@@ -2,9 +2,10 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {readNativeComponentsSource} = require('../scripts/readNativeSource');
 const root = path.join(__dirname, '..');
-const native = fs.readFileSync(path.join(root, 'ios/OrvexRN/NativeComponents.mm'), 'utf8');
-const helper = native.match(/static void OrvexConfigureASSFallback\(VLCMedia \*media\)\s*\{([\s\S]*?)\n\}/)?.[1];
+const native = readNativeComponentsSource();
+const helper = native.match(/void OrvexConfigureASSFallback\(VLCMedia \*media\)\s*\{([\s\S]*?)\n\}/)?.[1];
 
 test('ASS fallback uses readable bundled font defaults without subtitle or playback mutation', () => {
   expect(helper).toBeDefined();
