@@ -378,6 +378,16 @@ using namespace facebook::react;
   return saved;
 }
 
+- (void)clearTransientSubtitleParseStatus
+{
+  if ([_subtitleDirectoryStatus isEqualToString:@"正在重新读取内置字幕信息…"] ||
+      [_subtitleDirectoryStatus isEqualToString:@"字幕信息读取未完成，将自动重试…"] ||
+      [_subtitleDirectoryStatus isEqualToString:@"字幕信息仍不可读，请重开字幕菜单重试"] ||
+      [_subtitleDirectoryStatus isEqualToString:@"字幕信息暂不可读，将有限重试；也可重开字幕菜单"]) {
+    _subtitleDirectoryStatus = nil;
+  }
+}
+
 - (BOOL)subtitleInventoryParseCompleted
 {
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
@@ -407,7 +417,9 @@ using namespace facebook::react;
   __weak VLCMediaPlayer *weakPlayer = player;
   _subtitleParseRequested = YES;
   _subtitleParseStartedAt = now;
-  _subtitleDirectoryStatus = attempt > 1 ? @"正在重新读取内置字幕信息…" : nil;
+  if (!_subtitleInventoryResolved) {
+    _subtitleDirectoryStatus = attempt > 1 ? @"正在重新读取内置字幕信息…" : nil;
+  }
   BOOL accepted = [_modernSubtitleParse startLocalParse:player.media scope:_folderPlaybackScope
       result:^(VLCMedia *media, VLCMediaParsedStatus status) {
     RCTOrvexVLCPlayer *host = weakSelf;
@@ -417,7 +429,9 @@ using namespace facebook::react;
         ![session isEqualToString:host->_sessionId] || ![mediaId isEqualToString:host->_mediaId]) return;
     host->_subtitleParseRequested = NO;
     BOOL done = status == VLCMediaParsedStatusDone;
-    if (!done) {
+    if (done || host->_subtitleInventoryResolved) {
+      [host clearTransientSubtitleParseStatus];
+    } else {
       host->_subtitleParseRetryAfter = CACurrentMediaTime() + 1;
       host->_subtitleDirectoryStatus = attempt < 3 ? @"字幕信息读取未完成，将自动重试…" : @"字幕信息仍不可读，请重开字幕菜单重试";
     }
@@ -428,7 +442,9 @@ using namespace facebook::react;
   if (!accepted) {
     _subtitleParseRequested = NO;
     _subtitleParseRetryAfter = now + 1;
-    _subtitleDirectoryStatus = @"字幕信息暂不可读，将有限重试；也可重开字幕菜单";
+    if (!_subtitleInventoryResolved) {
+      _subtitleDirectoryStatus = @"字幕信息暂不可读，将有限重试；也可重开字幕菜单";
+    }
   }
 #else
   NSTimeInterval now = CACurrentMediaTime();
@@ -446,10 +462,14 @@ using namespace facebook::react;
   }
   if (_subtitleParseAttempts >= 3 || now < _subtitleParseRetryAfter) return;
   _subtitleParseAttempts += 1; _subtitleParseRequested = YES; _subtitleParseStartedAt = now;
-  _subtitleDirectoryStatus = _subtitleParseAttempts > 1 ? @"正在重新读取内置字幕信息…" : nil;
+  if (!_subtitleInventoryResolved) {
+    _subtitleDirectoryStatus = _subtitleParseAttempts > 1 ? @"正在重新读取内置字幕信息…" : nil;
+  }
   if ([_player.media parseWithOptions:VLCMediaParseLocal timeout:10000] != 0) {
     _subtitleParseRequested = NO; _subtitleParseRetryAfter = now + 1;
-    _subtitleDirectoryStatus = @"字幕信息暂不可读，将有限重试；也可重开字幕菜单";
+    if (!_subtitleInventoryResolved) {
+      _subtitleDirectoryStatus = @"字幕信息暂不可读，将有限重试；也可重开字幕菜单";
+    }
   }
 #endif
 }
@@ -904,6 +924,7 @@ using namespace facebook::react;
   }
 #endif
   _embeddedSubtitleTracks = rows; _subtitleInventoryResolved = YES;
+  [self clearTransientSubtitleParseStatus];
   [self restoreRememberedSubtitleIfReady];
   [self renderSubtitlePanel];
 }

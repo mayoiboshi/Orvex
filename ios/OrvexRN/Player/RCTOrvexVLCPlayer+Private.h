@@ -525,6 +525,7 @@
 @interface RCTOrvexVLCPlayer (Subtitles)
 - (BOOL)subtitleExternalActionsAllowed;
 - (BOOL)rememberSubtitleTrack:(int)track;
+- (void)clearTransientSubtitleParseStatus;
 - (BOOL)subtitleInventoryParseCompleted;
 - (void)requestSubtitleInventoryParseIfNeeded;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE

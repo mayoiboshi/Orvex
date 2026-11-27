@@ -793,7 +793,9 @@ using namespace facebook::react;
     VLCMediaParsedStatus status = media.parsedStatus;
     if (status == VLCMediaParsedStatusInit) return;
     self->_subtitleParseRequested = NO;
-    if (status != VLCMediaParsedStatusDone) {
+    if (status == VLCMediaParsedStatusDone || self->_subtitleInventoryResolved) {
+      [self clearTransientSubtitleParseStatus];
+    } else {
       self->_subtitleParseRetryAfter = CACurrentMediaTime() + 1;
       self->_subtitleDirectoryStatus = self->_subtitleParseAttempts < 3
         ? @"字幕信息读取未完成，将自动重试…" : @"字幕信息仍不可读，请重开字幕菜单重试";

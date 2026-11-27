@@ -83,4 +83,14 @@ describe('modular architecture guard contracts', () => {
       });
     }
   });
+
+  test('LaunchScreen uses Orvex LaunchMark without Powered by React Native notice', () => {
+    const storyboard = fs.readFileSync(path.join(ROOT, 'ios/OrvexRN/LaunchScreen.storyboard'), 'utf8');
+    const sceneDelegate = fs.readFileSync(path.join(ROOT, 'ios/OrvexRN/SceneDelegate.swift'), 'utf8');
+    expect(storyboard).toContain('LaunchMark');
+    expect(storyboard).toContain('LaunchBackground');
+    expect(storyboard).not.toContain('Powered by React Native');
+    expect(sceneDelegate).toContain('OrvexLaunchSplashOverlay');
+    expect(sceneDelegate).toContain('transform.rotation.z');
+  });
 });

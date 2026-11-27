@@ -204,3 +204,14 @@ test('in-player rate, audio, and settings popovers match dark-card style languag
   }
   expect(source).toContain('rateValue >= 0.249 && rateValue <= 4.001');
 });
+
+test('transient subtitle parse retry notice is cleared once inventory resolves', () => {
+  const clearFn = method('- (void)clearTransientSubtitleParseStatus\n');
+  expect(clearFn).toContain('字幕信息读取未完成，将自动重试…');
+  expect(clearFn).toContain('_subtitleDirectoryStatus = nil');
+  const req = method('- (void)requestSubtitleInventoryParseIfNeeded\n');
+  expect(req).toContain('if (done || host->_subtitleInventoryResolved)');
+  expect(req).toContain('[host clearTransientSubtitleParseStatus]');
+  const refresh = method('- (void)refreshEmbeddedSubtitleInventory\n');
+  expect(refresh).toContain('[self clearTransientSubtitleParseStatus]');
+});
