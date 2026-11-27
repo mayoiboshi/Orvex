@@ -5,6 +5,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const enhancements = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.h'), 'utf8');
 const native = fs.readFileSync(path.join(root, 'ios/OrvexRN/NativeComponents.mm'), 'utf8');
+const pipDrawable = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexNativePiPDrawable.mm'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'App.tsx'), 'utf8');
 
 test('playback enhancements module defines chapters, OP/ED classifier, scrub preview, sleep timer, and Now Playing', () => {
@@ -63,6 +64,9 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
     '播完后行为',
     '单集循环',
     '退出自动小窗',
+    'fitModeDisplayName:',
+    '画面尺寸：%@',
+    'CGRectGetMaxY(topRefView.frame)',
     'beginNativePictureInPicture',
     'UIApplicationDidEnterBackgroundNotification',
     'UIApplicationWillEnterForegroundNotification',
@@ -82,6 +86,9 @@ test('RCTOrvexVLCPlayer wires chapters, skip OP/ED, scrub preview, sleep timer, 
   expect(bgMethod).toContain('pipDrawable.pipActive');
   expect(bgMethod).toContain('OrvexBackgroundAudioEnabled()');
   expect(bgMethod).toContain('_player.drawable = nil');
+  expect(pipDrawable).toContain('canStartPictureInPictureAutomaticallyFromInline');
+  expect(pipDrawable).toContain('OrvexAutoMiniWindowChangedNotification');
+  expect(pipDrawable).toContain('OrvexAutoMiniWindowEnabled()');
 });
 
 test('App.tsx suppresses autoNext when sleep timer ends current episode', () => {

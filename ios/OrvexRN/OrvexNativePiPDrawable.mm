@@ -1,10 +1,63 @@
 #import "OrvexNativePiPDrawable.h"
 #if ORVEX_NATIVE_PIP_DRAWABLE
 #import <QuartzCore/QuartzCore.h>
+#import <objc/message.h>
 #include <limits.h>
+
+static NSString *const OrvexDrawableAutoMiniKey = @"orvex.player.autoMiniWindowEnabled";
+static NSString *const OrvexDrawableAutoMiniNotification = @"OrvexAutoMiniWindowChangedNotification";
+
+static inline BOOL OrvexAutoMiniWindowEnabled(void)
+{
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  if ([defaults objectForKey:OrvexDrawableAutoMiniKey] == nil) return YES;
+  return [defaults boolForKey:OrvexDrawableAutoMiniKey];
+}
 
 @implementation OrvexNativePiPDrawable {
   id<VLCPictureInPictureWindowControlling> _pipController;
+  id _autoMiniObserver;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+  if (self = [super initWithFrame:frame]) {
+    _autoStartPictureInPictureFromInline = OrvexAutoMiniWindowEnabled();
+    __weak OrvexNativePiPDrawable *weakSelf = self;
+    _autoMiniObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:OrvexDrawableAutoMiniNotification
+                    object:nil
+                     queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *notification) {
+      OrvexNativePiPDrawable *owner = weakSelf;
+      if (owner == nil) return;
+      owner.autoStartPictureInPictureFromInline = OrvexAutoMiniWindowEnabled();
+    }];
+  }
+  return self;
+}
+
+- (void)setAutoStartPictureInPictureFromInline:(BOOL)enabled
+{
+  _autoStartPictureInPictureFromInline = enabled;
+  [self syncAutoStartToController];
+}
+
+- (BOOL)canStartPictureInPictureAutomaticallyFromInline
+{
+  return _autoStartPictureInPictureFromInline;
+}
+
+- (void)syncAutoStartToController
+{
+  if (_pipController == nil || !NSThread.isMainThread) return;
+  SEL sel = NSSelectorFromString(@"avPipController");
+  if ([_pipController respondsToSelector:sel]) {
+    id avPip = ((id (*)(id, SEL))objc_msgSend)(_pipController, sel);
+    if ([avPip isKindOfClass:AVPictureInPictureController.class]) {
+      ((AVPictureInPictureController *)avPip).canStartPictureInPictureAutomaticallyFromInline = _autoStartPictureInPictureFromInline;
+    }
+  }
 }
 
 - (void)didAddSubview:(UIView *)subview
@@ -141,6 +194,10 @@
 
 - (void)dealloc
 {
+  if (_autoMiniObserver != nil) {
+    [NSNotificationCenter.defaultCenter removeObserver:_autoMiniObserver];
+    _autoMiniObserver = nil;
+  }
   _pipController.stateChangeEventHandler = nil;
   _pipController = nil;
 }
@@ -161,6 +218,7 @@
       if (strongSelf == nil) return;
       strongSelf->_pipController.stateChangeEventHandler = nil;
       strongSelf->_pipController = controller;
+      [strongSelf syncAutoStartToController];
       if (controller != nil) {
         controller.stateChangeEventHandler = ^(BOOL isStarted) {
           dispatch_async(dispatch_get_main_queue(), ^{

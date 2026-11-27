@@ -16,6 +16,7 @@ static NSString *const OrvexSkipIntroSecondsKey = @"orvex.player.skipIntroSecond
 static NSString *const OrvexSkipPromptMemoryDefaultsKey = @"orvex.player.skipPromptMemory.v2";
 static NSString *const OrvexPlaybackEndModeKey = @"orvex.player.playbackEndMode.v1";
 static NSString *const OrvexAutoMiniWindowEnabledKey = @"orvex.player.autoMiniWindowEnabled";
+static NSString *const OrvexAutoMiniWindowChangedNotification = @"OrvexAutoMiniWindowChangedNotification";
 
 typedef NS_ENUM(NSInteger, OrvexSleepTimerMode) {
   OrvexSleepTimerModeOff = 0,
@@ -83,6 +84,9 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 static inline void OrvexSetAutoMiniWindowEnabled(BOOL enabled)
 {
   [NSUserDefaults.standardUserDefaults setBool:enabled forKey:OrvexAutoMiniWindowEnabledKey];
+  [NSNotificationCenter.defaultCenter postNotificationName:OrvexAutoMiniWindowChangedNotification
+                                                    object:nil
+                                                  userInfo:@{@"enabled": @(enabled)}];
 }
 
 static inline NSInteger OrvexSkipIntroSeconds(void)

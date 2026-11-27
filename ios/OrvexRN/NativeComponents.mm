@@ -3137,6 +3137,17 @@ static NSString *OrvexFormatRateValue(float rate)
   CGFloat maxW = MAX(120.0, hostW - 16.0);
   CGFloat scale = (size.width > maxW && size.width > 0) ? (maxW / size.width) : 1.0;
   CGFloat topY = MAX(10.0, host.safeAreaInsets.top + 8.0);
+  if (_controlsContainer.superview == host && CGRectGetHeight(_controlsContainer.bounds) > 0) {
+    UIView *topRefView = _isFullscreen ? _fullscreenGlass : _portraitReturnGlass;
+    if (topRefView != nil && CGRectGetHeight(topRefView.frame) > 0) {
+      CGPoint bottomPt = [_controlsContainer convertPoint:CGPointMake(0, CGRectGetMaxY(topRefView.frame)) toView:host];
+      topY = MAX(topY, bottomPt.y + 8.0);
+    } else if (_isFullscreen) {
+      topY = MAX(topY, host.safeAreaInsets.top + 80.0);
+    }
+  } else if (_isFullscreen) {
+    topY = MAX(topY, host.safeAreaInsets.top + 80.0);
+  }
   _speedBoostHUD.bounds = CGRectMake(0, 0, size.width, size.height);
   _speedBoostHUD.center = CGPointMake(hostW / 2.0, topY + (size.height * scale) / 2.0);
   _speedBoostHUD.transform = CGAffineTransformMakeScale(scale, scale);
@@ -4904,7 +4915,7 @@ static NSString *OrvexFormatRateValue(float rate)
 {
   NSString *nextFit = [_currentFit isEqualToString:@"full"] ? @"stretch"
       : ([_currentFit isEqualToString:@"stretch"] ? @"fill" : @"full");
-  [self requestOverlayControl:@"fit" value:nextFit];
+  [self applyNativeFitMode:nextFit];
 }
 - (void)showSpeedPopover { [self showControlPopover:@"rate"]; }
 - (void)showSubtitlePopover {
@@ -6629,6 +6640,13 @@ static NSString *OrvexFormatRateValue(float rate)
   }
 }
 
+- (NSString *)fitModeDisplayName:(NSString *)mode
+{
+  if ([mode isEqualToString:@"stretch"]) return @"拉伸";
+  if ([mode isEqualToString:@"fill"]) return @"填充";
+  return @"自动";
+}
+
 - (void)applyNativeFitMode:(NSString *)mode
 {
   NSString *normalized = [mode isEqualToString:@"fill"] ? @"fill"
@@ -6638,6 +6656,7 @@ static NSString *OrvexFormatRateValue(float rate)
   [self applyFit:normalized requestId:nil];
   _activeControlType = @"fit";
   [self emitControlEvent:@"controlRequested" requestId:@"" value:normalized error:nil];
+  [self showGestureFeedback:[NSString stringWithFormat:@"画面尺寸：%@", [self fitModeDisplayName:normalized]] persistent:NO];
   if ([_controlPopoverKind isEqualToString:@"settings"]) {
     [self refreshActiveControlPopover];
   }
