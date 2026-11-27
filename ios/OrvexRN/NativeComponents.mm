@@ -3656,8 +3656,8 @@ static NSString *OrvexFormatRateValue(float rate)
 
 - (BOOL)phoneVolumeObservationAllowed
 {
-  return !_phonePauseRequested && !_phoneAudioInterrupted &&
-      OrvexVolumeHUDAllowed(_playerVisible, _player != nil && _player.media != nil && _player.isPlaying,
+  return !_phoneAudioInterrupted &&
+      OrvexVolumeHUDAllowed(_playerVisible, _player != nil && _player.media != nil,
       UIApplication.sharedApplication.applicationState == UIApplicationStateActive,
       [self activePlaybackDisplayHost] != nil, _sessionId.length > 0);
 }
@@ -3903,7 +3903,7 @@ static NSString *OrvexFormatRateValue(float rate)
       if (strongSelf->_playerVisible && strongSelf->_sessionId.length > 0) {
         [strongSelf emitDisplayLevelChanged:@"systemVolume"
                                      value:[NSString stringWithFormat:@"%.0f", [strongSelf currentOutputVolumePercent]]];
-        if (fabs(oldValue - newValue) > 0.001 && strongSelf->_player.isPlaying &&
+        if (fabs(oldValue - newValue) > 0.001 && strongSelf->_player.media != nil &&
             NSProcessInfo.processInfo.systemUptime >= (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone
                 ? strongSelf->_volumeRouteFeedbackUntil : strongSelf->_ignoreVolumeFeedbackUntil)) {
           [strongSelf showVolumeFeedback:[NSString stringWithFormat:@"系统音量 %.0f%%", [strongSelf currentOutputVolumePercent]]];
@@ -10949,7 +10949,6 @@ static NSString *OrvexFormatRateValue(float rate)
         self->_phonePauseRequested = !playing.boolValue;
         if (!playing.boolValue) {
           [self cancelActiveGestureRestoringRate:YES];
-          [self stopSystemVolumeObservation];
           [self hideVolumeFeedback];
         }
       }
@@ -11251,7 +11250,6 @@ static NSString *OrvexFormatRateValue(float rate)
   if (requestedPause) {
     if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
       [self cancelActiveGestureRestoringRate:YES];
-      [self stopSystemVolumeObservation];
       [self hideVolumeFeedback];
     }
     [_player pause];
