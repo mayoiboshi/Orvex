@@ -34,9 +34,18 @@ test('pause, interrupt, bounds and detach restore temporary speed and clear HUD'
   expect(method('- (void)handleGestureLongPress:')).toContain('_gestureAxis != OrvexGestureAxisUndecided');
 });
 
-test('explicit pause intent survives an old Playing callback until new play intent', () => {
-  expect(method('- (BOOL)phoneVolumeObservationAllowed')).toContain('!_phonePauseRequested');
-  expect(method('- (NSString *)togglePlaybackWithRequestedAction')).toContain('_phonePauseRequested = requestedPause');
+test('foreground hardware volume HUD remains active when paused as well as playing', () => {
+  const allowed = method('- (BOOL)phoneVolumeObservationAllowed');
+  expect(allowed).toContain('_player != nil && _player.media != nil');
+  expect(allowed).toContain('!_phoneAudioInterrupted');
+  expect(allowed).not.toContain('!_phonePauseRequested');
+  expect(allowed).not.toContain('_player.isPlaying');
+  const obs = method('- (void)observeValueForKeyPath:');
+  expect(obs).toContain('strongSelf->_player.media != nil');
+  expect(obs).not.toContain('strongSelf->_player.isPlaying');
+  const toggle = method('- (NSString *)togglePlaybackWithRequestedAction');
+  expect(toggle).toContain('_phonePauseRequested = requestedPause');
+  expect(toggle).not.toContain('stopSystemVolumeObservation');
   expect(source).toContain('self->_phonePauseRequested = !playing.boolValue');
   expect(method('- (void)mediaPlayerStateChanged:')).not.toContain('_phonePauseRequested = NO');
 });

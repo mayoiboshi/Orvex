@@ -1488,11 +1488,13 @@ test('legacy landscape: confirmed work playback keeps its ordered queue and auto
 
   await pressLabel('设置');
   await pressLabel('播放');
-  const autoNextSwitch = renderer.root.findByProps({accessibilityLabel: '自动播放下一集'});
-  expect(autoNextSwitch.props.value).toBe(false);
-  await ReactTestRenderer.act(() => autoNextSwitch.props.onValueChange(true));
+  const NativeSettingsView = require('../specs/OrvexSettingsNativeComponent').default;
+  const nativeSettingsView = renderer.root.findByType(NativeSettingsView);
+  await ReactTestRenderer.act(() =>
+    nativeSettingsView.props.onSettingsEvent({nativeEvent: {type: 'select', id: 'endMode:next', value: true, depth: 1}}),
+  );
   await ReactTestRenderer.act(async () => new Promise<void>(resolve => setImmediate(resolve)));
-  expect(JSON.parse(await AsyncStorage.getItem('@orvex/settings/player-controls/v1') ?? '{}')).toMatchObject({autoNext: true});
+  expect(JSON.parse(await AsyncStorage.getItem('@orvex/settings/player-controls/v1') ?? '{}')).toMatchObject({autoNext: true, endMode: 'next'});
 
   if (renderer.root.findAllByProps({accessibilityLabel: '返回设置'}).length) await pressLabel('返回设置');
   await pressLabel('媒体库');
@@ -1891,7 +1893,7 @@ test('legacy landscape: player controls issue session commands, persist only VLC
   }));
   expect(renderer.root.findAllByProps({children: 'VLC 未能加载外置字幕，当前字幕保持不变'}).length).toBeGreaterThan(0);
 
-  await pressLabel('填满画面');
+  await pressLabel('填充');
   command = JSON.parse(nativePlayer().props.controlCommand as string);
   expect(command).toMatchObject({sessionId, type: 'fit', value: 'fill'});
   await ReactTestRenderer.act(() => nativePlayer().props.onPlaybackEvent({

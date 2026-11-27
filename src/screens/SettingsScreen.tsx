@@ -17,6 +17,8 @@ import type {Appearance} from '../settings/appearanceStore';
 import {NativeSettings} from '../settings/NativeSettings';
 import {
   PLAYBACK_RATES,
+  resolvePlaybackEndMode,
+  type PlaybackEndMode,
   type PlaybackRate,
   type ReopenBehavior,
   type VideoFit,
@@ -508,10 +510,10 @@ function PlaybackDefaultsSettings({
       <View style={settingsV2Styles.row}>
         <GroupedRowIcon symbolName="play.rectangle.on.rectangle" dark={dark} />
         <View style={styles.settingCopy}>
-          <Text style={[styles.settingLabel, {color: foreground}]}>迷你播放器</Text>
-          <Text style={[styles.settingDetail, {color: secondary}]}>{miniPlayerIssue || '退出播放页后暂停并收起到小条；关闭后退出会停止播放。'}</Text>
+          <Text style={[styles.settingLabel, {color: foreground}]}>退出自动小窗</Text>
+          <Text style={[styles.settingDetail, {color: secondary}]}>{miniPlayerIssue || '退出播放页收起到小条，退出应用时自动开启系统画中画；关闭后退出将停止播放。'}</Text>
         </View>
-        <Switch accessibilityLabel="迷你播放器" value={miniPlayerEnabled} disabled={!miniPlayerReady} onValueChange={onMiniPlayerEnabledChange} trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}} />
+        <Switch accessibilityLabel="退出自动小窗" value={miniPlayerEnabled} disabled={!miniPlayerReady} onValueChange={onMiniPlayerEnabledChange} trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}} />
       </View>
       <GroupedRowDivider dark={dark} hasIcon />
       <View style={settingsV2Styles.row}>
@@ -533,26 +535,35 @@ function PlaybackDefaultsSettings({
         />
       </View>
       <GroupedRowDivider dark={dark} hasIcon />
-      <View style={settingsV2Styles.row}>
-        <GroupedRowIcon symbolName="forward.end" dark={dark} />
-        <View style={styles.settingCopy}>
-          <Text style={[styles.settingLabel, {color: foreground}]}>自动播放下一集</Text>
-          <Text style={[styles.settingDetail, {color: secondary}]}>
-            仅在同一确认作品中下一集集号连续且唯一时自动推进。
-          </Text>
-        </View>
-        <Switch
-          accessibilityLabel="自动播放下一集"
-          accessibilityHint="只在同一作品的相邻分集之间自动推进"
-          value={preferences.autoNext}
-          disabled={!ready}
-          onValueChange={enabled => {
-            update({autoNext: enabled});
-            onAutoNextChange(enabled);
-          }}
-          trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
-        />
-      </View>
+      <PreferenceMenuRow
+        dark={dark}
+        icon="repeat"
+        title="播完后行为"
+        value={ready
+          ? ({
+              pause: '播放完暂停',
+              next: '播完自动下一集（列表不循环）',
+              listLoop: '播完自动下一集（列表循环）',
+              singleLoop: '单集循环',
+            } as Record<PlaybackEndMode, string>)[resolvePlaybackEndMode(preferences)]
+          : '读取中…'}
+        detail="设置视频播放结束后的暂停、下一集连播或单集循环策略。"
+        foreground={foreground}
+        secondary={secondary}
+        options={[
+          {value: 'pause', label: '播放完暂停', selected: resolvePlaybackEndMode(preferences) === 'pause'},
+          {value: 'next', label: '播完自动下一集（列表不循环）', selected: resolvePlaybackEndMode(preferences) === 'next'},
+          {value: 'listLoop', label: '播完自动下一集（列表循环）', selected: resolvePlaybackEndMode(preferences) === 'listLoop'},
+          {value: 'singleLoop', label: '单集循环', selected: resolvePlaybackEndMode(preferences) === 'singleLoop'},
+        ]}
+        onSelect={next => {
+          const mode = next as PlaybackEndMode;
+          const nextAutoNext = mode === 'next' || mode === 'listLoop';
+          update({endMode: mode, autoNext: nextAutoNext});
+          onAutoNextChange(nextAutoNext);
+        }}
+        disabled={!ready}
+      />
       <GroupedRowDivider dark={dark} hasIcon />
       <PreferenceMenuRow
         dark={dark}
@@ -578,13 +589,14 @@ function PlaybackDefaultsSettings({
         dark={dark}
         icon="aspectratio"
         title="默认画面适配"
-        value={ready ? (preferences.fit === 'fill' ? '填满画面' : '完整显示') : '读取中…'}
-        detail={ready && preferences.fit === 'fill' ? '填满画面可能裁切边缘。' : ''}
+        value={ready ? (preferences.fit === 'fill' ? '填充' : preferences.fit === 'stretch' ? '拉伸' : '自动') : '读取中…'}
+        detail={ready && preferences.fit === 'fill' ? '填充画面可能裁切边缘。' : ready && preferences.fit === 'stretch' ? '拉伸至屏幕宽高比。' : ''}
         foreground={foreground}
         secondary={secondary}
         options={[
-          {value: 'full', label: '完整显示', selected: preferences.fit === 'full'},
-          {value: 'fill', label: '填满画面', selected: preferences.fit === 'fill'},
+          {value: 'full', label: '自动', selected: preferences.fit === 'full'},
+          {value: 'stretch', label: '拉伸', selected: preferences.fit === 'stretch'},
+          {value: 'fill', label: '填充', selected: preferences.fit === 'fill'},
         ]}
         onSelect={next => update({fit: next as VideoFit})}
         disabled={!ready}

@@ -2,8 +2,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 export type PlaybackRate = (typeof PLAYBACK_RATES)[number];
-export type VideoFit = 'full' | 'fill';
+export type VideoFit = 'full' | 'stretch' | 'fill';
 export type ReopenBehavior = 'resume' | 'ask' | 'restart';
+export type PlaybackEndMode = 'pause' | 'next' | 'listLoop' | 'singleLoop';
+
+export function resolvePlaybackEndMode(
+  preferences: Pick<PlayerPreferences, 'autoNext' | 'endMode'>,
+): PlaybackEndMode {
+  if (
+    preferences.endMode === 'pause' ||
+    preferences.endMode === 'next' ||
+    preferences.endMode === 'listLoop' ||
+    preferences.endMode === 'singleLoop'
+  ) {
+    return preferences.endMode;
+  }
+  return preferences.autoNext ? 'next' : 'pause';
+}
 
 const PLAYER_PREFERENCES_KEY = '@orvex/settings/player-controls/v1';
 let writeQueue: Promise<void> = Promise.resolve();
@@ -20,6 +35,7 @@ export type PlayerPreferences = {
   fit: VideoFit;
   reopen?: ReopenBehavior;
   autoNext: boolean;
+  endMode?: PlaybackEndMode;
   touchGestures: boolean;
 };
 
@@ -49,16 +65,26 @@ export function parsePlayerPreferences(value: string | null): PlayerPreferences 
     if (typeof parsed !== 'object' || parsed === null) {
       return defaultPlayerPreferences;
     }
-    const candidate = parsed as {rate?: unknown; fit?: unknown; reopen?: unknown; autoNext?: unknown; touchGestures?: unknown};
+    const candidate = parsed as {rate?: unknown; fit?: unknown; reopen?: unknown; autoNext?: unknown; endMode?: unknown; touchGestures?: unknown};
+    const parsedEndMode: PlaybackEndMode | undefined =
+      candidate.endMode === 'pause' ||
+      candidate.endMode === 'next' ||
+      candidate.endMode === 'listLoop' ||
+      candidate.endMode === 'singleLoop'
+        ? candidate.endMode
+        : undefined;
     return {
       rate: PLAYBACK_RATES.includes(candidate.rate as PlaybackRate)
         ? (candidate.rate as PlaybackRate)
         : 1,
-      fit: candidate.fit === 'fill' ? 'fill' : 'full',
+      fit: candidate.fit === 'fill' || candidate.fit === 'stretch' ? candidate.fit : 'full',
       reopen: candidate.reopen === 'ask' || candidate.reopen === 'restart'
         ? candidate.reopen
         : 'resume',
-      autoNext: candidate.autoNext === true,
+      autoNext: parsedEndMode
+        ? parsedEndMode === 'next' || parsedEndMode === 'listLoop'
+        : candidate.autoNext === true,
+      ...(parsedEndMode === undefined ? {} : {endMode: parsedEndMode}),
       touchGestures: candidate.touchGestures !== false,
     };
   } catch {
@@ -97,9 +123,19 @@ export async function savePlayerPreferences(
 export async function updatePlayerPreferences(
   patch: Partial<PlayerPreferences>,
 ): Promise<PlayerPreferences> {
+  const syncedAutoNext = patch.endMode !== undefined
+    ? patch.endMode === 'next' || patch.endMode === 'listLoop'
+    : (patch.autoNext ?? snapshot.autoNext);
+  const syncedEndMode = patch.endMode !== undefined
+    ? patch.endMode
+    : patch.autoNext !== undefined && snapshot.endMode !== undefined
+      ? (patch.autoNext ? 'next' : 'pause')
+      : snapshot.endMode;
   const next: PlayerPreferences = {
     ...snapshot,
     ...patch,
+    autoNext: syncedAutoNext,
+    ...(syncedEndMode === undefined ? {} : {endMode: syncedEndMode}),
     reopen: (patch.reopen ?? snapshot.reopen) ?? 'resume',
   };
   await savePlayerPreferences(next);

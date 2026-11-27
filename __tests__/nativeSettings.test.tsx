@@ -88,11 +88,11 @@ test('native menu options ignore unknown selections and retain valid player stor
     await event('select', 'reopen:ask', true);
     expect(p.onReopenBehaviorChange).toHaveBeenCalledWith('ask');
     await event('select', 'rate:1.5', true);
-    await event('select', 'fit:fill', true);
-    await event('toggle', 'autoNext', true);
+    await event('select', 'fit:stretch', true);
+    await event('select', 'endMode:listLoop', true);
     expect(p.onAutoNextChange).toHaveBeenCalledWith(true);
     await act(async () => {await new Promise<void>(resolve => setImmediate(resolve));});
-    expect(JSON.parse((await AsyncStorage.getItem('@orvex/settings/player-controls/v1'))!)).toMatchObject({reopen: 'ask', rate: 1.5, fit: 'fill', autoNext: true});
+    expect(JSON.parse((await AsyncStorage.getItem('@orvex/settings/player-controls/v1'))!)).toMatchObject({reopen: 'ask', rate: 1.5, fit: 'stretch', endMode: 'listLoop', autoNext: true});
   } finally {await act(() => renderer.unmount());}
 });
 
