@@ -12,7 +12,7 @@ test('single-media header uses confirmed real subject and parsed episode, withou
 });
 test('metadata title has a dedicated display-only bridge rather than changing the source identity', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-  expect(read('App.tsx')).toContain("displayTitle={displayCurrent ? playerBrowserMediaTitle(displayCurrent, metadataRecords) : ''}");
+  expect(read('src/player/PlayerScreen.tsx')).toContain("displayTitle={displayCurrent ? playerBrowserMediaTitle(displayCurrent, metadataRecords) : ''}");
   for (const file of ['specs/OrvexVLCPlayerNativeComponent.ts', 'src/native/OrvexVLCPlayer.tsx']) {
     expect(read(file)).toContain('displayTitle?: string;');
   }
