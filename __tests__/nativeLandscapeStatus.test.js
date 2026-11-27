@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const native = read('ios/OrvexRN/NativeComponents.mm');
-const status = read('ios/OrvexRN/OrvexLandscapeStatus.h');
+const status = read('ios/OrvexRN/OrvexLandscapeStatus.h') + '\n' + read('ios/OrvexRN/OrvexLandscapeStatus.mm');
 const policy = read('ios/OrvexRN/OrvexLandscapeStatusPolicy.h');
 const player = native.slice(native.indexOf('@implementation RCTOrvexVLCPlayer'));
 const layout = player.slice(player.indexOf('- (void)layoutOverlayControls\n'), player.indexOf('- (void)updatePlaybackIcon\n'));

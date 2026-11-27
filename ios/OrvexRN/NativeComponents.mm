@@ -365,13 +365,6 @@ static void OrvexRemoveDirectoryIfEmpty(NSURL *directory)
   }
 }
 
-static UIGlassEffect *OrvexRegularGlassEffect(void)
-{
-  UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-  effect.interactive = YES;
-  return effect;
-}
-
 #import "OrvexMountedGlassView.h"
 
 // Subtitle parent and child popovers use dark-tinted native regular glass for readability over bright video.

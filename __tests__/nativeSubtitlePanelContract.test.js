@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const source = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeComponents.mm'), 'utf8');
-const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8');
+const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.mm'), 'utf8');
 const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
 // Source contracts only; UIKit touch/VoiceOver and actual subtitle rendering need device review.
@@ -164,7 +164,7 @@ test('recommendation reasons are visible but selection remains the guarded manua
 });
 
 test('online subtitle search supports both primary and secondary slots and uses isolated route', () => {
-  const serviceHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.h'), 'utf8');
+  const serviceHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.h'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexOnlineSubtitleService.mm'), 'utf8');
   expect(serviceHeader).toContain('api-shoulei-ssl.xunlei.com/oracle/subtitle');
   expect(serviceHeader).toContain('api.assrt.net/v1/sub/search');
   expect(serviceHeader).toContain('OrvexOnlineSubtitleDownload');

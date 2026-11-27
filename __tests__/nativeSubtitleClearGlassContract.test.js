@@ -7,7 +7,9 @@ test('subtitle popovers retain tinted regular glass availability fallback and re
   expect(helper).toContain('UIGlassEffectStyleRegular');
   expect(helper).toContain('effect.tintColor');
   expect(helper).toContain('UIBlurEffectStyleSystemMaterial');
-  expect(part('static UIGlassEffect *OrvexRegularGlassEffect', '// Subtitle parent')).toContain('UIGlassEffectStyleRegular');
+  const glassImpl = fs.readFileSync('ios/OrvexRN/OrvexMountedGlassView.mm', 'utf8');
+  const regularGlass = glassImpl.slice(glassImpl.indexOf('UIGlassEffect *OrvexRegularGlassEffect'), glassImpl.indexOf('BOOL OrvexGlassViewOpacityReady'));
+  expect(regularGlass).toContain('UIGlassEffectStyleRegular');
   const panel = part('- (void)showSubtitlePanelPage:', '- (void)scanSubtitleDirectory');
   expect(panel.match(/initWithEffect:OrvexSubtitleGlassEffect\(\)/g)).toHaveLength(1);
   expect(panel).not.toContain('OrvexRegularGlassEffect()');

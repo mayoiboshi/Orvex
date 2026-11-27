@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const enhancements = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.h'), 'utf8');
+const enhancements = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.h'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexPlaybackEnhancements.mm'), 'utf8');
 const native = fs.readFileSync(path.join(root, 'ios/OrvexRN/NativeComponents.mm'), 'utf8');
 const pipDrawable = fs.readFileSync(path.join(root, 'ios/OrvexRN/OrvexNativePiPDrawable.mm'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'App.tsx'), 'utf8');
