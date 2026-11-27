@@ -4,6 +4,13 @@ import {Alert} from 'react-native';
 import type {ImportedMedia} from '../media/libraryState';
 import {MetadataController, type MetadataControllerSnapshot} from '../metadata/metadataController';
 import {buildAnimeLibraryWorks} from '../metadata/metadataLibrary';
+import {
+  defaultMetadataProviderSettings,
+  loadMetadataProviderSettings,
+  subscribeMetadataProviderSettings,
+  summarizeMetadataProviderSettings,
+  type MetadataProviderSettingsV1,
+} from '../metadata/metadataProviderStore';
 
 export function useMetadataCatalog(
   libraryReady: boolean,
@@ -17,8 +24,33 @@ export function useMetadataCatalog(
   const [metadataInitError, setMetadataInitError] = useState('');
   const [metadataInitAttempt, setMetadataInitAttempt] = useState(0);
   const [metadataTarget, setMetadataTarget] = useState<ImportedMedia[] | null>(null);
+  const [providerModalVisible, setProviderModalVisible] = useState(false);
+  const [providerSettings, setProviderSettings] = useState<MetadataProviderSettingsV1>(
+    defaultMetadataProviderSettings,
+  );
   const metadataInitializedRef = useRef(false);
   const metadataInitPromiseRef = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    loadMetadataProviderSettings()
+      .then(loaded => {
+        if (active) setProviderSettings(loaded);
+      })
+      .catch(() => undefined);
+    const unsubscribe = subscribeMetadataProviderSettings(next => {
+      if (active) setProviderSettings(next);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const providerSummary = useMemo(
+    () => summarizeMetadataProviderSettings(providerSettings),
+    [providerSettings],
+  );
 
   const currentWorks = useMemo(
     () => buildAnimeLibraryWorks(availableLibraryMedia, metadataSnapshot.state.records, {groupLocalEpisodes: true}),
@@ -72,6 +104,9 @@ export function useMetadataCatalog(
     setMetadataInitAttempt,
     metadataTarget,
     setMetadataTarget,
+    providerModalVisible,
+    setProviderModalVisible,
+    providerSummary,
     selectedWorkKey,
     setSelectedWorkKey,
     currentWorks,

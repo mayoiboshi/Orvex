@@ -60,6 +60,7 @@ export type NativeSettingsProps = {
   reduceTransparency: boolean; systemReduceTransparency: boolean; transparencyPreferenceIssue: string;
   showContinue: boolean; homePreferenceIssue: string;
   metadataSnapshot: MetadataControllerSnapshot; metadataReady: boolean; metadataInitError: string;
+  metadataProviderSummary?: string; onOpenMetadataProviders?: () => void;
   resetCatalogDisabled: boolean; resetCatalogMessage: string; licenseCount: number; bottomInset: number; detailBottomInset: number;
   onAppearanceChange: (value: Appearance) => void; onReduceTransparencyChange: (value: boolean) => void;
   onShowContinueChange: (value: boolean) => void; onReopenBehaviorChange: (value: ReopenBehavior) => void;
@@ -372,6 +373,7 @@ export function NativeSettings(p: NativeSettingsProps) {
       ], announcement: p.resetCatalogMessage, footer: p.resetCatalogMessage || undefined},
       {id: 'metadata', title: '资料匹配', group: '媒体与资料', icon: 'sparkles', rows: [
         {id: 'automatic', title: '自动匹配番剧', icon: 'sparkles', detail: metadataStatus, kind: 'toggle', on: p.metadataSnapshot.state.automatic, disabled: !p.metadataReady},
+        {id: 'metadataProviders', title: 'TMDB 与多平台评分', icon: 'film', value: p.metadataProviderSummary ?? '未配置', detail: '配置 TMDB API Key、反代地址以及 MDBList / OMDb 多平台评分源。', kind: 'action'},
         ...(!p.metadataReady && p.metadataInitError ? [{id: 'metadataInit', title: '重试读取本地资料', icon: 'arrow.clockwise', detail: p.metadataInitError, kind: 'action' as const}] : []),
         ...(p.metadataSnapshot.storageWarning || p.metadataSnapshot.actionError ? [{id: 'metadataError', title: p.metadataSnapshot.actionError ?? p.metadataSnapshot.storageWarning!, icon: 'exclamationmark.triangle', kind: 'info' as const}] : []),
         ...(retryCount > 0 ? [{id: 'metadataRetry', title: `重试失败或未找到（${retryCount}）`, icon: 'arrow.clockwise', kind: 'action' as const, disabled: !p.metadataReady}] : []),
@@ -388,6 +390,7 @@ export function NativeSettings(p: NativeSettingsProps) {
     p.homePreferenceIssue,
     p.licenseCount,
     p.metadataInitError,
+    p.metadataProviderSummary,
     p.metadataReady,
     p.metadataSnapshot,
     p.miniPlayerEnabled,
@@ -412,6 +415,7 @@ export function NativeSettings(p: NativeSettingsProps) {
   const modelJson = useMemo(() => JSON.stringify(categories), [categories]);
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
+    metadataProviders: () => p.onOpenMetadataProviders?.(),
     ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { ai.toggleDownloadModel(model.id).catch(() => {}); }])),
     ...Object.fromEntries(ai.state.models.map(model => [`aiModelDelete:${model.id}`, () => { ai.deleteModel(model.id).catch(() => {}); }])),
     ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { ai.toggleDownloadModel(model.id).catch(() => {}); }])),

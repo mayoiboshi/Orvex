@@ -5,14 +5,14 @@ import {OrvexThumbnail} from '../native/OrvexThumbnail';
 import {OrvexSymbol} from '../native/OrvexSymbol';
 import type {ImportedMedia} from '../media/libraryState';
 import {animeDisplayTitle} from '../media/animeFilename';
-import {allowedBangumiPosterUrl} from '../metadata/metadataLibrary';
+import {allowedMetadataImageUrl} from '../metadata/metadataLibrary';
 import {styles} from './styles';
 import {LibraryWorkArtwork} from './LibraryWorkArtwork';
 
-export function MediaCover({media, dark, compact, backdrop = false, feature = false, featurePosterWidth, poster = false, posterWidth, showFilename = true, rowPoster = false, landscapeWidth, thumbnailVisible = false, posterUri, defaultWorkCover = false, workCoverKey}: {media: ImportedMedia; dark: boolean; compact: boolean; backdrop?: boolean; feature?: boolean; featurePosterWidth?: number; poster?: boolean; posterWidth?: number; showFilename?: boolean; rowPoster?: boolean; landscapeWidth?: number; thumbnailVisible?: boolean; posterUri?: string; defaultWorkCover?: boolean; workCoverKey?: string}) {
+export function MediaCover({media, dark, compact, backdrop = false, feature = false, featurePosterWidth, poster = false, posterWidth, showFilename = true, rowPoster = false, landscapeWidth, thumbnailVisible = false, posterUri, customImageBaseUrl, defaultWorkCover = false, workCoverKey}: {media: ImportedMedia; dark: boolean; compact: boolean; backdrop?: boolean; feature?: boolean; featurePosterWidth?: number; poster?: boolean; posterWidth?: number; showFilename?: boolean; rowPoster?: boolean; landscapeWidth?: number; thumbnailVisible?: boolean; posterUri?: string; customImageBaseUrl?: string; defaultWorkCover?: boolean; workCoverKey?: string}) {
   const [readyMediaId, setReadyMediaId] = useState<string | null>(null);
   const [failedPosterUri, setFailedPosterUri] = useState<string | null>(null);
-  const allowedPoster = defaultWorkCover ? null : allowedBangumiPosterUrl(posterUri ?? null);
+  const allowedPoster = defaultWorkCover ? null : allowedMetadataImageUrl(posterUri ?? null, customImageBaseUrl);
   useEffect(() => setReadyMediaId(null), [media.id, media.relativePath, media.fileGrant, media.fileIdentity, media.folderGrant, media.folderPath, thumbnailVisible]);
   useEffect(() => setFailedPosterUri(null), [allowedPoster]);
   const hash = [...media.id].reduce((value, character) => value + character.charCodeAt(0), 0);
