@@ -10,8 +10,7 @@ import {
   View,
 } from 'react-native';
 
-import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
-import {orvexDarkPalette, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
+import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
 import {
   DEFAULT_TMDB_API_BASE_URL,
   DEFAULT_TMDB_IMAGE_BASE_URL,
@@ -73,9 +72,17 @@ export function MetadataProviderModal({
     };
   }, [visible]);
 
-  const inputBg = dark ? orvexDarkPalette.surfaceElevated : orvexLightPalette.surface;
-  const inputBorder = dark ? 'rgba(255,255,255,0.14)' : 'rgba(13,18,32,0.14)';
-  const modalBg = dark ? '#0F131A' : '#F4F6FA';
+  const theme = getOrvexTheme(dark);
+  const canvasBg = theme.canvas;
+  const cardBg = theme.surface;
+  const inputBg = theme.surfaceSecondary;
+  const borderColor = theme.separator;
+  const statusColor =
+    statusKind === 'error'
+      ? theme.danger
+      : statusKind === 'ok'
+        ? theme.success
+        : secondary;
 
   async function handleTestTmdb() {
     if (!tmdbApiKey.trim()) {
@@ -152,9 +159,8 @@ export function MetadataProviderModal({
       visible={visible}
       onRequestClose={onClose}
     >
-      <View style={[styles.container, {backgroundColor: modalBg}]}>
-        <OrvexGlassSurface style={StyleSheet.absoluteFill} />
-        <View style={styles.header}>
+      <View style={[styles.container, {backgroundColor: canvasBg}]}>
+        <View style={[styles.header, {borderBottomColor: borderColor}]}>
           <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={onClose} style={styles.headerBtn}>
             <Text style={[styles.headerActionText, {color: accent}]}>取消</Text>
           </Pressable>
@@ -174,114 +180,112 @@ export function MetadataProviderModal({
 
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, {color: secondary}]}>TMDB v3（海报 / Clearlogo / 中文分集 / 剧照 / 演职员）</Text>
-            <Text style={[styles.fieldLabel, {color: foreground}]}>TMDB API Key 或 Read Access Token</Text>
-            <TextInput
-              accessibilityLabel="TMDB API Key"
-              value={tmdbApiKey}
-              onChangeText={setTmdbApiKey}
-              placeholder="支持 v3 API Key 或 v4 Bearer Token"
-              placeholderTextColor={secondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry
-              style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor: inputBorder}]}
-            />
+            <Text style={[styles.sectionTitle, {color: secondary}]}>
+              TMDB v3（海报 / Clearlogo / 中文分集 / 剧照 / 演职员）
+            </Text>
+            <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
+              <Text style={[styles.fieldLabel, {color: foreground}]}>TMDB API Key 或 Read Access Token</Text>
+              <TextInput
+                accessibilityLabel="TMDB API Key"
+                value={tmdbApiKey}
+                onChangeText={setTmdbApiKey}
+                placeholder="支持 v3 API Key 或 v4 Bearer Token"
+                placeholderTextColor={secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor}]}
+              />
 
-            <Text style={[styles.fieldLabel, {color: foreground}]}>TMDB API 地址（可选 HTTPS 反代）</Text>
-            <TextInput
-              accessibilityLabel="TMDB API 地址"
-              value={tmdbApiBaseUrl}
-              onChangeText={setTmdbApiBaseUrl}
-              placeholder={DEFAULT_TMDB_API_BASE_URL}
-              placeholderTextColor={secondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor: inputBorder}]}
-            />
+              <Text style={[styles.fieldLabel, {color: foreground}]}>TMDB API 地址（可选 HTTPS 反代）</Text>
+              <TextInput
+                accessibilityLabel="TMDB API 地址"
+                value={tmdbApiBaseUrl}
+                onChangeText={setTmdbApiBaseUrl}
+                placeholder={DEFAULT_TMDB_API_BASE_URL}
+                placeholderTextColor={secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor}]}
+              />
 
-            <Text style={[styles.fieldLabel, {color: foreground}]}>TMDB 图片地址（可选 HTTPS 反代）</Text>
-            <TextInput
-              accessibilityLabel="TMDB 图片地址"
-              value={tmdbImageBaseUrl}
-              onChangeText={setTmdbImageBaseUrl}
-              placeholder={DEFAULT_TMDB_IMAGE_BASE_URL}
-              placeholderTextColor={secondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor: inputBorder}]}
-            />
+              <Text style={[styles.fieldLabel, {color: foreground}]}>TMDB 图片地址（可选 HTTPS 反代）</Text>
+              <TextInput
+                accessibilityLabel="TMDB 图片地址"
+                value={tmdbImageBaseUrl}
+                onChangeText={setTmdbImageBaseUrl}
+                placeholder={DEFAULT_TMDB_IMAGE_BASE_URL}
+                placeholderTextColor={secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor}]}
+              />
 
-            <View style={styles.inlineActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="测试 TMDB 连接"
-                disabled={testing}
-                onPress={() => handleTestTmdb().catch(() => undefined)}
-                style={[styles.actionBtn, {backgroundColor: accent}]}
-              >
-                {testing ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.actionBtnText}>测试 TMDB 连接</Text>
-                )}
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="恢复默认 TMDB 地址"
-                onPress={handleResetUrls}
-                style={[styles.secondaryBtn, {borderColor: inputBorder}]}
-              >
-                <Text style={[styles.secondaryBtnText, {color: foreground}]}>恢复默认地址</Text>
-              </Pressable>
+              <View style={styles.inlineActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="测试 TMDB 连接"
+                  disabled={testing}
+                  onPress={() => handleTestTmdb().catch(() => undefined)}
+                  style={[styles.actionBtn, {backgroundColor: accent}]}
+                >
+                  {testing ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.actionBtnText}>测试 TMDB 连接</Text>
+                  )}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="恢复默认 TMDB 地址"
+                  onPress={handleResetUrls}
+                  style={[styles.secondaryBtn, {backgroundColor: inputBg, borderColor}]}
+                >
+                  <Text style={[styles.secondaryBtnText, {color: foreground}]}>恢复默认地址</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
 
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, {color: secondary}]}>多平台评分聚合（IMDb / Trakt / 烂番茄 / Metacritic）</Text>
-            <Text style={[styles.fieldLabel, {color: foreground}]}>MDBList API Key（推荐，一次拉取全平台）</Text>
-            <TextInput
-              accessibilityLabel="MDBList API Key"
-              value={mdblistApiKey}
-              onChangeText={setMdblistApiKey}
-              placeholder="可选：留空则不查询 MDBList"
-              placeholderTextColor={secondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry
-              style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor: inputBorder}]}
-            />
+            <Text style={[styles.sectionTitle, {color: secondary}]}>
+              多平台评分聚合（IMDb / Trakt / 烂番茄 / Metacritic）
+            </Text>
+            <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
+              <Text style={[styles.fieldLabel, {color: foreground}]}>MDBList API Key（推荐，一次拉取全平台）</Text>
+              <TextInput
+                accessibilityLabel="MDBList API Key"
+                value={mdblistApiKey}
+                onChangeText={setMdblistApiKey}
+                placeholder="可选：留空则不查询 MDBList"
+                placeholderTextColor={secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor}]}
+              />
 
-            <Text style={[styles.fieldLabel, {color: foreground}]}>OMDb API Key（可选备用）</Text>
-            <TextInput
-              accessibilityLabel="OMDb API Key"
-              value={omdbApiKey}
-              onChangeText={setOmdbApiKey}
-              placeholder="可选：补全 IMDb / 烂番茄影评 / Metacritic"
-              placeholderTextColor={secondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry
-              style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor: inputBorder}]}
-            />
+              <Text style={[styles.fieldLabel, {color: foreground}]}>OMDb API Key（可选备用）</Text>
+              <TextInput
+                accessibilityLabel="OMDb API Key"
+                value={omdbApiKey}
+                onChangeText={setOmdbApiKey}
+                placeholder="可选：补全 IMDb / 烂番茄影评 / Metacritic"
+                placeholderTextColor={secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                style={[styles.input, {color: foreground, backgroundColor: inputBg, borderColor}]}
+              />
+            </View>
           </View>
 
           {statusMessage ? (
             <Text
               accessibilityRole="alert"
-              style={[
-                styles.statusText,
-                {
-                  color:
-                    statusKind === 'error'
-                      ? (dark ? '#FFB4AB' : '#B42318')
-                      : statusKind === 'ok'
-                        ? (dark ? '#4CC38A' : '#2DA44E')
-                        : secondary,
-                },
-              ]}
+              style={[styles.statusText, {color: statusColor}]}
             >
               {statusMessage}
             </Text>
@@ -291,9 +295,9 @@ export function MetadataProviderModal({
             accessibilityRole="button"
             accessibilityLabel="清除本地 TMDB 与评分缓存"
             onPress={() => handleClearCache().catch(() => undefined)}
-            style={[styles.clearCacheBtn, {borderColor: inputBorder}]}
+            style={[styles.clearCacheBtn, {backgroundColor: cardBg, borderColor}]}
           >
-            <Text style={[styles.clearCacheText, dark ? styles.clearCacheTextDark : styles.clearCacheTextLight]}>
+            <Text style={[styles.clearCacheText, {color: theme.danger}]}>
               清除本地 TMDB 与评分缓存
             </Text>
           </Pressable>
@@ -310,20 +314,27 @@ export function MetadataProviderModal({
 const styles = StyleSheet.create({
   container: {flex: 1},
   header: {
-    height: 54,
+    height: 56,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerBtn: {minWidth: 56},
   headerTitle: {...orvexType.headline},
   headerActionText: {...orvexType.callout},
   saveText: {fontWeight: '600', textAlign: 'right'},
-  scrollContent: {padding: 16, gap: 22, paddingBottom: 40},
+  scrollContent: {padding: 16, gap: 20, paddingBottom: 40},
   section: {gap: 8},
-  sectionTitle: {...orvexType.footnote, fontWeight: '600'},
-  fieldLabel: {...orvexType.subhead, fontWeight: '600', marginTop: 4},
+  sectionTitle: {...orvexType.footnote, fontWeight: '600', paddingHorizontal: 4},
+  card: {
+    borderRadius: orvexRadius.m,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    gap: 8,
+  },
+  fieldLabel: {...orvexType.subhead, fontWeight: '600', marginTop: 2},
   input: {
     height: 44,
     borderWidth: StyleSheet.hairlineWidth,
@@ -349,16 +360,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryBtnText: {...orvexType.subhead},
-  statusText: {...orvexType.footnote, fontWeight: '600'},
+  statusText: {...orvexType.footnote, fontWeight: '600', paddingHorizontal: 4},
   clearCacheBtn: {
-    height: 44,
-    borderRadius: orvexRadius.s,
+    height: 46,
+    borderRadius: orvexRadius.m,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
   clearCacheText: {...orvexType.subhead, fontWeight: '600'},
-  clearCacheTextDark: {color: '#FF6369'},
-  clearCacheTextLight: {color: '#E5484D'},
-  footnote: {...orvexType.caption, lineHeight: 18},
+  footnote: {...orvexType.caption, lineHeight: 18, paddingHorizontal: 4},
 });

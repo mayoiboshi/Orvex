@@ -260,6 +260,8 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
         _glassView.cornerConfiguration = [UICornerConfiguration capsuleConfiguration];
       } else if (radius > 0) {
         _glassView.cornerConfiguration = [UICornerConfiguration configurationWithRadius:[UICornerRadius fixedRadius:radius]];
+      } else {
+        _glassView.cornerConfiguration = [UICornerConfiguration configurationWithRadius:[UICornerRadius fixedRadius:0]];
       }
     } else if (radius > 0) {
       _glassView.layer.cornerRadius = MIN(radius, maxRadius);
