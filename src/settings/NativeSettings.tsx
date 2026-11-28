@@ -379,7 +379,7 @@ export function NativeSettings(p: NativeSettingsProps) {
         ...(retryCount > 0 ? [{id: 'metadataRetry', title: `重试失败或未找到（${retryCount}）`, icon: 'arrow.clockwise', kind: 'action' as const, disabled: !p.metadataReady}] : []),
       ], announcement: p.metadataInitError || p.metadataSnapshot.actionError || p.metadataSnapshot.storageWarning || undefined, footer: '仅查询整理后的片名；不会上传视频、字幕或文件路径。匹配状态与查询缓存保存在本机，可在媒体库中查看和更正。'},
       {id: 'about', title: '关于', group: '应用', icon: 'info.circle', rows: [
-        {id: 'version', title: 'Orvex RN', icon: 'info.circle', detail: '版本 1.0 · React Native 0.88.1 · VLCKit 4.x', kind: 'info'},
+        {id: 'version', title: 'Orvex', icon: 'info.circle', detail: '版本 1.0.0 · React Native 0.88.1 · VLCKit 4.x', kind: 'info'},
         {id: 'license', title: '开源许可', icon: 'doc.text', detail: `查看随应用分发的第三方依赖许可（${p.licenseCount} 项）`, kind: 'action'},
       ]},
     ];

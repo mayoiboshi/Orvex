@@ -7,7 +7,7 @@ IOS_SCHEME := OrvexRN
 BUNDLE_ID := dev.orvex.orvex.rn
 DERIVED_DATA := build/DerivedData
 
-.PHONY: help install-deps vlckit whisper llama mobilevlc ios-deps lint typecheck test check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast
+.PHONY: help install-deps vlckit whisper llama mobilevlc ios-deps lint typecheck test check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release
 
 help:
 	@printf '%s\n' \
@@ -26,7 +26,8 @@ help:
 	  'make build-ios-production Build Production configuration for the installed iOS Simulator SDK' \
 	  'make test-ios-ui           Run simulator UI tests in Test configuration' \
 	  'make install-device DEVICE=<udid>       Prepare pods, sign, and install Test without launching' \
-	  'make install-device-fast [DEVICE=<udid>]  Fast build & overwrite-install to specified or connected physical devices'
+	  'make install-device-fast [DEVICE=<udid>]  Fast build & overwrite-install to specified or connected physical devices' \
+	  'make install-device-release [DEVICE=<udid>]  Build Release and overwrite-install Orvex Production without launching'
 
 install-deps:
 	npm ci
@@ -108,4 +109,22 @@ install-device-fast: disk-check
 	  printf 'Installing OrvexRN-Test to %s...\n' "$$udid"; \
 	  xcrun devicectl device install app --device "$$udid" \
 	    $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app || true; \
+	done
+
+install-device-release: disk-check
+	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework || $(MAKE) ios-deps
+	@targets="$(DEVICE)"; \
+	if [ -z "$$targets" ]; then \
+	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
+	fi; \
+	test -n "$$targets" || (echo 'No connected/available physical iOS device found and DEVICE is unset.' >&2; exit 2); \
+	primary=$$(printf '%s\n' "$$targets" | head -n 1); \
+	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Production -configuration Release \
+	  -destination "id=$$primary" -derivedDataPath $(DERIVED_DATA) \
+	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build; \
+	for udid in $$targets; do \
+	  printf 'Installing Orvex Release to %s...\n' "$$udid"; \
+	  xcrun devicectl device install app --device "$$udid" \
+	    $(DERIVED_DATA)/Build/Products/Release-iphoneos/OrvexRN.app || true; \
 	done

@@ -695,7 +695,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -755,7 +755,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -784,6 +784,7 @@
 				DEVELOPMENT_TEAM = B42C727YGN;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
+					"ORVEX_TEST_DIAGNOSTICS=0",
 					"ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1",
 					"ORVEX_NATIVE_PIP_DRAWABLE=1",
 				);
@@ -798,7 +799,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

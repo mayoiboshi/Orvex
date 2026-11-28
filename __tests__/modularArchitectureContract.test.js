@@ -93,4 +93,14 @@ describe('modular architecture guard contracts', () => {
     expect(sceneDelegate).toContain('OrvexLaunchSplashOverlay');
     expect(sceneDelegate).toContain('transform.rotation.z');
   });
+
+  test('Production Info.plist and project metadata use Orvex display name and 1.0.0 version', () => {
+    const prodPlist = fs.readFileSync(path.join(ROOT, 'ios/OrvexRN/Info.plist'), 'utf8');
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const pbxproj = fs.readFileSync(path.join(ROOT, 'ios/OrvexRN.xcodeproj/project.pbxproj'), 'utf8');
+    expect(prodPlist).toContain('<key>CFBundleDisplayName</key>');
+    expect(prodPlist).toContain('<string>Orvex</string>');
+    expect(pkg.version).toBe('1.0.0');
+    expect(pbxproj).toContain('MARKETING_VERSION = 1.0.0;');
+  });
 });

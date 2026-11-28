@@ -6,7 +6,7 @@ import {
 } from './animeModels';
 
 const API_BASE = 'https://api.bgm.tv';
-export const BANGUMI_USER_AGENT = 'OrvexRN/1.0 (iOS; dev.orvex.orvex.rn)';
+export const BANGUMI_USER_AGENT = 'Orvex/1.0.0 (iOS; dev.orvex.orvex.rn)';
 const REQUEST_TIMEOUT_MS = 12_000;
 const MIN_REQUEST_INTERVAL_MS = 600;
 
