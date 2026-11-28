@@ -80,6 +80,10 @@ using namespace facebook::react;
   _forwardGlass = [self overlayButton:@"前进 10 秒" symbol:@"goforward.10" action:@selector(skipForward) button:NULL];
   _speedGlass = [self overlayButton:@"1×" symbol:nil action:@selector(showSpeedPopover) button:&_speedButton];
   _subtitleGlass = [self overlayButton:@"字幕" symbol:@"captions.bubble" action:@selector(showSubtitlePopover) button:NULL];
+  _danmakuGlass = [self overlayButton:@"弹幕" symbol:@"bubble.left.and.bubble.right" action:@selector(showDanmakuPopover) button:&_danmakuButton];
+  UILongPressGestureRecognizer *danmakuQuickLP = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(toggleDanmakuQuick:)];
+  danmakuQuickLP.minimumPressDuration = 0.4;
+  [_danmakuButton addGestureRecognizer:danmakuQuickLP];
   _audioGlass = [self overlayButton:@"音轨" symbol:@"waveform" action:@selector(showAudioPopover) button:NULL];
   _settingsGlass = [self overlayButton:@"播放设置" symbol:@"gearshape" action:@selector(showSettingsPopover) button:NULL];
   _fitGlass = [self overlayButton:@"画面适配" symbol:@"rectangle.expand.vertical" action:@selector(toggleVideoFit) button:NULL];
@@ -104,7 +108,7 @@ using namespace facebook::react;
   [_portraitProgressTrack addSubview:_portraitProgressFill];
   [self addSubview:_portraitProgressTrack];
   _overlayGlasses = @[_lockGlass, _pickGlass, _playGlass, _fullscreenGlass, _episodesGlass, _previousGlass, _nextGlass,
-    _backGlass, _forwardGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
+    _backGlass, _forwardGlass, _speedGlass, _danmakuGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
     _portraitReturnGlass, _portraitMoreGlass];
   UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
   UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
@@ -114,7 +118,7 @@ using namespace facebook::react;
     if ([btn isKindOfClass:UIButton.class]) [btn setPreferredSymbolConfiguration:coreConfig forImageInState:UIControlStateNormal];
   }
   [_playButton setPreferredSymbolConfiguration:playConfig forImageInState:UIControlStateNormal];
-  for (UIVisualEffectView *glass in @[_episodesGlass, _previousGlass, _nextGlass, _backGlass, _forwardGlass, _subtitleGlass, _audioGlass, _settingsGlass]) {
+  for (UIVisualEffectView *glass in @[_episodesGlass, _previousGlass, _nextGlass, _backGlass, _forwardGlass, _danmakuGlass, _subtitleGlass, _audioGlass, _settingsGlass]) {
     UIButton *btn = (UIButton *)glass.contentView.subviews.firstObject;
     if ([btn isKindOfClass:UIButton.class]) [btn setPreferredSymbolConfiguration:utilityConfig forImageInState:UIControlStateNormal];
   }
@@ -337,7 +341,19 @@ using namespace facebook::react;
   _nextGlass.frame = CGRectMake(center + 96, centerY, 44, 44);
   _episodesGlass.frame = CGRectMake(inset, bottom, 44, 44);
   _speedGlass.frame = CGRectMake(inset + 52, bottom, 48, 44);
+  _danmakuGlass.frame = CGRectMake(w - 212, bottom, 44, 44);
   _subtitleGlass.frame = CGRectMake(w - 160, bottom, 44, 44);
+  if (_danmakuHeatmapView != nil) {
+    CGRect trackRect = [_timeline trackRectForBounds:_timeline.bounds];
+    CGRect trackInControls = [_timeline convertRect:trackRect toView:_controlsContainer];
+    if (CGRectGetWidth(trackInControls) > 20.0) {
+      _danmakuHeatmapView.frame = CGRectMake(
+          CGRectGetMinX(trackInControls),
+          MAX(4.0, CGRectGetMinY(_timeline.frame) - 12.0),
+          CGRectGetWidth(trackInControls),
+          16.0);
+    }
+  }
   _audioGlass.frame = CGRectMake(w - 108, bottom, 44, 44);
   _settingsGlass.frame = CGRectMake(w - 56, bottom, 44, 44);
   [self layoutGestureFeedback];
@@ -350,7 +366,7 @@ using namespace facebook::react;
   [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(_player.rate > 0 ? _player.rate : 1)] forState:UIControlStateNormal];
   if (portrait) {
     for (UIView *view in @[_titleLabel, _pickGlass, _episodesGlass, _previousGlass, _nextGlass,
-        _backGlass, _forwardGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass]) view.hidden = YES;
+        _backGlass, _forwardGlass, _speedGlass, _danmakuGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass]) view.hidden = YES;
     _portraitReturnGlass.hidden = !_playerVisible;
     _portraitReturnGlass.frame = CGRectMake(8, 8, 44, 44);
     _portraitMoreGlass.hidden = NO;
@@ -379,9 +395,10 @@ using namespace facebook::react;
   [self updatePlaybackIcon];
   if (_episodePickerOverlay != nil) {
     for (UIView *view in @[_timeline, _timeLabel, _durationLabel, _previousGlass, _nextGlass, _backGlass, _forwardGlass,
-        _playGlass, _episodesGlass, _speedGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass,
+        _playGlass, _episodesGlass, _speedGlass, _danmakuGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass, _lockGlass,
         _topScrimView, _bottomScrimView]) view.hidden = YES;
   }
+  [self updateDanmakuVisibilityAndChrome];
   [self layoutSkipIntroButton];
   if (_isSeeking && !_controlsLocked && _episodePickerOverlay == nil) {
     [_controlsContainer bringSubviewToFront:_scrubPreviewView];
@@ -422,6 +439,7 @@ using namespace facebook::react;
   BOOL wasActive = _nativePiPWasActive;
   _nativePiPWasActive = active;
   [self refreshNativePiPButton];
+  [self updateDanmakuVisibilityAndChrome];
   if (wasActive && !active) {
     [self resetTapTransportFeedback];
     [self cancelActiveGestureRestoringRate:NO];
@@ -804,13 +822,16 @@ using namespace facebook::react;
   }];
   _fullscreenConstraints = nil;
   [_videoView removeFromSuperview];
+  [_danmakuOverlayView removeFromSuperview];
   [_controlsContainer removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = NO;
+  _danmakuOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = NO;
   [host addSubview:_videoView];
+  if (_danmakuOverlayView != nil) [host addSubview:_danmakuOverlayView];
   [host addSubview:_controlsContainer];
   UILayoutGuide *safeArea = host.safeAreaLayoutGuide;
-  _fullscreenConstraints = @[
+  NSMutableArray<NSLayoutConstraint *> *constraints = [@[
     [_videoView.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
     [_videoView.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
     [_videoView.topAnchor constraintEqualToAnchor:host.topAnchor],
@@ -819,9 +840,19 @@ using namespace facebook::react;
     [_controlsContainer.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor],
     [_controlsContainer.topAnchor constraintEqualToAnchor:safeArea.topAnchor],
     [_controlsContainer.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
-  ];
+  ] mutableCopy];
+  if (_danmakuOverlayView != nil) {
+    [constraints addObjectsFromArray:@[
+      [_danmakuOverlayView.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
+      [_danmakuOverlayView.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
+      [_danmakuOverlayView.topAnchor constraintEqualToAnchor:safeArea.topAnchor],
+      [_danmakuOverlayView.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
+    ]];
+  }
+  _fullscreenConstraints = constraints;
   [NSLayoutConstraint activateConstraints:_fullscreenConstraints];
   [host bringSubviewToFront:_controlsContainer];
+  [self syncDanmakuPlaybackForceSeek:NO];
   [host layoutIfNeeded];
   _videoView.transform = CGAffineTransformIdentity;
   [_videoView setNeedsLayout];
@@ -861,14 +892,19 @@ using namespace facebook::react;
   [_videoView removeGestureRecognizer:_fullscreenTapRecognizer];
   _fullscreenTapRecognizer = nil;
   [_videoView removeFromSuperview];
+  [_danmakuOverlayView removeFromSuperview];
   [_controlsContainer removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = YES;
+  _danmakuOverlayView.translatesAutoresizingMaskIntoConstraints = YES;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = YES;
   _videoView.transform = CGAffineTransformIdentity;
   _videoView.frame = self.bounds;
+  _danmakuOverlayView.frame = self.bounds;
   _controlsContainer.frame = self.bounds;
   [self addSubview:_videoView];
+  if (_danmakuOverlayView != nil) [self addSubview:_danmakuOverlayView];
   [self addSubview:_controlsContainer];
+  [self syncDanmakuPlaybackForceSeek:NO];
   [self layoutVolumeFeedback];
   [self layoutSkipIntroButton];
   _videoView.userInteractionEnabled = YES;
@@ -912,6 +948,8 @@ using namespace facebook::react;
   CGRect visibleTarget=AVMakeRectWithAspectRatioInsideRect(mediaSize,source.stageRect);
   CGFloat scale=visibleTarget.size.width/visibleSource.size.width;
   if(frozenSize.width<=0||frozenSize.height<=0||!std::isfinite(scale)||scale<=0) return NO;
+  _danmakuOverlayView.hidden = YES;
+  [_danmakuOverlayView pauseRendering];
   NSUInteger attempt=++_portraitReturnAttempt, generation=_viewGeneration;
   NSString *session=[_sessionId copy];
   VLCMediaPlayer *player=_player; UIView *video=_videoView;

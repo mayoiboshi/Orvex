@@ -61,6 +61,7 @@ export type NativeSettingsProps = {
   showContinue: boolean; homePreferenceIssue: string;
   metadataSnapshot: MetadataControllerSnapshot; metadataReady: boolean; metadataInitError: string;
   metadataProviderSummary?: string; onOpenMetadataProviders?: () => void;
+  danmakuSummary?: string; onOpenDanmakuSettings?: () => void;
   resetCatalogDisabled: boolean; resetCatalogMessage: string; licenseCount: number; bottomInset: number; detailBottomInset: number;
   onAppearanceChange: (value: Appearance) => void; onReduceTransparencyChange: (value: boolean) => void;
   onShowContinueChange: (value: boolean) => void; onReopenBehaviorChange: (value: ReopenBehavior) => void;
@@ -185,6 +186,7 @@ export function NativeSettings(p: NativeSettingsProps) {
         {id: 'fit', title: '默认画面适配', icon: 'aspectratio', value: ready ? fitLabels[preferences.fit] : '读取中…', detail: preferences.fit === 'fill' ? '填充画面可能裁切边缘。' : preferences.fit === 'stretch' ? '拉伸至屏幕宽高比。' : '', kind: 'action', disabled: !ready,
           options: (['full', 'stretch', 'fill'] as const).map(value => ({id: value, title: fitLabels[value], selected: preferences.fit === value}))},
         {id: 'externalSubtitleInfo', title: '字幕能力', icon: 'captions.bubble', detail: '支持内置/本地/搜索/AI 双字幕、实时样式、自定义字体与 ±10s 同步。', value: '已接入', kind: 'info'},
+        {id: 'danmakuSettings', title: '弹幕与屏蔽词设置', icon: 'bubble.left.and.bubble.right', value: p.danmakuSummary ?? '已开启', detail: '配置弹弹play弹幕源、繁简转换、默认显示区域及关键词/正则屏蔽词库。', kind: 'action'},
       ], announcement: issue, footer: issue || undefined},
       {id: 'home', title: '首页', group: '使用偏好', icon: 'sparkles', rows: [
         {id: 'continue', title: '显示继续观看', icon: 'clock', detail: '在首页显示可续播的视频。', kind: 'toggle', on: p.showContinue},
@@ -387,6 +389,7 @@ export function NativeSettings(p: NativeSettingsProps) {
     issue,
     p.appearance,
     p.appearanceIssue,
+    p.danmakuSummary,
     p.homePreferenceIssue,
     p.licenseCount,
     p.metadataInitError,
@@ -416,6 +419,7 @@ export function NativeSettings(p: NativeSettingsProps) {
   const actions: Record<string, () => void> = {
     reset: p.onResetCatalog, license: p.onLicense, metadataInit: p.onRetryMetadataInitialization, metadataRetry: p.onRetryMetadata,
     metadataProviders: () => p.onOpenMetadataProviders?.(),
+    danmakuSettings: () => p.onOpenDanmakuSettings?.(),
     ...Object.fromEntries(ai.state.models.map(model => [`aiModelAction:${model.id}`, () => { ai.toggleDownloadModel(model.id).catch(() => {}); }])),
     ...Object.fromEntries(ai.state.models.map(model => [`aiModelDelete:${model.id}`, () => { ai.deleteModel(model.id).catch(() => {}); }])),
     ...Object.fromEntries(ai.state.translationModels.map(model => [`aiTranslationModelAction:${model.id}`, () => { ai.toggleDownloadModel(model.id).catch(() => {}); }])),

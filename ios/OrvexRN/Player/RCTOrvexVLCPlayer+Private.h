@@ -29,6 +29,10 @@
 #import "../OrvexSubtitleMediaIdentity.h"
 #import "../AISubtitles/OrvexAISubtitleTypes.h"
 #import "../AISubtitles/OrvexAISubtitleBridge.h"
+#import "../Danmaku/OrvexDanmakuTypes.h"
+#import "../Danmaku/OrvexDanmakuService.h"
+#import "../Danmaku/OrvexDanmakuOverlayView.h"
+#import "../Danmaku/OrvexDanmakuHeatmapView.h"
 
 @interface RCTOrvexVLCPlayer : RCTViewComponentView <RCTOrvexVLCPlayerViewProtocol, UIDocumentPickerDelegate,
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
@@ -317,6 +321,18 @@
   __weak VLCMedia *_cachedChapterMedia;
   NSArray<OrvexChapterInfo *> *_cachedChapters;
   NSTimeInterval _lastChapterScanAt;
+  OrvexDanmakuOverlayView *_danmakuOverlayView;
+  OrvexDanmakuHeatmapView *_danmakuHeatmapView;
+  UIVisualEffectView *_danmakuGlass;
+  UIButton *_danmakuButton;
+  double _danmakuTimeOffsetSec;
+  NSUInteger _danmakuLoadToken;
+  NSString *_danmakuEpisodeTitle;
+  NSString *_danmakuSourceSummary;
+  NSArray<OrvexDanmakuEpisodeCandidate *> *_danmakuCandidates;
+  NSString *_danmakuPanelPage;
+  NSInteger _danmakuTotalCount;
+  BOOL _danmakuLoading;
 }
 
 @property (nonatomic, assign) BOOL portraitEdgeTransitionActive;
@@ -520,6 +536,24 @@
 @interface RCTOrvexVLCPlayer (SubtitlePanel)
 - (void)showSubtitlePanelPage:(NSString *)page;
 - (void)renderSubtitlePanel;
+@end
+
+@interface RCTOrvexVLCPlayer (Danmaku)
+- (void)setupDanmakuViews;
+- (void)teardownDanmaku;
+- (void)loadDanmakuForCurrentMediaForceRefresh:(BOOL)forceRefresh;
+- (void)syncDanmakuPlaybackForceSeek:(BOOL)forceSeek;
+- (void)updateDanmakuVisibilityAndChrome;
+- (void)showDanmakuPopover;
+- (void)showDanmakuPanelPage:(NSString *)page;
+- (void)renderDanmakuPanel;
+- (void)toggleDanmakuQuick:(UILongPressGestureRecognizer *)recognizer;
+- (void)pickLocalDanmakuFile;
+- (void)importLocalDanmakuAtURL:(NSURL *)url;
+- (void)handleDanmakuPreferencesChanged:(NSNotification *)notification;
+- (BOOL)handleDanmakuControlCommand:(NSString *)type
+                              value:(id)value
+                          requestId:(NSString *)requestId;
 @end
 
 @interface RCTOrvexVLCPlayer (Subtitles)

@@ -143,6 +143,7 @@ using namespace facebook::react;
   _resumeManualSubmittedAt = CACurrentMediaTime();
   [self emitEvent:@"progress" error:@""];
 #endif
+  [self syncDanmakuPlaybackForceSeek:YES];
 }
 
 - (void)jumpToChapterIndex:(NSInteger)chapterIndex fallbackMs:(NSInteger)startMs label:(nullable NSString *)label
@@ -461,7 +462,8 @@ using namespace facebook::react;
   CGFloat ph = CGRectGetHeight(_scrubPreviewView.bounds);
   CGFloat boundsW = CGRectGetWidth(_controlsContainer.bounds);
   CGFloat x = MAX(8.0, MIN(MAX(8.0, boundsW - pw - 8.0), thumbCenter.x - pw * 0.5));
-  CGFloat y = MAX(8.0, CGRectGetMinY(_timeline.frame) - ph - 10.0);
+  CGFloat heatmapOffset = (_danmakuHeatmapView != nil && !_danmakuHeatmapView.hidden) ? 14.0 : 0.0;
+  CGFloat y = MAX(8.0, CGRectGetMinY(_timeline.frame) - ph - 10.0 - heatmapOffset);
   _scrubPreviewView.frame = CGRectMake(x, y, pw, ph);
   _scrubPreviewView.hidden = NO;
   [_controlsContainer bringSubviewToFront:_scrubPreviewView];

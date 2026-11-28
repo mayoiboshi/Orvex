@@ -72,6 +72,7 @@ typedef NS_ENUM(NSInteger, OrvexDocumentPickerPurpose) {
   OrvexDocumentPickerPurposeVideo,
   OrvexDocumentPickerPurposeExternalSubtitle,
   OrvexDocumentPickerPurposeSubtitleFont,
+  OrvexDocumentPickerPurposeDanmakuFile,
 };
 
 typedef NS_ENUM(NSInteger, OrvexGestureAxis) {

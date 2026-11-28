@@ -69,6 +69,8 @@ export function SettingsPage({
   metadataInitError,
   metadataProviderSummary,
   onOpenMetadataProviders,
+  danmakuSummary,
+  onOpenDanmakuSettings,
   onRetryMetadataInitialization,
   onAutomaticMetadataChange,
   onRetryMetadata,
@@ -106,6 +108,8 @@ export function SettingsPage({
   metadataInitError: string;
   metadataProviderSummary?: string;
   onOpenMetadataProviders?: () => void;
+  danmakuSummary?: string;
+  onOpenDanmakuSettings?: () => void;
   onRetryMetadataInitialization: () => void;
   onAutomaticMetadataChange: (enabled: boolean) => void;
   onRetryMetadata: () => void;
@@ -143,6 +147,8 @@ export function SettingsPage({
           metadataInitError={metadataInitError}
           metadataProviderSummary={metadataProviderSummary}
           onOpenMetadataProviders={onOpenMetadataProviders}
+          danmakuSummary={danmakuSummary}
+          onOpenDanmakuSettings={onOpenDanmakuSettings}
           resetCatalogDisabled={resetCatalogDisabled}
           resetCatalogMessage={resetCatalogMessage}
           licenseCount={licenseEntries.length}
@@ -234,6 +240,26 @@ export function SettingsPage({
               foreground={foreground}
               secondary={secondary}
             />
+            {onOpenDanmakuSettings ? (
+              <>
+                <GroupedRowDivider dark={dark} hasIcon />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="弹幕与屏蔽词设置"
+                  onPress={onOpenDanmakuSettings}
+                  style={settingsV2Styles.row}
+                >
+                  <GroupedRowIcon symbolName="bubble.left.and.bubble.right" dark={dark} />
+                  <View style={styles.settingCopy}>
+                    <Text style={[styles.settingLabel, {color: foreground}]}>弹幕与屏蔽词设置</Text>
+                    <Text style={[styles.settingDetail, {color: secondary}]}>
+                      配置弹弹play弹幕源、繁简转换、默认显示区域及关键词/正则屏蔽词库。
+                    </Text>
+                  </View>
+                  <Text style={[styles.settingDetail, {color: secondary}]}>{danmakuSummary ?? '已开启'} ›</Text>
+                </Pressable>
+              </>
+            ) : null}
           </SettingsGroup>
 
           <SettingsGroup title="首页" dark={dark} secondary={secondary}>

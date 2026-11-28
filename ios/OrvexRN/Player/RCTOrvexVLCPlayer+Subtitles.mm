@@ -1818,6 +1818,13 @@ using namespace facebook::react;
     [self importCustomSubtitleFontAtURL:urls.firstObject];
     return;
   }
+  if (_documentPickerPurpose == OrvexDocumentPickerPurposeDanmakuFile &&
+      controller == _subtitleDocumentPicker) {
+    _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
+    _subtitleDocumentPicker = nil;
+    [self importLocalDanmakuAtURL:urls.firstObject];
+    return;
+  }
   // Video selection lives in OrvexFolderAccess.pickFileReference now.
   // This delegate remains solely for the existing external-subtitle flow.
   _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
@@ -1848,7 +1855,8 @@ using namespace facebook::react;
     }
     return;
   }
-  if (_documentPickerPurpose == OrvexDocumentPickerPurposeSubtitleFont &&
+  if ((_documentPickerPurpose == OrvexDocumentPickerPurposeSubtitleFont ||
+       _documentPickerPurpose == OrvexDocumentPickerPurposeDanmakuFile) &&
       controller == _subtitleDocumentPicker) {
     _documentPickerPurpose = OrvexDocumentPickerPurposeNone;
     _subtitleDocumentPicker = nil;

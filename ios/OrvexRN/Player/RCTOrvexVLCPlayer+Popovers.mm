@@ -23,6 +23,7 @@ using namespace facebook::react;
   }
   if (_controlPopover == nil) return;
   _subtitleSlotIndex = 0;
+  _danmakuPanelPage = nil;
   [_controlPopover removeFromSuperview]; _controlPopover = nil; _controlPopoverGlass = nil; _subtitleChildGlass = nil; _subtitlePanelPage = nil; _controlPopoverKind = nil;
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
   else [self showInlineControlsAndScheduleHide];
@@ -34,6 +35,10 @@ using namespace facebook::react;
       [_controlPopoverKind isEqualToString:@"subtitlePanel"]) {
     return;
   }
+  if ([_controlPopoverKind isEqualToString:@"danmakuPanel"]) {
+    [self renderDanmakuPanel];
+    return;
+  }
   NSString *kind = [_controlPopoverKind copy];
   [self showControlPopover:kind animated:NO toggleIfSame:NO];
 }
@@ -43,6 +48,7 @@ using namespace facebook::react;
   float clamped = MIN(4.0f, MAX(0.25f, rate));
   _player.rate = clamped;
   _preferredRate = clamped;
+  [self syncDanmakuPlaybackForceSeek:NO];
   [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(clamped)] forState:UIControlStateNormal];
   _activeControlType = @"rate";
   [self emitControlEvent:@"controlRequested" requestId:@"" value:OrvexFormatRateValue(clamped) error:nil];

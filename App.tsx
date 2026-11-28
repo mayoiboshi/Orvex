@@ -38,6 +38,8 @@ import {nextExplicitEpisodeIndex} from './src/media/playbackQueue';
 import {attachReferenceAccess} from './src/media/referenceAccess';
 import {AnimeMetadataSheet} from './src/metadata/AnimeMetadataSheet';
 import {MetadataProviderModal} from './src/metadata/MetadataProviderModal';
+import {useDanmakuSettingsSummary} from './src/danmaku/danmakuBridge';
+import {DanmakuSettingsModal} from './src/danmaku/DanmakuSettingsModal';
 import {OrvexEdgeBackView} from './src/native/OrvexEdgeBackView';
 import {OrvexGlassSurface, OrvexGlassSurfaceProvider} from './src/native/OrvexGlassSurface';
 import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
@@ -152,6 +154,8 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     catalog.library.media,
     catalog.availableLibraryMedia,
   );
+  const danmaku = useDanmakuSettingsSummary();
+  const [danmakuModalVisible, setDanmakuModalVisible] = useState(false);
   const {setSelectedWorkKey} = metadata;
   clearWorkSelectionRef.current = () => {
     setSelectedWorkKey(null);
@@ -792,6 +796,8 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                     metadataInitError={metadata.metadataInitError}
                     metadataProviderSummary={metadata.providerSummary}
                     onOpenMetadataProviders={() => metadata.setProviderModalVisible(true)}
+                    danmakuSummary={danmaku.summary}
+                    onOpenDanmakuSettings={() => setDanmakuModalVisible(true)}
                     onResetCatalog={catalog.confirmCatalogReset}
                     resetCatalogDisabled={catalog.catalogResetBusy || playerOpen || Boolean(activePlayerMedia) || catalog.folderBusy}
                     resetCatalogMessage={catalog.catalogResetMessage}
@@ -980,6 +986,10 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                       miniTransportRequest={miniTransportRequest}
                       reduceTransparency={prefs.reduceTransparency || prefs.systemReduceTransparency}
                       opaqueColor={dark ? '#151C28' : '#FFFFFF'}
+                      danmakuEnabled={danmaku.state.enabled}
+                      danmakuAreaRatio={danmaku.state.areaRatio}
+                      onOpenDanmakuSettings={() => setDanmakuModalVisible(true)}
+                      onRefreshDanmakuState={danmaku.reload}
                       onQueueSelect={index => {
                         const request = playbackRequest;
                         if (!request?.queue) return;
@@ -1109,6 +1119,19 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               secondary={secondary}
               accent={accent}
               onClose={() => metadata.setProviderModalVisible(false)}
+            />
+          </ErrorBoundary>
+          <ErrorBoundary dark={dark} title="弹幕设置遇到问题" actionLabel="关闭" onRecover={() => setDanmakuModalVisible(false)}>
+            <DanmakuSettingsModal
+              visible={danmakuModalVisible}
+              dark={dark}
+              foreground={foreground}
+              secondary={secondary}
+              accent={accent}
+              onClose={() => {
+                setDanmakuModalVisible(false);
+                danmaku.reload();
+              }}
             />
           </ErrorBoundary>
         </View>

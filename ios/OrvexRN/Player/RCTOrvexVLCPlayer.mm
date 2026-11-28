@@ -51,6 +51,7 @@ using namespace facebook::react;
     _videoView.backgroundColor = UIColor.blackColor;
     _videoView.userInteractionEnabled = YES;
     [self addSubview:_videoView];
+    [self setupDanmakuViews];
 
     _inlineTapRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleInlineVideoTap:)];
     _inlineTapRecognizer.cancelsTouchesInView = NO;
@@ -94,6 +95,8 @@ using namespace facebook::react;
                    name:OrvexAISubtitleBridge.jobStateChangedNotification object:nil];
     [center addObserver:self selector:@selector(aiSubtitleStateDidChange:)
                    name:OrvexAISubtitleBridge.modelStateChangedNotification object:nil];
+    [center addObserver:self selector:@selector(handleDanmakuPreferencesChanged:)
+                   name:OrvexDanmakuPreferencesDidChangeNotification object:nil];
   }
   return self;
 }
@@ -127,6 +130,7 @@ using namespace facebook::react;
       newProps.startPositionMs != previousProps.startPositionMs;
   if(sourceChanged) _sourceOpenRequest += 1;
   if(sourceChanged) [self invalidateSubtitleDirectoryContext:YES];
+  if(sourceChanged) [self teardownDanmaku];
   _reduceTransparency = newProps.reduceTransparency;
   BOOL wasPlayerVisible = _playerVisible;
   _playerVisible = newProps.playerVisible;
@@ -149,6 +153,7 @@ using namespace facebook::react;
   if (wasPlayerVisible && !_playerVisible) {
     [self resetTapTransportFeedback];
     [self restoreBrightness];
+    [self updateDanmakuVisibilityAndChrome];
     [self cancelActiveGestureRestoringRate:YES];
     [self stopSystemVolumeObservation];
     [self hideVolumeFeedback];
@@ -156,6 +161,8 @@ using namespace facebook::react;
   } else if (!wasPlayerVisible && _playerVisible && _player.media != nil) {
     [self startSystemVolumeObservation];
     [self emitDisplayLevels];
+    [self updateDanmakuVisibilityAndChrome];
+    [self syncDanmakuPlaybackForceSeek:NO];
   }
   _preferredRate = newProps.preferredRate > 0 ? newProps.preferredRate : 1.0f;
   _preferredFit = newProps.preferredFit.empty()
@@ -224,6 +231,7 @@ using namespace facebook::react;
         if (fabs(self->_player.rate - self->_preferredRate) > 0.01f) {
           self->_player.rate = self->_preferredRate;
         }
+        [self syncDanmakuPlaybackForceSeek:NO];
         float actualRate = self->_player.rate;
         BOOL applied = fabs(actualRate - self->_preferredRate) <= 0.01;
         [self emitControlEvent:applied ? @"controlApplied" : @"controlFailed"
@@ -389,6 +397,7 @@ using namespace facebook::react;
   });
 #endif
   [self refreshProgress];
+  [self syncDanmakuPlaybackForceSeek:YES];
   if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
   else [self showInlineControlsAndScheduleHide];
 }
@@ -510,6 +519,7 @@ using namespace facebook::react;
   }
   [self cancelActiveGestureRestoringRate:YES];
   [self restoreBrightness];
+  [self teardownDanmaku];
   [self closeEpisodePickerOverlay];
   [self cancelPendingExternalSubtitlePicker];
   // Rescue the old live surface before changing the session/generation guard.
@@ -648,6 +658,7 @@ using namespace facebook::react;
   [self bindNowPlayingCommandsForCurrentMedia];
   [self updateNowPlayingInfo];
   [self requestSubtitleInventoryParseIfNeeded];
+  [self loadDanmakuForCurrentMediaForceRefresh:NO];
   [self emitEvent:@"opened" error:@""];
   [self updateTouchGestureAvailability];
   if (_playerVisible) [self startSystemVolumeObservation];
@@ -981,6 +992,7 @@ using namespace facebook::react;
       self->_activeControlType = type;
       [self emitControlEvent:@"controlApplied" requestId:requestId value:@"received" error:nil]; return;
     }
+    if ([self handleDanmakuControlCommand:type value:value requestId:requestId]) return;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     BOOL subtitleWrite = [type isEqualToString:@"subtitleTrack"] || [type isEqualToString:@"subtitleAuto"] ||
         [type isEqualToString:@"externalSubtitlePick"];
@@ -1436,6 +1448,7 @@ using namespace facebook::react;
     _player.position = slider.value;
 #endif
     _resumeManualSubmittedAt=CACurrentMediaTime();
+    [self syncDanmakuPlaybackForceSeek:YES];
     [self emitEvent:@"progress" error:@""];
   }
 }
@@ -1474,6 +1487,8 @@ using namespace facebook::react;
   _durationLabel.text = [NSString stringWithFormat:@"%02ld:%02ld", (long)(duration / 60), (long)(duration % 60)];
   _timeLabel.accessibilityLabel = [NSString stringWithFormat:@"%@ / %@", _timeLabel.text, _durationLabel.text];
   [self layoutOverlayControls];
+  [self syncDanmakuPlaybackForceSeek:NO];
+  [self updateDanmakuVisibilityAndChrome];
   NSTimeInterval now = NSDate.date.timeIntervalSince1970;
   if (now - _lastProgressEvent >= 1.0) {
     _lastProgressEvent = now;
@@ -1567,6 +1582,8 @@ using namespace facebook::react;
 #endif
       [self applyFit:self->_preferredFit requestId:nil];
       [self updatePlaybackIcon];
+      [self syncDanmakuPlaybackForceSeek:NO];
+      [self updateDanmakuVisibilityAndChrome];
       if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
         if (self->_isFullscreen) [self showFullscreenControlsAndScheduleHide];
         else [self showInlineControlsAndScheduleHide];
@@ -1577,6 +1594,7 @@ using namespace facebook::react;
     case VLCMediaPlayerStatePaused:
       [self advanceResumeRestoreObservedAt:0 position:0];
       [self updatePlaybackIcon];
+      [self syncDanmakuPlaybackForceSeek:NO];
       if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
         if (self->_isFullscreen) [self showFullscreenControlsAndScheduleHide];
         else [self showInlineControlsAndScheduleHide];
@@ -1687,6 +1705,7 @@ using namespace facebook::react;
 #endif
 #endif
   [self discardPortraitReturnProjection];
+  [self teardownDanmaku];
   [self invalidateSubtitleDirectoryContext:NO];
   _sourceOpenRequest += 1;
   _naturalEndReached = NO; _playbackErrorObserved = NO; _endedReplayPositionMs = 0;
@@ -1782,6 +1801,7 @@ using namespace facebook::react;
   [self resetTapTransportFeedback];
   [super prepareForRecycle];
   [self restoreBrightness];
+  [self teardownDanmaku];
   [self stopSystemVolumeObservation];
   [self hideVolumeFeedback];
   [self cancelActiveGestureRestoringRate:YES];
@@ -1824,6 +1844,7 @@ using namespace facebook::react;
   [center removeObserver:self name:AVAudioSessionInterruptionNotification object:_audioSession];
   [center removeObserver:self name:OrvexAISubtitleBridge.jobStateChangedNotification object:nil];
   [center removeObserver:self name:OrvexAISubtitleBridge.modelStateChangedNotification object:nil];
+  [center removeObserver:self name:OrvexDanmakuPreferencesDidChangeNotification object:nil];
 
   _volumeObservationEpoch += 1;
   if (_observingSystemVolume) {
@@ -1846,6 +1867,7 @@ using namespace facebook::react;
     [_portraitReturnCover removeFromSuperview];
     [_portraitReturnProjection.snapshot removeFromSuperview];
     [self restoreBrightness];
+  [self teardownDanmaku];
     [_systemVolumeView removeFromSuperview];
     [_fullscreenConstraints enumerateObjectsUsingBlock:^(NSLayoutConstraint *constraint, NSUInteger index, BOOL *stop) {
       constraint.active = NO;
