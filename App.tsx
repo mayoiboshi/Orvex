@@ -37,6 +37,7 @@ import {setMiniPlaybackFrame} from './src/media/miniPlaybackStore';
 import {nextExplicitEpisodeIndex} from './src/media/playbackQueue';
 import {attachReferenceAccess} from './src/media/referenceAccess';
 import {AnimeMetadataSheet} from './src/metadata/AnimeMetadataSheet';
+import {MetadataProviderModal} from './src/metadata/MetadataProviderModal';
 import {OrvexEdgeBackView} from './src/native/OrvexEdgeBackView';
 import {OrvexGlassSurface, OrvexGlassSurfaceProvider} from './src/native/OrvexGlassSurface';
 import {OrvexSystemTabs} from './src/native/OrvexSystemTabs';
@@ -789,6 +790,8 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                     metadataSnapshot={metadata.metadataSnapshot}
                     metadataReady={metadata.metadataReady}
                     metadataInitError={metadata.metadataInitError}
+                    metadataProviderSummary={metadata.providerSummary}
+                    onOpenMetadataProviders={() => metadata.setProviderModalVisible(true)}
                     onResetCatalog={catalog.confirmCatalogReset}
                     resetCatalogDisabled={catalog.catalogResetBusy || playerOpen || Boolean(activePlayerMedia) || catalog.folderBusy}
                     resetCatalogMessage={catalog.catalogResetMessage}
@@ -849,6 +852,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   folderRoots={catalog.folderIndex.roots}
                   onPlayMedia={(item, queue) => openPlayer(item, undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
                   onOpenMetadata={items => metadata.openMetadata(items)}
+                  onOpenProviderSettings={() => metadata.setProviderModalVisible(true)}
                   metadataRecords={metadata.metadataSnapshot.state.records}
                 />
               </ThumbnailVisibilityViewport>
@@ -1095,6 +1099,16 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               secondary={secondary}
               accent={accent}
               onClose={() => metadata.setMetadataTarget(null)}
+            />
+          </ErrorBoundary>
+          <ErrorBoundary dark={dark} title="数据源设置遇到问题" actionLabel="关闭" onRecover={() => metadata.setProviderModalVisible(false)}>
+            <MetadataProviderModal
+              visible={metadata.providerModalVisible}
+              dark={dark}
+              foreground={foreground}
+              secondary={secondary}
+              accent={accent}
+              onClose={() => metadata.setProviderModalVisible(false)}
             />
           </ErrorBoundary>
         </View>

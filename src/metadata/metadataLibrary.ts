@@ -200,6 +200,37 @@ export function allowedBangumiPosterUrl(value: string | null): string | null {
   }
 }
 
+export function allowedMetadataImageUrl(
+  value: string | null,
+  customImageBaseUrl?: string | null,
+): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return null;
+    if (
+      url.hostname === 'lain.bgm.tv' ||
+      url.hostname === 'image.tmdb.org' ||
+      url.hostname === 'media.themoviedb.org'
+    ) {
+      return url.toString();
+    }
+    if (customImageBaseUrl) {
+      try {
+        const customUrl = new URL(customImageBaseUrl);
+        if (customUrl.protocol === 'https:' && customUrl.hostname && url.hostname === customUrl.hostname) {
+          return url.toString();
+        }
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function isSeriesSuitable(media: ImportedMedia, subject: AnimeSubject, manual: boolean): boolean {
   const parsed = parseAnimeFilename(media.name);
   if (!parsed.title.trim()) return false;

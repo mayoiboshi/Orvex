@@ -67,6 +67,8 @@ export function SettingsPage({
   metadataSnapshot,
   metadataReady,
   metadataInitError,
+  metadataProviderSummary,
+  onOpenMetadataProviders,
   onRetryMetadataInitialization,
   onAutomaticMetadataChange,
   onRetryMetadata,
@@ -102,6 +104,8 @@ export function SettingsPage({
   metadataSnapshot: MetadataControllerSnapshot;
   metadataReady: boolean;
   metadataInitError: string;
+  metadataProviderSummary?: string;
+  onOpenMetadataProviders?: () => void;
   onRetryMetadataInitialization: () => void;
   onAutomaticMetadataChange: (enabled: boolean) => void;
   onRetryMetadata: () => void;
@@ -137,6 +141,8 @@ export function SettingsPage({
           metadataSnapshot={metadataSnapshot}
           metadataReady={metadataReady}
           metadataInitError={metadataInitError}
+          metadataProviderSummary={metadataProviderSummary}
+          onOpenMetadataProviders={onOpenMetadataProviders}
           resetCatalogDisabled={resetCatalogDisabled}
           resetCatalogMessage={resetCatalogMessage}
           licenseCount={licenseEntries.length}
@@ -275,6 +281,7 @@ export function SettingsPage({
                 snapshot={metadataSnapshot}
                 ready={metadataReady}
                 initializationError={metadataInitError}
+                providerSummary={metadataProviderSummary}
                 dark={dark}
                 foreground={foreground}
                 secondary={secondary}
@@ -282,6 +289,7 @@ export function SettingsPage({
                 onAutomaticChange={onAutomaticMetadataChange}
                 onRetry={onRetryMetadata}
                 onRetryInitialization={onRetryMetadataInitialization}
+                onOpenProviderSettings={onOpenMetadataProviders}
               />
             </View>
           </SettingsGroup>
