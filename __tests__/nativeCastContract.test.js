@@ -1,0 +1,82 @@
+const fs = require('fs');
+const path = require('path');
+
+const repoRoot = path.resolve(__dirname, '..');
+
+function readRepoFile(relativePath) {
+  return fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+}
+
+describe('Native DLNA casting architecture & protocol contract', () => {
+  it('declares NSLocalNetworkUsageDescription in Info.plist without requiring multicast entitlement', () => {
+    const plist = readRepoFile('ios/OrvexRN/Info.plist');
+    expect(plist).toContain('<key>NSLocalNetworkUsageDescription</key>');
+    expect(plist).not.toContain('com.apple.developer.networking.multicast');
+  });
+
+  it('keeps zero @implementation blocks inside Cast headers and registers all .mm files in Xcode project', () => {
+    const castDir = path.join(repoRoot, 'ios/OrvexRN/Cast');
+    const headers = fs.readdirSync(castDir).filter(file => file.endsWith('.h'));
+    expect(headers.length).toBeGreaterThanOrEqual(5);
+    for (const h of headers) {
+      const content = fs.readFileSync(path.join(castDir, h), 'utf8');
+      expect(content).not.toContain('@implementation');
+    }
+
+    const pbxproj = readRepoFile('ios/OrvexRN.xcodeproj/project.pbxproj');
+    for (const src of [
+      'OrvexCastTypes.mm',
+      'OrvexLocalMediaServer.mm',
+      'OrvexDLNAClient.mm',
+      'OrvexDLNADiscovery.mm',
+      'OrvexDLNACastManager.mm',
+      'OrvexDLNACastBridge.mm',
+      'RCTOrvexVLCPlayer+Cast.mm',
+    ]) {
+      expect(pbxproj).toContain(`${src} in Sources`);
+    }
+  });
+
+  it('enforces HTTP 206 Partial Content, 416 handling, token isolation, and traversal protection in OrvexLocalMediaServer', () => {
+    const server = readRepoFile('ios/OrvexRN/Cast/OrvexLocalMediaServer.mm');
+    expect(server).toContain('HTTP/1.1 206 Partial Content');
+    expect(server).toContain('Range Not Satisfiable');
+    expect(server).toContain('containsString:@".."');
+    expect(server).toContain('generateRandomHexToken');
+    expect(server).toContain('SecRandomCopyBytes');
+    expect(server).toContain('subtitle.srt');
+  });
+
+  it('uses unicast discovery without sending to SSDP multicast 239.255.255.250 by default and reserves multicast hook', () => {
+    const discovery = readRepoFile('ios/OrvexRN/Cast/OrvexDLNADiscovery.mm');
+    expect(discovery).toContain('OrvexDLNAUnicastDiscovery');
+    expect(discovery).toContain('OrvexDLNAMulticastDiscovery');
+    expect(discovery).toContain('probeManualHost:');
+    expect(discovery).not.toContain('239.255.255.250');
+  });
+
+  it('implements XML-escaped DIDL-Lite, subtitle extension headers, SOAP actions, and REL_TIME in OrvexDLNAClient', () => {
+    const client = readRepoFile('ios/OrvexRN/Cast/OrvexDLNAClient.mm');
+    const types = readRepoFile('ios/OrvexRN/Cast/OrvexCastTypes.mm');
+    expect(types).toContain('DIDL-Lite');
+    expect(types).toContain('sec:CaptionInfoEx');
+    expect(types).toContain('pv:subtitleFileUri');
+    expect(types).toContain('OrvexEscapeXML');
+    expect(client).toContain('SetAVTransportURI');
+    expect(client).toContain('GetPositionInfo');
+    expect(client).toContain('GetTransportInfo');
+    expect(client).toContain('<Unit>REL_TIME</Unit>');
+    expect(client).toContain('RenderingControl:1');
+  });
+
+  it('retains and releases independent security-scoped leases in OrvexDLNACastManager and coordinates with Danmaku and PiP', () => {
+    const manager = readRepoFile('ios/OrvexRN/Cast/OrvexDLNACastManager.mm');
+    const danmakuPlayer = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm');
+    const controls = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+ControlsAndPresentation.mm');
+    expect(manager).toContain('cleanupActiveMediaSessionResources');
+    expect(manager).toContain('_mediaScope = nil');
+    expect(manager).toContain('onRemoteNaturalEnd');
+    expect(danmakuPlayer).toContain('!_castActive');
+    expect(controls).toContain('!_castActive');
+  });
+});

@@ -60,6 +60,13 @@
 		DD1100040000000000000004 /* OrvexDanmakuHeatmapView.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200040000000000000004 /* OrvexDanmakuHeatmapView.mm */; };
 		DD1100050000000000000005 /* OrvexDanmakuBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200050000000000000005 /* OrvexDanmakuBridge.mm */; };
 		DD1100060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm */; };
+		CC1100010000000000000001 /* OrvexCastTypes.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200010000000000000001 /* OrvexCastTypes.mm */; };
+		CC1100020000000000000002 /* OrvexLocalMediaServer.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200020000000000000002 /* OrvexLocalMediaServer.mm */; };
+		CC1100030000000000000003 /* OrvexDLNAClient.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200030000000000000003 /* OrvexDLNAClient.mm */; };
+		CC1100040000000000000004 /* OrvexDLNADiscovery.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200040000000000000004 /* OrvexDLNADiscovery.mm */; };
+		CC1100050000000000000005 /* OrvexDLNACastManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200050000000000000005 /* OrvexDLNACastManager.mm */; };
+		CC1100060000000000000006 /* OrvexDLNACastBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200060000000000000006 /* OrvexDLNACastBridge.mm */; };
+		CC1100070000000000000007 /* RCTOrvexVLCPlayer+Cast.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200070000000000000007 /* RCTOrvexVLCPlayer+Cast.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -147,6 +154,13 @@
 		DD2200040000000000000004 /* OrvexDanmakuHeatmapView.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuHeatmapView.mm; path = OrvexRN/Danmaku/OrvexDanmakuHeatmapView.mm; sourceTree = "<group>"; };
 		DD2200050000000000000005 /* OrvexDanmakuBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuBridge.mm; path = OrvexRN/Danmaku/OrvexDanmakuBridge.mm; sourceTree = "<group>"; };
 		DD2200060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Danmaku.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm"; sourceTree = "<group>"; };
+		CC2200010000000000000001 /* OrvexCastTypes.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexCastTypes.mm; path = OrvexRN/Cast/OrvexCastTypes.mm; sourceTree = "<group>"; };
+		CC2200020000000000000002 /* OrvexLocalMediaServer.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexLocalMediaServer.mm; path = OrvexRN/Cast/OrvexLocalMediaServer.mm; sourceTree = "<group>"; };
+		CC2200030000000000000003 /* OrvexDLNAClient.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDLNAClient.mm; path = OrvexRN/Cast/OrvexDLNAClient.mm; sourceTree = "<group>"; };
+		CC2200040000000000000004 /* OrvexDLNADiscovery.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDLNADiscovery.mm; path = OrvexRN/Cast/OrvexDLNADiscovery.mm; sourceTree = "<group>"; };
+		CC2200050000000000000005 /* OrvexDLNACastManager.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDLNACastManager.mm; path = OrvexRN/Cast/OrvexDLNACastManager.mm; sourceTree = "<group>"; };
+		CC2200060000000000000006 /* OrvexDLNACastBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDLNACastBridge.mm; path = OrvexRN/Cast/OrvexDLNACastBridge.mm; sourceTree = "<group>"; };
+		CC2200070000000000000007 /* RCTOrvexVLCPlayer+Cast.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Cast.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Cast.mm"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -228,6 +242,13 @@
 				DD2200040000000000000004 /* OrvexDanmakuHeatmapView.mm */,
 				DD2200050000000000000005 /* OrvexDanmakuBridge.mm */,
 				DD2200060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm */,
+				CC2200010000000000000001 /* OrvexCastTypes.mm */,
+				CC2200020000000000000002 /* OrvexLocalMediaServer.mm */,
+				CC2200030000000000000003 /* OrvexDLNAClient.mm */,
+				CC2200040000000000000004 /* OrvexDLNADiscovery.mm */,
+				CC2200050000000000000005 /* OrvexDLNACastManager.mm */,
+				CC2200060000000000000006 /* OrvexDLNACastBridge.mm */,
+				CC2200070000000000000007 /* RCTOrvexVLCPlayer+Cast.mm */,
 				0325E075170D730E0549D266 /* OrvexModernProductionMediaParse.mm */,
 				D80917625072EEF9124F9740 /* OrvexModernProductionTracks.mm */,
 				F7EF730806416E30A4BFCD84 /* OrvexModernProductionTrackCommands.mm */,
@@ -562,6 +583,13 @@
 				DD1100040000000000000004 /* OrvexDanmakuHeatmapView.mm in Sources */,
 				DD1100050000000000000005 /* OrvexDanmakuBridge.mm in Sources */,
 				DD1100060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm in Sources */,
+				CC1100010000000000000001 /* OrvexCastTypes.mm in Sources */,
+				CC1100020000000000000002 /* OrvexLocalMediaServer.mm in Sources */,
+				CC1100030000000000000003 /* OrvexDLNAClient.mm in Sources */,
+				CC1100040000000000000004 /* OrvexDLNADiscovery.mm in Sources */,
+				CC1100050000000000000005 /* OrvexDLNACastManager.mm in Sources */,
+				CC1100060000000000000006 /* OrvexDLNACastBridge.mm in Sources */,
+				CC1100070000000000000007 /* RCTOrvexVLCPlayer+Cast.mm in Sources */,
 				717C3428394552353D529B28 /* OrvexModernProductionMediaParse.mm in Sources */,
 				FDB07F086CAC15F99E5F7103 /* OrvexModernProductionTracks.mm in Sources */,
 				466BC52C0A8565889EE56598 /* OrvexModernProductionTrackCommands.mm in Sources */,

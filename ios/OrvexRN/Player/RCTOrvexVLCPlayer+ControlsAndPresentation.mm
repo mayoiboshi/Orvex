@@ -81,6 +81,8 @@ using namespace facebook::react;
   _speedGlass = [self overlayButton:@"1×" symbol:nil action:@selector(showSpeedPopover) button:&_speedButton];
   _subtitleGlass = [self overlayButton:@"字幕" symbol:@"captions.bubble" action:@selector(showSubtitlePopover) button:NULL];
   _danmakuGlass = [self overlayButton:@"弹幕" symbol:@"bubble.left.and.bubble.right" action:@selector(showDanmakuPopover) button:&_danmakuButton];
+  _castGlass = [self overlayButton:@"投屏" symbol:@"tv.badge.wifi" action:@selector(showCastPopover) button:&_castButton];
+  _castButton.accessibilityIdentifier = @"player-dlna-cast";
   UILongPressGestureRecognizer *danmakuQuickLP = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(toggleDanmakuQuick:)];
   danmakuQuickLP.minimumPressDuration = 0.4;
   [_danmakuButton addGestureRecognizer:danmakuQuickLP];
@@ -108,12 +110,12 @@ using namespace facebook::react;
   [_portraitProgressTrack addSubview:_portraitProgressFill];
   [self addSubview:_portraitProgressTrack];
   _overlayGlasses = @[_lockGlass, _pickGlass, _playGlass, _fullscreenGlass, _episodesGlass, _previousGlass, _nextGlass,
-    _backGlass, _forwardGlass, _speedGlass, _danmakuGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
+    _backGlass, _forwardGlass, _speedGlass, _danmakuGlass, _castGlass, _subtitleGlass, _audioGlass, _settingsGlass, _fitGlass,
     _portraitReturnGlass, _portraitMoreGlass];
   UIImageSymbolConfiguration *coreConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
   UIImageSymbolConfiguration *playConfig = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
   UIImageSymbolConfiguration *utilityConfig = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
-  for (UIVisualEffectView *glass in @[_lockGlass, _pickGlass, _fullscreenGlass, _fitGlass, _portraitReturnGlass, _portraitMoreGlass]) {
+  for (UIVisualEffectView *glass in @[_lockGlass, _pickGlass, _fullscreenGlass, _fitGlass, _castGlass, _portraitReturnGlass, _portraitMoreGlass]) {
     UIButton *btn = (UIButton *)glass.contentView.subviews.firstObject;
     if ([btn isKindOfClass:UIButton.class]) [btn setPreferredSymbolConfiguration:coreConfig forImageInState:UIControlStateNormal];
   }
@@ -419,6 +421,18 @@ using namespace facebook::react;
   }
   [self refreshNativePiPButton];
 #endif
+  _castGlass.hidden = _controlsLocked || _episodePickerOverlay != nil || _player.media == nil;
+  _castButton.enabled = _player.media != nil;
+  if (!_castGlass.hidden) {
+    BOOL pipVisible = !_pipGlass.hidden;
+    if (portrait) {
+      CGFloat castX = pipVisible ? MAX(0, w - 156) : MAX(0, w - 104);
+      _castGlass.frame = CGRectMake(castX, 8, 44, 44);
+    } else {
+      CGFloat castX = _isFullscreen ? (pipVisible ? w - 160 : w - 108) : (pipVisible ? w - 212 : w - 160);
+      _castGlass.frame = CGRectMake(castX, pipTopY, 44, 44);
+    }
+  }
 }
 
 #if ORVEX_NATIVE_PIP_DRAWABLE
@@ -426,7 +440,7 @@ using namespace facebook::react;
 {
   OrvexNativePiPDrawable *drawable = [_videoView isKindOfClass:OrvexNativePiPDrawable.class]
       ? (OrvexNativePiPDrawable *)_videoView : nil;
-  BOOL allowed = _playerVisible && !_controlsLocked && _player.media != nil &&
+  BOOL allowed = _playerVisible && !_controlsLocked && _player.media != nil && !_castActive &&
       !_isExitingFullscreen && _episodePickerOverlay == nil && _controlPopover == nil &&
       !_portraitSettingsOpen && _documentPickerPurpose == OrvexDocumentPickerPurposeNone;
   BOOL show = allowed && drawable != nil && drawable.pipReady && !drawable.pipActive;
@@ -547,9 +561,12 @@ using namespace facebook::react;
 
 - (void)updatePlaybackIcon
 {
+  BOOL effectivePlaying = _castActive
+      ? ([OrvexDLNACastManager sharedManager].state == OrvexDLNACastStatePlaying)
+      : _player.isPlaying;
   [_playButton setTitle:nil forState:UIControlStateNormal];
-  [_playButton setImage:[UIImage systemImageNamed:_player.isPlaying ? @"pause.fill" : @"play.fill"] forState:UIControlStateNormal];
-  _playButton.accessibilityLabel = _player.isPlaying ? @"暂停" : @"播放";
+  [_playButton setImage:[UIImage systemImageNamed:effectivePlaying ? @"pause.fill" : @"play.fill"] forState:UIControlStateNormal];
+  _playButton.accessibilityLabel = effectivePlaying ? @"暂停" : @"播放";
 #if ORVEX_NATIVE_PIP_DRAWABLE
   BOOL playingNow = _player.isPlaying;
   if (_pipLastObservedPlaying != playingNow) {
@@ -683,6 +700,14 @@ using namespace facebook::react;
     _videoView.frame = self.bounds;
     _controlsContainer.frame = self.bounds;
     [self bringSubviewToFront:_videoView];
+    if (_danmakuOverlayView != nil && !_danmakuOverlayView.hidden) {
+      _danmakuOverlayView.frame = self.bounds;
+      [self bringSubviewToFront:_danmakuOverlayView];
+    }
+    if (_castRemoteOverlayView != nil && !_castRemoteOverlayView.hidden) {
+      _castRemoteOverlayView.frame = self.bounds;
+      [self bringSubviewToFront:_castRemoteOverlayView];
+    }
     [self bringSubviewToFront:_controlsContainer];
     [self bringSubviewToFront:_portraitProgressTrack];
     if (_controlPopover != nil) [self bringSubviewToFront:_controlPopover];
@@ -823,12 +848,15 @@ using namespace facebook::react;
   _fullscreenConstraints = nil;
   [_videoView removeFromSuperview];
   [_danmakuOverlayView removeFromSuperview];
+  [_castRemoteOverlayView removeFromSuperview];
   [_controlsContainer removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = NO;
   _danmakuOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
+  _castRemoteOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = NO;
   [host addSubview:_videoView];
   if (_danmakuOverlayView != nil) [host addSubview:_danmakuOverlayView];
+  if (_castRemoteOverlayView != nil) [host addSubview:_castRemoteOverlayView];
   [host addSubview:_controlsContainer];
   UILayoutGuide *safeArea = host.safeAreaLayoutGuide;
   NSMutableArray<NSLayoutConstraint *> *constraints = [@[
@@ -847,6 +875,14 @@ using namespace facebook::react;
       [_danmakuOverlayView.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
       [_danmakuOverlayView.topAnchor constraintEqualToAnchor:safeArea.topAnchor],
       [_danmakuOverlayView.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
+    ]];
+  }
+  if (_castRemoteOverlayView != nil) {
+    [constraints addObjectsFromArray:@[
+      [_castRemoteOverlayView.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
+      [_castRemoteOverlayView.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
+      [_castRemoteOverlayView.topAnchor constraintEqualToAnchor:host.topAnchor],
+      [_castRemoteOverlayView.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
     ]];
   }
   _fullscreenConstraints = constraints;
@@ -893,16 +929,20 @@ using namespace facebook::react;
   _fullscreenTapRecognizer = nil;
   [_videoView removeFromSuperview];
   [_danmakuOverlayView removeFromSuperview];
+  [_castRemoteOverlayView removeFromSuperview];
   [_controlsContainer removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = YES;
   _danmakuOverlayView.translatesAutoresizingMaskIntoConstraints = YES;
+  _castRemoteOverlayView.translatesAutoresizingMaskIntoConstraints = YES;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = YES;
   _videoView.transform = CGAffineTransformIdentity;
   _videoView.frame = self.bounds;
   _danmakuOverlayView.frame = self.bounds;
+  _castRemoteOverlayView.frame = self.bounds;
   _controlsContainer.frame = self.bounds;
   [self addSubview:_videoView];
   if (_danmakuOverlayView != nil) [self addSubview:_danmakuOverlayView];
+  if (_castRemoteOverlayView != nil) [self addSubview:_castRemoteOverlayView];
   [self addSubview:_controlsContainer];
   [self syncDanmakuPlaybackForceSeek:NO];
   [self layoutVolumeFeedback];

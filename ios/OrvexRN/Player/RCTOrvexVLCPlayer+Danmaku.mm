@@ -184,14 +184,14 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
   BOOL inlinePortrait = [self usesPortraitChrome];
   [_danmakuOverlayView setCompactInline:(inlinePortrait || (!_isFullscreen && CGRectGetWidth(self.bounds) < 520))];
 
-  BOOL showOverlay = _playerVisible && _player.media != nil && !pipActive &&
+  BOOL showOverlay = _playerVisible && _player.media != nil && !pipActive && !_castActive &&
       prefs.enabled && !_portraitReturnAwaitingUIKit && _episodePickerOverlay == nil;
   _danmakuOverlayView.hidden = !showOverlay;
   if (!showOverlay) {
     [_danmakuOverlayView pauseRendering];
   }
 
-  BOOL hasHeatmapData = _danmakuTotalCount > 0 && _player.media.length.intValue > 0 && prefs.enabled;
+  BOOL hasHeatmapData = _danmakuTotalCount > 0 && _player.media.length.intValue > 0 && prefs.enabled && !_castActive;
   _danmakuHeatmapView.hidden = !hasHeatmapData || _controlsLocked || inlinePortrait || _episodePickerOverlay != nil;
   if (!_danmakuHeatmapView.hidden && _danmakuHeatmapView.superview != _controlsContainer) {
     [_controlsContainer insertSubview:_danmakuHeatmapView belowSubview:_timeline];

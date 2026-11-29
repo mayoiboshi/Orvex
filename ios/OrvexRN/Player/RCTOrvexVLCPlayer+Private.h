@@ -33,6 +33,8 @@
 #import "../Danmaku/OrvexDanmakuService.h"
 #import "../Danmaku/OrvexDanmakuOverlayView.h"
 #import "../Danmaku/OrvexDanmakuHeatmapView.h"
+#import "../Cast/OrvexCastTypes.h"
+#import "../Cast/OrvexDLNACastManager.h"
 
 @interface RCTOrvexVLCPlayer : RCTViewComponentView <RCTOrvexVLCPlayerViewProtocol, UIDocumentPickerDelegate,
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
@@ -333,6 +335,19 @@
   NSString *_danmakuPanelPage;
   NSInteger _danmakuTotalCount;
   BOOL _danmakuLoading;
+  UIVisualEffectView *_castGlass;
+  UIButton *_castButton;
+  UIView *_castRemoteOverlayView;
+  UILabel *_castRemoteTitleLabel;
+  UILabel *_castRemoteStatusLabel;
+  UILabel *_castRemoteVolumeLabel;
+  UISlider *_castRemoteVolumeSlider;
+  UIButton *_castRemotePlayButton;
+  BOOL _castActive;
+  NSInteger _castLastRemotePositionMs;
+  NSInteger _castLastRemoteDurationMs;
+  NSTimeInterval _castLastEventEmitAt;
+  NSURL *_castCurrentMediaURL;
 }
 
 @property (nonatomic, assign) BOOL portraitEdgeTransitionActive;
@@ -554,6 +569,23 @@
 - (BOOL)handleDanmakuControlCommand:(NSString *)type
                               value:(id)value
                           requestId:(NSString *)requestId;
+@end
+
+@interface RCTOrvexVLCPlayer (Cast)
+- (void)setupCastViews;
+- (void)showCastPopover;
+- (void)renderCastPanel;
+- (void)startCastingToDevice:(OrvexDLNADevice *)device;
+- (void)stopCastingAndRestoreLocal:(BOOL)resumeLocal;
+- (void)pushResolvedEpisodeWhileCastingWithURL:(NSURL *)url
+                                         scope:(OrvexFolderScope *)scope
+                               startPositionMs:(int)startPositionMs;
+- (void)updateCastUIState;
+- (void)handleCastStateNotification:(NSNotification *)notification;
+- (void)emitCastPlaybackEvent:(NSString *)type positionMs:(NSInteger)posMs durationMs:(NSInteger)durMs;
+- (BOOL)handleCastControlCommand:(NSString *)type
+                           value:(id)value
+                       requestId:(NSString *)requestId;
 @end
 
 @interface RCTOrvexVLCPlayer (Subtitles)
