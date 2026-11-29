@@ -23,8 +23,11 @@ export function PlayerAdvancedSheet({
   displayBrightness,
   tracks,
   controlStatus,
+  danmakuEnabled,
+  danmakuAreaRatio,
   onQueueSelect,
   onOpenChildSheet,
+  onOpenDanmakuSettings,
   onSendCommand,
   onOutputVolumeChange,
   onDisplayBrightnessChange,
@@ -43,8 +46,11 @@ export function PlayerAdvancedSheet({
   displayBrightness: number | null;
   tracks: PlayerTracksSnapshot | null;
   controlStatus: string;
+  danmakuEnabled?: boolean;
+  danmakuAreaRatio?: number;
   onQueueSelect: (index: number) => void;
   onOpenChildSheet: (target: 'subtitles' | 'queue') => void;
+  onOpenDanmakuSettings?: () => void;
   onSendCommand: (type: string, value: number | string | boolean) => boolean;
   onOutputVolumeChange: (value: number) => void;
   onDisplayBrightnessChange: (value: number) => void;
@@ -251,6 +257,84 @@ export function PlayerAdvancedSheet({
         />
         {tracks && !tracks.subtitleReady ? <Text style={[styles.bodyText, {color: secondary}]}>正在读取字幕…</Text> : null}
         {tracks?.subtitleReady && tracks.subtitles.length === 0 ? <Text style={[styles.bodyText, {color: secondary}]}>没有可用字幕</Text> : null}
+      </View>
+      <Text style={[styles.settingLabel, {color: secondary}]}>弹幕</Text>
+      <View testID="player-danmaku-controls" style={styles.playerOptionRow}>
+        <PlayerOption
+          label="弹幕开启"
+          selected={danmakuEnabled ?? true}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('danmakuEnabled', true)}
+        />
+        <PlayerOption
+          label="弹幕关闭"
+          selected={danmakuEnabled === false}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('danmakuEnabled', false)}
+        />
+        {(
+          [
+            {label: '1/4 屏', ratio: 0.25},
+            {label: '半屏', ratio: 0.5},
+            {label: '3/4 屏', ratio: 0.75},
+            {label: '全屏', ratio: 1.0},
+          ] as const
+        ).map(area => (
+          <PlayerOption
+            key={area.label}
+            label={area.label}
+            selected={Math.abs((danmakuAreaRatio ?? 0.5) - area.ratio) < 0.05}
+            disabled={!nativeGeneration}
+            foreground={foreground}
+            accent={accent}
+            onPress={() => onSendCommand('danmakuArea', area.ratio)}
+          />
+        ))}
+        <PlayerOption
+          label="-0.5s"
+          selected={false}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('danmakuOffsetDelta', -0.5)}
+        />
+        <PlayerOption
+          label="偏移归零"
+          selected={false}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('danmakuOffsetDelta', 0)}
+        />
+        <PlayerOption
+          label="+0.5s"
+          selected={false}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('danmakuOffsetDelta', 0.5)}
+        />
+        <PlayerOption
+          label="导入本地 XML/JSON…"
+          selected={false}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('danmakuPickLocal', '')}
+        />
+        {onOpenDanmakuSettings ? (
+          <PlayerOption
+            label="弹幕与屏蔽词设置…"
+            selected={false}
+            foreground={foreground}
+            accent={accent}
+            onPress={onOpenDanmakuSettings}
+          />
+        ) : null}
       </View>
       <Text testID="player-control-status" accessibilityLiveRegion="polite" style={[styles.bodyText, {color: secondary}]}>
         {controlStatus || (tracks ? '轨道列表来自当前 VLC 会话。' : '正在读取当前会话的音轨与字幕…')}

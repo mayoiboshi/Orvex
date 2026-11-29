@@ -54,6 +54,12 @@
 		D70F2D12CCB9D9C14CB048BF /* RCTOrvexVLCPlayer+Enhancements.mm in Sources */ = {isa = PBXBuildFile; fileRef = 020284A675FF3E144F5A4BA1 /* RCTOrvexVLCPlayer+Enhancements.mm */; };
 		6E17528CFC36162140692B60 /* RCTOrvexVLCPlayer+SubtitlePanel.mm in Sources */ = {isa = PBXBuildFile; fileRef = 014816C2B6A54676528E7CC5 /* RCTOrvexVLCPlayer+SubtitlePanel.mm */; };
 		012B5F850201A9C3A65965BB /* RCTOrvexVLCPlayer+Subtitles.mm in Sources */ = {isa = PBXBuildFile; fileRef = 46B664F84E459F2256C0998B /* RCTOrvexVLCPlayer+Subtitles.mm */; };
+		DD1100010000000000000001 /* OrvexDanmakuTypes.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200010000000000000001 /* OrvexDanmakuTypes.mm */; };
+		DD1100020000000000000002 /* OrvexDanmakuService.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200020000000000000002 /* OrvexDanmakuService.mm */; };
+		DD1100030000000000000003 /* OrvexDanmakuOverlayView.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200030000000000000003 /* OrvexDanmakuOverlayView.mm */; };
+		DD1100040000000000000004 /* OrvexDanmakuHeatmapView.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200040000000000000004 /* OrvexDanmakuHeatmapView.mm */; };
+		DD1100050000000000000005 /* OrvexDanmakuBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200050000000000000005 /* OrvexDanmakuBridge.mm */; };
+		DD1100060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm in Sources */ = {isa = PBXBuildFile; fileRef = DD2200060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -135,6 +141,12 @@
 		020284A675FF3E144F5A4BA1 /* RCTOrvexVLCPlayer+Enhancements.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Enhancements.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Enhancements.mm"; sourceTree = "<group>"; };
 		014816C2B6A54676528E7CC5 /* RCTOrvexVLCPlayer+SubtitlePanel.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+SubtitlePanel.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+SubtitlePanel.mm"; sourceTree = "<group>"; };
 		46B664F84E459F2256C0998B /* RCTOrvexVLCPlayer+Subtitles.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Subtitles.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm"; sourceTree = "<group>"; };
+		DD2200010000000000000001 /* OrvexDanmakuTypes.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuTypes.mm; path = OrvexRN/Danmaku/OrvexDanmakuTypes.mm; sourceTree = "<group>"; };
+		DD2200020000000000000002 /* OrvexDanmakuService.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuService.mm; path = OrvexRN/Danmaku/OrvexDanmakuService.mm; sourceTree = "<group>"; };
+		DD2200030000000000000003 /* OrvexDanmakuOverlayView.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuOverlayView.mm; path = OrvexRN/Danmaku/OrvexDanmakuOverlayView.mm; sourceTree = "<group>"; };
+		DD2200040000000000000004 /* OrvexDanmakuHeatmapView.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuHeatmapView.mm; path = OrvexRN/Danmaku/OrvexDanmakuHeatmapView.mm; sourceTree = "<group>"; };
+		DD2200050000000000000005 /* OrvexDanmakuBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDanmakuBridge.mm; path = OrvexRN/Danmaku/OrvexDanmakuBridge.mm; sourceTree = "<group>"; };
+		DD2200060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = "RCTOrvexVLCPlayer+Danmaku.mm"; path = "OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -210,6 +222,12 @@
 				020284A675FF3E144F5A4BA1 /* RCTOrvexVLCPlayer+Enhancements.mm */,
 				014816C2B6A54676528E7CC5 /* RCTOrvexVLCPlayer+SubtitlePanel.mm */,
 				46B664F84E459F2256C0998B /* RCTOrvexVLCPlayer+Subtitles.mm */,
+				DD2200010000000000000001 /* OrvexDanmakuTypes.mm */,
+				DD2200020000000000000002 /* OrvexDanmakuService.mm */,
+				DD2200030000000000000003 /* OrvexDanmakuOverlayView.mm */,
+				DD2200040000000000000004 /* OrvexDanmakuHeatmapView.mm */,
+				DD2200050000000000000005 /* OrvexDanmakuBridge.mm */,
+				DD2200060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm */,
 				0325E075170D730E0549D266 /* OrvexModernProductionMediaParse.mm */,
 				D80917625072EEF9124F9740 /* OrvexModernProductionTracks.mm */,
 				F7EF730806416E30A4BFCD84 /* OrvexModernProductionTrackCommands.mm */,
@@ -538,6 +556,12 @@
 				D70F2D12CCB9D9C14CB048BF /* RCTOrvexVLCPlayer+Enhancements.mm in Sources */,
 				6E17528CFC36162140692B60 /* RCTOrvexVLCPlayer+SubtitlePanel.mm in Sources */,
 				012B5F850201A9C3A65965BB /* RCTOrvexVLCPlayer+Subtitles.mm in Sources */,
+				DD1100010000000000000001 /* OrvexDanmakuTypes.mm in Sources */,
+				DD1100020000000000000002 /* OrvexDanmakuService.mm in Sources */,
+				DD1100030000000000000003 /* OrvexDanmakuOverlayView.mm in Sources */,
+				DD1100040000000000000004 /* OrvexDanmakuHeatmapView.mm in Sources */,
+				DD1100050000000000000005 /* OrvexDanmakuBridge.mm in Sources */,
+				DD1100060000000000000006 /* RCTOrvexVLCPlayer+Danmaku.mm in Sources */,
 				717C3428394552353D529B28 /* OrvexModernProductionMediaParse.mm in Sources */,
 				FDB07F086CAC15F99E5F7103 /* OrvexModernProductionTracks.mm in Sources */,
 				466BC52C0A8565889EE56598 /* OrvexModernProductionTrackCommands.mm in Sources */,

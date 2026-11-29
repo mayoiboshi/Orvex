@@ -60,6 +60,10 @@ export type PlayerPageProps = {
   request: PlayerPlaybackRequest | null;
   reduceTransparency: boolean;
   opaqueColor: string;
+  danmakuEnabled?: boolean;
+  danmakuAreaRatio?: number;
+  onOpenDanmakuSettings?: () => void;
+  onRefreshDanmakuState?: () => void;
   onQueueSelect: (index: number) => void;
   onBrowseOpen: (media: ImportedMedia, queue?: ImportedMedia[], queueIndex?: number, queueKind?: 'folder-directory' | 'collection') => void;
   onAutoMiniWindowChange: (enabled: boolean) => void;
@@ -85,6 +89,10 @@ export function PlayerPage({
   miniTransportRequest,
   reduceTransparency,
   opaqueColor,
+  danmakuEnabled,
+  danmakuAreaRatio,
+  onOpenDanmakuSettings,
+  onRefreshDanmakuState,
   onQueueSelect,
   onBrowseOpen,
   onAutoMiniWindowChange,
@@ -785,6 +793,16 @@ export function PlayerPage({
         setControlStatus('正在后台生成 AI 字幕…');
       } else if (event.controlType === 'aiCancel') {
         setControlStatus('已请求取消 AI 字幕生成');
+      } else if (event.controlType === 'danmakuEnabled') {
+        setControlStatus(event.controlValue === 'false' ? '已关闭弹幕' : '已开启弹幕');
+        onRefreshDanmakuState?.();
+      } else if (event.controlType === 'danmakuArea') {
+        setControlStatus('已更新弹幕显示区域');
+        onRefreshDanmakuState?.();
+      } else if (event.controlType === 'danmakuOffsetDelta') {
+        setControlStatus(`弹幕时间偏移：${event.controlValue || '0.0'}s`);
+      } else if (event.controlType === 'danmakuPickLocal') {
+        setControlStatus('请选择本地 XML 或 JSON 弹幕文件');
       } else {
         setControlStatus('VLC 已应用');
       }
@@ -881,8 +899,11 @@ export function PlayerPage({
                 displayBrightness={displayBrightness}
                 tracks={tracks}
                 controlStatus={controlStatus}
+                danmakuEnabled={danmakuEnabled}
+                danmakuAreaRatio={danmakuAreaRatio}
                 onQueueSelect={onQueueSelect}
                 onOpenChildSheet={openChildSheet}
+                onOpenDanmakuSettings={onOpenDanmakuSettings}
                 onSendCommand={sendCommand}
                 onOutputVolumeChange={setOutputVolume}
                 onDisplayBrightnessChange={setDisplayBrightness}
