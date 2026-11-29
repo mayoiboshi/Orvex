@@ -1,0 +1,31 @@
+schema: spec-driven
+
+context: |
+  Language: Simplified Chinese
+  All artifacts must be written in Simplified Chinese.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  - Platform baseline: iOS/iPadOS 26+ only (`dev.orvex.orvex.rn`), React Native 0.88.1 New Architecture (Fabric), TypeScript, Objective-C++ / Swift native views & modules.
+  - Media & AI engines: custom `VLCKit 4.x` (`local_pods/VLCKit`), `WhisperCpp` (Metal + Silero VAD), symbol-isolated `LlamaCpp`, native `OrvexNativePiPDrawable`, and native 120Hz `CADisplayLink` Danmaku engine (`OrvexDanmakuOverlayView`).
+  - Visual & engineering guardrails: Apple native Liquid Glass (`UIGlassEffect` / `OrvexGlassSurface`) for navigation and floating chrome only, solid surfaces for media content, Reduce Transparency high-contrast fallback, `App.tsx` kept under 1200 lines, zero `@implementation` blocks in `.h` headers, verification via `make check` (`tsc`, `eslint`, Jest, `git diff --check`) and `xcodebuild` for native changes.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
