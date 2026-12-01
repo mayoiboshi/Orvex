@@ -113,6 +113,7 @@ PODS:
   - hermes-engine (260318099.0.5):
     - hermes-engine/Pre-built (= 260318099.0.5)
   - hermes-engine/Pre-built (260318099.0.5)
+  - LibTorrent (2.0.11)
   - LlamaCpp (1.0.0)
   - RCT-Folly (2024.11.18.00):
     - RCT-Folly/Default (= 2024.11.18.00)
@@ -1988,6 +1989,7 @@ DEPENDENCIES:
   - fmt (from `build/rndeps-facades/fmt`)
   - glog (from `build/rndeps-facades/glog`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
+  - LibTorrent (from `../local_pods/LibTorrent`)
   - LlamaCpp (from `../local_pods/LlamaCpp`)
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
   - RCTDeprecation (from `build/rncore-facades/RCTDeprecation`)
@@ -2116,6 +2118,8 @@ EXTERNAL SOURCES:
   hermes-engine:
     :podspec: "../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v260318099.0.5
+  LibTorrent:
+    :path: "../local_pods/LibTorrent"
   LlamaCpp:
     :path: "../local_pods/LlamaCpp"
   RCT-Folly:
@@ -2306,6 +2310,7 @@ SPEC CHECKSUMS:
   fmt: ba0886e864ebb21d14c98b2e12e164b8002f5b93
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   hermes-engine: 79484fc4e58f328d01b9339ef899ca633d3702ee
+  LibTorrent: dd300b64ea574f31ede7f5e443e73df5553c6493
   LlamaCpp: 5a723e4ebc69a7dd8a2516270d9cd6b21759bdb9
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: c62b9b3fbf0d26b76755f3ebd1c913a4fb469dde
@@ -2391,6 +2396,6 @@ SPEC CHECKSUMS:
   WhisperCpp: cd051f6717c1fa83bb599bee09146ad37cb0ee58
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: fa589a682a50cf5a06e48969ca503cd743fe7eb1
+PODFILE CHECKSUM: b4ab18216d4be27acf77fa39fa22f188cec1b896
 
 COCOAPODS: 1.17.0

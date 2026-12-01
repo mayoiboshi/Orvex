@@ -6,11 +6,12 @@ import {OrvexSymbol} from '../native/OrvexSymbol';
 import {getOrvexTheme} from '../ui/designTokens';
 import {styles} from '../ui/styles';
 
-export type Tab = 'home' | 'library' | 'history' | 'settings';
+export type Tab = 'home' | 'library' | 'explore' | 'history' | 'settings';
 
 export const APP_TABS: {id: Tab; label: string; icon: string; selectedIcon: string}[] = [
   {id: 'home', label: '首页', icon: 'house', selectedIcon: 'house.fill'},
   {id: 'library', label: '媒体库', icon: 'play.rectangle.on.rectangle', selectedIcon: 'play.rectangle.on.rectangle.fill'},
+  {id: 'explore', label: '探索', icon: 'safari', selectedIcon: 'safari.fill'},
   {id: 'history', label: '播放记录', icon: 'clock.arrow.circlepath', selectedIcon: 'clock.arrow.circlepath'},
   {id: 'settings', label: '设置', icon: 'gearshape', selectedIcon: 'gearshape.fill'},
 ];

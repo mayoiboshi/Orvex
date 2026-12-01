@@ -71,6 +71,7 @@ yarn-error.log
 /local_pods/VLCKit/VLCKit.xcframework/
 /local_pods/WhisperCpp/whisper.xcframework/
 /local_pods/LlamaCpp/llama.xcframework/
+/local_pods/LibTorrent/orvex_libtorrent.xcframework/
 
 # Yarn
 .yarn/*

@@ -77,6 +77,7 @@ export function WorkDetailPage({
   onPlayMedia,
   onOpenMetadata,
   onOpenProviderSettings,
+  onSearchResources,
 }: {
   work: AnimeLibraryWork;
   metadataRecords: Record<string, AnimeMetadataRecord>;
@@ -91,6 +92,7 @@ export function WorkDetailPage({
   onPlayMedia: (media: ImportedMedia, queue?: ImportedMedia[]) => void;
   onOpenMetadata: (media: ImportedMedia[]) => void;
   onOpenProviderSettings?: () => void;
+  onSearchResources?: (title: string) => void;
 }) {
   const {width} = useWindowDimensions();
   const theme = getOrvexTheme(dark);
@@ -377,6 +379,26 @@ export function WorkDetailPage({
                     importantForAccessibility="no"
                     symbolName="arrow.clockwise"
                     pointSize={17}
+                    weight={2}
+                    tintHex={foreground}
+                    style={detailStyles.actionCircleGlyph}
+                  />
+                </Pressable>
+              ) : null}
+              {onSearchResources ? (
+                <Pressable
+                  testID="work-search-resources-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="搜索资源"
+                  onPress={() => onSearchResources(work.title)}
+                  style={[detailStyles.actionCircle, !dark && detailStyles.actionCircleLight]}
+                >
+                  <OrvexGlassSurface style={StyleSheet.absoluteFill} />
+                  <OrvexSymbol
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                    symbolName="magnifyingglass"
+                    pointSize={18}
                     weight={2}
                     tintHex={foreground}
                     style={detailStyles.actionCircleGlyph}

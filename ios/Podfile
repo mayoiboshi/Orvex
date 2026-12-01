@@ -25,6 +25,7 @@ target 'OrvexRN' do
   pod 'VLCKit', :path => '../local_pods/VLCKit'
   pod 'WhisperCpp', :path => '../local_pods/WhisperCpp'
   pod 'LlamaCpp', :path => '../local_pods/LlamaCpp'
+  pod 'LibTorrent', :path => '../local_pods/LibTorrent'
 
   use_react_native!(
     :path => config[:reactNativePath],

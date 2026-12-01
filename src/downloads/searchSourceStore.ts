@@ -1,0 +1,160 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type {JsonSelectorConfig, SearchProtocol, SearchSourceConfig} from './downloadTypes';
+
+export const DOWNLOAD_SOURCES_STORAGE_KEY = '@orvex/download-sources/v1';
+
+const SAFE_PATH_SEGMENT = /^[a-zA-Z0-9_.\-[\]]+$/;
+
+export const DEFAULT_PRESET_SOURCES: SearchSourceConfig[] = [
+  {
+    id: 'preset-mikan',
+    name: 'Mikan 蜜柑计划',
+    protocol: 'rss',
+    urlTemplate: 'https://mikanani.me/RSS/Search?searchstr={query}',
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'preset-nyaa',
+    name: 'Nyaa Anime',
+    protocol: 'rss',
+    urlTemplate: 'https://nyaa.si/?page=rss&q={query}&c=1_0&f=0',
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'preset-dmhy',
+    name: '动漫花园 DMHY',
+    protocol: 'rss',
+    urlTemplate: 'https://share.dmhy.org/topics/rss/rss.xml?keyword={query}',
+    enabled: true,
+    builtin: true,
+  },
+];
+
+export function isValidSourceUrlTemplate(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  if (/[\s\r\n<>"']/.test(trimmed)) return false;
+  try {
+    const check = new URL(trimmed.replace(/\{query\}/g, 'test'));
+    return check.protocol === 'http:' || check.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function validSelectorPath(path?: string): path is string {
+  return Boolean(path && path.length <= 160 && SAFE_PATH_SEGMENT.test(path));
+}
+
+function sanitizeJsonConfig(raw: unknown): JsonSelectorConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const itemsPath = typeof obj.itemsPath === 'string' ? obj.itemsPath.trim() : '';
+  const titlePath = typeof obj.titlePath === 'string' ? obj.titlePath.trim() : '';
+  const downloadUrlPath = typeof obj.downloadUrlPath === 'string' ? obj.downloadUrlPath.trim() : '';
+  if (!validSelectorPath(itemsPath) || !validSelectorPath(titlePath) || !validSelectorPath(downloadUrlPath)) {
+    return undefined;
+  }
+  const optional = (key: keyof JsonSelectorConfig) => {
+    const val = typeof obj[key] === 'string' ? (obj[key] as string).trim() : '';
+    return validSelectorPath(val) ? val : undefined;
+  };
+  return {
+    itemsPath,
+    titlePath,
+    downloadUrlPath,
+    ...(optional('magnetUrlPath') ? {magnetUrlPath: optional('magnetUrlPath')} : {}),
+    ...(optional('pageUrlPath') ? {pageUrlPath: optional('pageUrlPath')} : {}),
+    ...(optional('sizePath') ? {sizePath: optional('sizePath')} : {}),
+    ...(optional('seedersPath') ? {seedersPath: optional('seedersPath')} : {}),
+    ...(optional('leechersPath') ? {leechersPath: optional('leechersPath')} : {}),
+    ...(optional('publishedAtPath') ? {publishedAtPath: optional('publishedAtPath')} : {}),
+    ...(optional('infoHashPath') ? {infoHashPath: optional('infoHashPath')} : {}),
+  };
+}
+
+export function validateSearchSource(raw: unknown): SearchSourceConfig | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+  const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+  const protocol = obj.protocol as SearchProtocol;
+  const urlTemplate = typeof obj.urlTemplate === 'string' ? obj.urlTemplate.trim() : '';
+  if (!id || !name || !['rss', 'torznab', 'custom-json'].includes(protocol)) return null;
+  if (!isValidSourceUrlTemplate(urlTemplate)) return null;
+  const jsonConfig = protocol === 'custom-json' ? sanitizeJsonConfig(obj.jsonConfig) : undefined;
+  if (protocol === 'custom-json' && !jsonConfig) return null;
+  const apiKey = typeof obj.apiKey === 'string' && obj.apiKey.trim().length > 0 ? obj.apiKey.trim() : undefined;
+  return {
+    id,
+    name: name.slice(0, 64),
+    protocol,
+    urlTemplate,
+    enabled: obj.enabled !== false,
+    ...(obj.builtin === true ? {builtin: true} : {}),
+    ...(apiKey ? {apiKey} : {}),
+    ...(jsonConfig ? {jsonConfig} : {}),
+  };
+}
+
+export function parseCustomSourcesJson(rawJson: string): {ok: true; sources: SearchSourceConfig[]} | {ok: false; error: string} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return {ok: false, error: 'JSON 格式无效，请检查括号与引号'};
+  }
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  const validated: SearchSourceConfig[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const candidate = validateSearchSource({
+        ...(item as Record<string, unknown>),
+        id: typeof (item as Record<string, unknown>).id === 'string'
+          ? (item as Record<string, unknown>).id
+          : `custom-${Date.now()}-${i}`,
+        builtin: false,
+      });
+      if (candidate) validated.push(candidate);
+    }
+  }
+  if (validated.length === 0) {
+    return {ok: false, error: '未找到有效的搜索源配置（需包含 name、protocol、http(s) urlTemplate 及合法字段规则）'};
+  }
+  return {ok: true, sources: validated};
+}
+
+export async function loadSearchSources(): Promise<SearchSourceConfig[]> {
+  try {
+    const raw = await AsyncStorage.getItem(DOWNLOAD_SOURCES_STORAGE_KEY);
+    if (!raw) return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+    const validated = parsed.map(validateSearchSource).filter((item): item is SearchSourceConfig => item !== null);
+    if (validated.length === 0) return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+    const byId = new Map(validated.map(item => [item.id, item]));
+    for (const preset of DEFAULT_PRESET_SOURCES) {
+      if (!byId.has(preset.id)) validated.push({...preset});
+    }
+    return validated;
+  } catch {
+    return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+  }
+}
+
+export async function saveSearchSources(sources: SearchSourceConfig[]): Promise<SearchSourceConfig[]> {
+  const sanitized = sources.map(validateSearchSource).filter((item): item is SearchSourceConfig => item !== null);
+  await AsyncStorage.setItem(DOWNLOAD_SOURCES_STORAGE_KEY, JSON.stringify(sanitized));
+  return sanitized;
+}
+
+export async function resetDefaultSearchSources(): Promise<SearchSourceConfig[]> {
+  const defaults = DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+  await AsyncStorage.setItem(DOWNLOAD_SOURCES_STORAGE_KEY, JSON.stringify(defaults));
+  return defaults;
+}

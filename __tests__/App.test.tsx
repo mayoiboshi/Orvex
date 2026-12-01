@@ -672,7 +672,7 @@ test('content tabs use V2 page headers and iPhone settings uses its native title
     renderer = ReactTestRenderer.create(<App />);
     await new Promise<void>(resolve => setImmediate(resolve));
   });
-  for (const [tab, title] of [['home', 'Orvex'], ['library', '媒体库'], ['history', '播放记录'], ['settings', '设置']]) {
+  for (const [tab, title] of [['home', 'Orvex'], ['library', '媒体库'], ['explore', '探索'], ['history', '播放记录'], ['settings', '设置']]) {
     await ReactTestRenderer.act(() => renderer.root.findByProps({testID: `tab-${tab}`}).props.onPress());
     if (tab === 'settings') {expect(renderer.root.findAllByProps({testID: 'native-settings'}).length).toBeGreaterThan(0); continue;}
     const style = (testID: string) => StyleSheet.flatten(renderer.root.findByProps({testID}).props.style);
@@ -1953,7 +1953,8 @@ test('native history tab keeps full accessibility title without RN forced wrappi
       await new Promise<void>(resolve => setImmediate(resolve));
     });
     expect(renderer.root.findByProps({testID: 'tab-history'}).props.accessibilityLabel).toBe('播放记录');
-    expect(JSON.parse(renderer.root.findByType(NativeSystemTabs).props.itemsJson)[2].title).toBe('播放记录');
+    expect(JSON.parse(renderer.root.findByType(NativeSystemTabs).props.itemsJson)[2].title).toBe('探索');
+    expect(JSON.parse(renderer.root.findByType(NativeSystemTabs).props.itemsJson)[3].title).toBe('播放记录');
     expect(renderer.root.findAllByProps({children: '播放\n记录'})).toHaveLength(0);
   } finally {
     if (renderer) await ReactTestRenderer.act(() => renderer.unmount());
@@ -2045,7 +2046,7 @@ test('legacy landscape: system tabs hide under player and measured bar keeps min
   await ReactTestRenderer.act(() => mini.props.onLayout({nativeEvent: {layout: {height: 110}}}));
   expect(renderer.root.findAllByType(ThumbnailVisibilityViewport).find(node => node.props.root)?.props.rootBottomInset).toBe(214);
   await press('播放记录');
-  expect(tabs().props.selectedIndex).toBe(2);
+  expect(tabs().props.selectedIndex).toBe(3);
   expect(renderer.root.findByProps({testID: 'mini-player-overlay'})).toBeTruthy();
   await ReactTestRenderer.act(() => renderer.unmount());
 });
