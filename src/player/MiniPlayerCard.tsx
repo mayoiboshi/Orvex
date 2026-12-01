@@ -5,6 +5,7 @@ import {animeDisplayTitle} from '../media/animeFilename';
 import {formatTime} from '../media/displayFormat';
 import type {ImportedMedia} from '../media/libraryState';
 import {useMiniPlaybackFrame} from '../media/miniPlaybackStore';
+import {toggleDLNACastPlayPause, useDLNACastState} from '../cast/dlnaCastBridge';
 import {OrvexSymbol} from '../native/OrvexSymbol';
 import {OrvexThumbnail} from '../native/OrvexThumbnail';
 import {getOrvexTheme} from '../ui/designTokens';
@@ -33,18 +34,22 @@ export function MiniPlayerCard({
   onClose: () => void;
 }) {
   const frame = useMiniPlaybackFrame(sessionId);
-  const playing = frame?.isPlaying === true;
-  const positionMs = Math.max(0, frame?.positionMs ?? 0);
-  const durationMs = Math.max(0, frame?.durationMs ?? 0);
-  const status = frame?.type === 'error'
-    ? '暂不可播放'
-    : frame?.type === 'ended'
-      ? '已播放完毕'
-      : frame === null
-        ? '正在打开'
-        : playing
-          ? '正在播放'
-          : '已暂停';
+  const cast = useDLNACastState();
+  const castMatched = cast.active && (!cast.sessionId || !sessionId || cast.sessionId === sessionId);
+  const playing = castMatched ? cast.state === 'playing' : frame?.isPlaying === true;
+  const positionMs = Math.max(0, (castMatched && cast.positionMs > 0 ? cast.positionMs : frame?.positionMs) ?? 0);
+  const durationMs = Math.max(0, (castMatched && cast.durationMs > 0 ? cast.durationMs : frame?.durationMs) ?? 0);
+  const status = castMatched && cast.deviceName
+    ? `投屏至 ${cast.deviceName} · ${cast.state === 'paused' ? '已暂停' : cast.state === 'connecting' ? '正在连接' : '正在播放'}`
+    : frame?.type === 'error'
+      ? '暂不可播放'
+      : frame?.type === 'ended'
+        ? '已播放完毕'
+        : frame === null
+          ? '正在打开'
+          : playing
+            ? '正在播放'
+            : '已暂停';
   const progress = durationMs > 0
     ? Math.min(1, Math.max(0, positionMs / durationMs))
     : 0;
@@ -90,9 +95,9 @@ export function MiniPlayerCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={playing ? '暂停视频' : '继续播放'}
-        accessibilityState={{disabled: frame === null || frame?.type === 'error'}}
-        disabled={frame === null || frame?.type === 'error'}
-        onPress={onTogglePlayback}
+        accessibilityState={{disabled: !castMatched && (frame === null || frame?.type === 'error')}}
+        disabled={!castMatched && (frame === null || frame?.type === 'error')}
+        onPress={castMatched ? () => { toggleDLNACastPlayPause().catch(() => undefined); } : onTogglePlayback}
         style={styles.miniPlayerTransport}
       >
         <OrvexSymbol

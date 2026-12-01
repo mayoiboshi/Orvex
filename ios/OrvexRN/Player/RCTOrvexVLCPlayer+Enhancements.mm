@@ -128,6 +128,10 @@ using namespace facebook::react;
 
 - (void)seekPlaybackToMilliseconds:(NSInteger)targetMs
 {
+  if (_castActive) {
+    [[OrvexDLNACastManager sharedManager] seekToSeconds:((double)MAX(0, targetMs) / 1000.0)];
+    return;
+  }
   if (_player == nil || _player.media == nil || !_player.isSeekable) return;
   NSInteger durationMs = _player.media.length.intValue;
   if (durationMs <= 0) return;

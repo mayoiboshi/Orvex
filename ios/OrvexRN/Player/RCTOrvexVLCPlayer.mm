@@ -52,6 +52,7 @@ using namespace facebook::react;
     _videoView.userInteractionEnabled = YES;
     [self addSubview:_videoView];
     [self setupDanmakuViews];
+    [self setupCastViews];
 
     _inlineTapRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleInlineVideoTap:)];
     _inlineTapRecognizer.cancelsTouchesInView = NO;
@@ -97,6 +98,8 @@ using namespace facebook::react;
                    name:OrvexAISubtitleBridge.modelStateChangedNotification object:nil];
     [center addObserver:self selector:@selector(handleDanmakuPreferencesChanged:)
                    name:OrvexDanmakuPreferencesDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(handleCastStateNotification:)
+                   name:OrvexDLNACastStateDidChangeNotification object:nil];
   }
   return self;
 }
@@ -353,6 +356,12 @@ using namespace facebook::react;
 - (void)skipBy:(NSInteger)milliseconds
 {
   [self resetTapTransportFeedback];
+  if (_castActive) {
+    OrvexDLNACastManager *mgr = [OrvexDLNACastManager sharedManager];
+    double nextSec = MAX(0.0, mgr.positionSec + ((double)milliseconds / 1000.0));
+    [mgr seekToSeconds:nextSec];
+    return;
+  }
   if (_naturalEndReached) {
     NSInteger base = _pausedSeekTargetMs ? _pausedSeekTargetMs.integerValue : _player.time.intValue;
     [self stageEndedReplayPosition:base + milliseconds];
@@ -541,6 +550,7 @@ using namespace facebook::react;
   _lastSyncedObservedSubtitles = @[];
   if (url == nil) {
     OrvexTestDiagnostic(@"media_open_unavailable");
+    [self stopCastingAndRestoreLocal:NO];
     [self releaseCurrentMedia];
     _mediaId = mediaId;
     _relativePath = relativePath;
@@ -563,6 +573,7 @@ using namespace facebook::react;
   [self releaseCurrentMedia];
   _lastOpenMemoryScope = [memoryScope copy];
   _folderPlaybackScope = nextFolderScope;
+  _castCurrentMediaURL = [url copy];
   _externalSubtitleSessionFolderName = NSUUID.UUID.UUIDString.lowercaseString;
   _relativePath = relativePath;
   _mediaId = mediaId;
@@ -654,7 +665,11 @@ using namespace facebook::react;
   _lastChapterScanAt = 0;
   _detachedDrawableForBackground = NO;
   _pausedForBackground = NO;
-  [_player play];
+  if (_castActive) {
+    [self pushResolvedEpisodeWhileCastingWithURL:url scope:nextFolderScope startPositionMs:startPositionMs];
+  } else {
+    [_player play];
+  }
   [self bindNowPlayingCommandsForCurrentMedia];
   [self updateNowPlayingInfo];
   [self requestSubtitleInventoryParseIfNeeded];
@@ -993,13 +1008,16 @@ using namespace facebook::react;
       [self emitControlEvent:@"controlApplied" requestId:requestId value:@"received" error:nil]; return;
     }
     if ([self handleDanmakuControlCommand:type value:value requestId:requestId]) return;
+    if ([self handleCastControlCommand:type value:value requestId:requestId]) return;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     BOOL subtitleWrite = [type isEqualToString:@"subtitleTrack"] || [type isEqualToString:@"subtitleAuto"] ||
         [type isEqualToString:@"externalSubtitlePick"];
     BOOL trackWrite = [type isEqualToString:@"audioTrack"] || [type isEqualToString:@"audioAuto"] || subtitleWrite;
     if (trackWrite && (![self modernTrackWritesAvailable] || [self modernSubtitleMutationInProgress] ||
                        (subtitleWrite && [self modernSubtitleMutationFenced]))) {
-      [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"请等待轨道操作完成，或重新打开视频后重试"];
+      NSString *msg = @"请等待轨道操作完成，或重新打开视频后重试";
+      [self showGestureFeedback:msg persistent:NO];
+      [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg];
       return;
     }
 #endif
@@ -1028,6 +1046,14 @@ using namespace facebook::react;
         // The completed input is terminal. Reuse the same new-session replay
         // request as native Play, preserving any explicitly staged position.
         [self togglePlaybackWithRequestedAction];
+        return;
+      }
+      if (self->_castActive) {
+        if (playing.boolValue) [[OrvexDLNACastManager sharedManager] play];
+        else [[OrvexDLNACastManager sharedManager] pause];
+        [self updatePlaybackIcon];
+        [self emitControlEvent:@"controlApplied" requestId:requestId
+                         value:playing.boolValue ? @"playing" : @"paused" error:nil];
         return;
       }
       if (playing.boolValue) {
@@ -1307,6 +1333,12 @@ using namespace facebook::react;
 
 - (NSString *)togglePlaybackWithRequestedAction
 {
+  if (_castActive) {
+    OrvexDLNACastManager *mgr = [OrvexDLNACastManager sharedManager];
+    BOOL wasPlaying = mgr.state == OrvexDLNACastStatePlaying;
+    [mgr togglePlayPause];
+    return wasPlaying ? @"暂停" : @"播放";
+  }
   if (_naturalEndReached && _player.media != nil && _sessionId.length) {
     _activeControlType = @"replay";
     [self emitControlEvent:@"controlRequested" requestId:@""
@@ -1426,6 +1458,19 @@ using namespace facebook::react;
 
 - (void)seekToValue:(UISlider *)slider
 {
+  if (_castActive) {
+    NSInteger durMs = _castLastRemoteDurationMs > 0 ? _castLastRemoteDurationMs : MAX(0, _player.media.length.intValue);
+    if (durMs > 0) {
+      double targetSec = ((double)durMs * (double)slider.value) / 1000.0;
+      if (_isSeeking) {
+        NSInteger previewSec = MAX(0, llround(targetSec));
+        _timeLabel.text = [NSString stringWithFormat:@"%02ld:%02ld", (long)(previewSec / 60), (long)(previewSec % 60)];
+      } else {
+        [[OrvexDLNACastManager sharedManager] seekToSeconds:targetSec];
+      }
+    }
+    return;
+  }
   if (_naturalEndReached && _player.media.length.intValue > 0) {
     [self stageEndedReplayPosition:(NSInteger)(slider.value * _player.media.length.intValue)];
     return;
@@ -1470,7 +1515,7 @@ using namespace facebook::react;
 #if ORVEX_CANONICAL_ASS_MANUAL
   [self refreshCanonicalPictureInPictureButton];
 #endif
-  if (_naturalEndReached) return;
+  if (_castActive || _naturalEndReached) return;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   [self tickPlaybackEnhancements];
 #endif
@@ -1812,6 +1857,7 @@ using namespace facebook::react;
     _viewGeneration += 1;
   }
   _isImporting = NO;
+  [self stopCastingAndRestoreLocal:NO];
   [self releaseCurrentMedia];
   [_progressTimer invalidate];
   _progressTimer = nil;
@@ -1845,6 +1891,7 @@ using namespace facebook::react;
   [center removeObserver:self name:OrvexAISubtitleBridge.jobStateChangedNotification object:nil];
   [center removeObserver:self name:OrvexAISubtitleBridge.modelStateChangedNotification object:nil];
   [center removeObserver:self name:OrvexDanmakuPreferencesDidChangeNotification object:nil];
+  [center removeObserver:self name:OrvexDLNACastStateDidChangeNotification object:nil];
 
   _volumeObservationEpoch += 1;
   if (_observingSystemVolume) {
@@ -1868,6 +1915,7 @@ using namespace facebook::react;
     [_portraitReturnProjection.snapshot removeFromSuperview];
     [self restoreBrightness];
   [self teardownDanmaku];
+    if (_castActive) [[OrvexDLNACastManager sharedManager] stopCastingSendingRemoteStop:YES completion:nil];
     [_systemVolumeView removeFromSuperview];
     [_fullscreenConstraints enumerateObjectsUsingBlock:^(NSLayoutConstraint *constraint, NSUInteger index, BOOL *stop) {
       constraint.active = NO;

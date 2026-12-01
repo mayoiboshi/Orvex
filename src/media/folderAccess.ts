@@ -19,6 +19,7 @@ export type FolderAccessLease = {
   handle: string;
   grant?: string;
   identity?: string;
+  isAppContainer?: boolean;
 };
 
 export type FolderDirectoryEntry = {

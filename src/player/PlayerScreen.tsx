@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
+import {useDLNACastState} from '../cast/dlnaCastBridge';
 import {animeDisplayTitle, parseAnimeFilename} from '../media/animeFilename';
 import {formatTime} from '../media/displayFormat';
 import type {FolderEntryV1, FolderRootV1} from '../media/folderLibrary';
@@ -103,6 +104,7 @@ export function PlayerPage({
     getPlayerPreferencesSnapshot,
     getPlayerPreferencesSnapshot,
   );
+  const castState = useDLNACastState();
   const [activeSessionId, setActiveSessionId] = useState<string | null>(request?.sessionId ?? null);
   const activeSessionIdRef = useRef<string | null>(request?.sessionId ?? null);
   activeSessionIdRef.current = request?.sessionId ?? activeSessionId;
@@ -330,7 +332,7 @@ export function PlayerPage({
       setControlStatus('等待 VLC 会话就绪…');
       return false;
     }
-    if (pendingCommand.current?.type === 'externalSubtitlePick' && type === 'subtitleTrack') setPendingCommand(null);
+    if (pendingCommand.current?.type === 'externalSubtitlePick' && (type === 'subtitleTrack' || type === 'externalSubtitlePick')) setPendingCommand(null);
     if (pendingCommand.current) {
       setControlStatus('正在应用上一项设置…');
       return false;
@@ -803,6 +805,10 @@ export function PlayerPage({
         setControlStatus(`弹幕时间偏移：${event.controlValue || '0.0'}s`);
       } else if (event.controlType === 'danmakuPickLocal') {
         setControlStatus('请选择本地 XML 或 JSON 弹幕文件');
+      } else if (event.controlType === 'castOpenPicker') {
+        setControlStatus('正在打开 DLNA 设备选择列表');
+      } else if (event.controlType === 'castDisconnect') {
+        setControlStatus('已结束投屏并恢复本地播放');
       } else {
         setControlStatus('VLC 已应用');
       }
@@ -901,6 +907,8 @@ export function PlayerPage({
                 controlStatus={controlStatus}
                 danmakuEnabled={danmakuEnabled}
                 danmakuAreaRatio={danmakuAreaRatio}
+                castActive={castState.active}
+                castDeviceName={castState.deviceName}
                 onQueueSelect={onQueueSelect}
                 onOpenChildSheet={openChildSheet}
                 onOpenDanmakuSettings={onOpenDanmakuSettings}

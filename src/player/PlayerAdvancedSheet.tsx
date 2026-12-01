@@ -25,6 +25,8 @@ export function PlayerAdvancedSheet({
   controlStatus,
   danmakuEnabled,
   danmakuAreaRatio,
+  castActive,
+  castDeviceName,
   onQueueSelect,
   onOpenChildSheet,
   onOpenDanmakuSettings,
@@ -48,6 +50,8 @@ export function PlayerAdvancedSheet({
   controlStatus: string;
   danmakuEnabled?: boolean;
   danmakuAreaRatio?: number;
+  castActive?: boolean;
+  castDeviceName?: string;
   onQueueSelect: (index: number) => void;
   onOpenChildSheet: (target: 'subtitles' | 'queue') => void;
   onOpenDanmakuSettings?: () => void;
@@ -333,6 +337,27 @@ export function PlayerAdvancedSheet({
             foreground={foreground}
             accent={accent}
             onPress={onOpenDanmakuSettings}
+          />
+        ) : null}
+      </View>
+      <Text style={[styles.settingLabel, {color: secondary}]}>DLNA 投屏</Text>
+      <View testID="player-cast-controls" style={styles.playerOptionRow}>
+        <PlayerOption
+          label={castActive && castDeviceName ? `更换设备（${castDeviceName}）…` : '选择 DLNA 投屏设备…'}
+          selected={Boolean(castActive)}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('castOpenPicker', '')}
+        />
+        {castActive ? (
+          <PlayerOption
+            label="结束投屏"
+            selected={false}
+            disabled={!nativeGeneration}
+            foreground={foreground}
+            accent={accent}
+            onPress={() => onSendCommand('castDisconnect', '')}
           />
         ) : null}
       </View>

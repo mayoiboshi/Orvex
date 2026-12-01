@@ -634,6 +634,7 @@ using namespace facebook::react;
   _lastTracksJSON = nil;
   [self emitTrackSnapshot];
   [self renderSubtitlePanel];
+  [self refreshActiveCastSubtitleIfNeeded];
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   for (NSNumber *delay in @[@0.15, @0.35]) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -829,6 +830,9 @@ using namespace facebook::react;
                      value:applied ? actualValue : nil error:applied ? nil : error];
     host->_lastTracksJSON = nil;
     [host emitTrackSnapshot];
+    if (applied && !audio) {
+      [host refreshActiveCastSubtitleIfNeeded];
+    }
   }];
   if (!accepted) [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"轨道请求不属于当前播放会话"];
 }
@@ -1284,36 +1288,54 @@ using namespace facebook::react;
 {
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   if (_subtitleDirectoryQuarantined || ![self modernTrackWritesAvailable] || [self modernSubtitleMutationInProgress]) {
-    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"已有字幕操作尚未确认，请稍后重试或重新打开视频"];
+    NSString *msg = @"已有字幕操作尚未确认，请稍后重试或重新打开视频";
+    [self showGestureFeedback:msg persistent:NO];
+    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg];
     return;
   }
 #endif
   if (![self subtitleExternalActionsAllowed]) {
-    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:_subtitleInventoryResolved ? @"本视频使用内置字幕" : @"正在确认内置字幕，请稍后重试"]; return;
+    NSString *msg = _subtitleInventoryResolved ? @"本视频使用内置字幕" : @"正在确认内置字幕，请稍后重试";
+    [self showGestureFeedback:msg persistent:NO];
+    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg]; return;
   }
   if (_pendingSubtitleRequestId.length > 0) {
     _activeControlType = @"externalSubtitlePick";
-    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"已有外置字幕导入正在处理"];
+    NSString *msg = @"已有外置字幕导入正在处理";
+    [self showGestureFeedback:msg persistent:NO];
+    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg];
     return;
   }
   UIViewController *presenter = [self topViewController];
-  if (presenter == nil || presenter.presentedViewController != nil || _player == nil || _player.media == nil) {
-    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"当前播放会话无法选择外置字幕"];
+  BOOL presenterBusy = presenter.presentedViewController != nil &&
+      !presenter.presentedViewController.isBeingDismissed;
+  if (presenter == nil || presenterBusy || _player == nil || _player.media == nil) {
+    NSString *msg = @"当前播放会话无法选择外置字幕";
+    [self showGestureFeedback:msg persistent:NO];
+    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg];
     return;
   }
   NSMutableArray<UTType *> *contentTypes = [NSMutableArray new];
   for (NSString *extension in @[@"srt", @"ass", @"ssa", @"vtt"]) {
     UTType *type = [UTType typeWithFilenameExtension:extension];
-    if (type != nil) [contentTypes addObject:type];
+    if (type != nil && ![contentTypes containsObject:type]) [contentTypes addObject:type];
+  }
+  for (UTType *fallbackType in @[UTTypePlainText, UTTypeText, UTTypeData]) {
+    if (fallbackType != nil && ![contentTypes containsObject:fallbackType]) {
+      [contentTypes addObject:fallbackType];
+    }
   }
   if (contentTypes.count == 0) {
-    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"系统不支持选择字幕文件"];
+    NSString *msg = @"系统不支持选择字幕文件";
+    [self showGestureFeedback:msg persistent:NO];
+    [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg];
     return;
   }
   UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-      initForOpeningContentTypes:contentTypes asCopy:NO];
+      initForOpeningContentTypes:contentTypes asCopy:YES];
   picker.delegate = self;
   picker.allowsMultipleSelection = NO;
+  picker.presentationController.delegate = self;
   _documentPickerPurpose = OrvexDocumentPickerPurposeExternalSubtitle;
   _subtitleDocumentPicker = picker;
   _subtitleMemoryWarning = nil;
@@ -1323,6 +1345,39 @@ using namespace facebook::react;
   _pendingSubtitleIntent = _subtitleIntentRevision;
   _pendingSubtitleSlotIndex = _subtitleSlotIndex;
   _pendingSubtitleRemember = YES; _pendingSubtitleRestore = NO; _pendingSubtitleRoute = @"import";
+  if (presenter.presentedViewController != nil && presenter.presentedViewController.isBeingDismissed) {
+    NSString *capturedRequestId = [requestId copy];
+    NSString *capturedSessionId = [_sessionId copy];
+    NSUInteger capturedGeneration = _viewGeneration;
+    NSUInteger capturedIntent = _subtitleIntentRevision;
+    __weak RCTOrvexVLCPlayer *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || owner->_subtitleDocumentPicker != picker ||
+          owner->_documentPickerPurpose != OrvexDocumentPickerPurposeExternalSubtitle ||
+          owner->_viewGeneration != capturedGeneration ||
+          ![owner->_sessionId isEqualToString:capturedSessionId] ||
+          owner->_subtitleIntentRevision != capturedIntent) {
+        return;
+      }
+      UIViewController *retryPresenter = [owner topViewController];
+      if (retryPresenter == nil || retryPresenter.presentedViewController != nil ||
+          owner->_player == nil || owner->_player.media == nil) {
+        owner->_documentPickerPurpose = OrvexDocumentPickerPurposeNone;
+        owner->_subtitleDocumentPicker = nil;
+        owner->_pendingSubtitleRequestId = nil;
+        owner->_pendingSubtitleSessionId = nil;
+        owner->_pendingSubtitleGeneration = 0;
+        owner->_activeControlType = @"externalSubtitlePick";
+        NSString *msg = @"当前播放会话无法选择外置字幕";
+        [owner showGestureFeedback:msg persistent:NO];
+        [owner emitControlEvent:@"controlFailed" requestId:capturedRequestId value:nil error:msg];
+        return;
+      }
+      [retryPresenter presentViewController:picker animated:YES completion:nil];
+    });
+    return;
+  }
   [presenter presentViewController:picker animated:YES completion:nil];
 }
 
@@ -1412,6 +1467,7 @@ using namespace facebook::react;
   if (error.length == 0) {
     _lastTracksJSON = nil;
     [self emitTrackSnapshot];
+    [self refreshActiveCastSubtitleIfNeeded];
     NSUInteger generation = _viewGeneration;
     NSString *sessionId = [_sessionId copy];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1866,6 +1922,14 @@ using namespace facebook::react;
   _isImporting = NO;
   OrvexTestDiagnostic(@"video_picker_cancelled");
   // Cancelling the picker leaves the current playback session unchanged.
+}
+
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController
+{
+  if (_subtitleDocumentPicker != nil &&
+      presentationController.presentedViewController == _subtitleDocumentPicker) {
+    [self documentPickerWasCancelled:_subtitleDocumentPicker];
+  }
 }
 
 - (void)pickCustomSubtitleFont

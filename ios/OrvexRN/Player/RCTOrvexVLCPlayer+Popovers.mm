@@ -39,6 +39,10 @@ using namespace facebook::react;
     [self renderDanmakuPanel];
     return;
   }
+  if ([_controlPopoverKind isEqualToString:@"castPanel"]) {
+    [self renderCastPanel];
+    return;
+  }
   NSString *kind = [_controlPopoverKind copy];
   [self showControlPopover:kind animated:NO toggleIfSame:NO];
 }
