@@ -145,7 +145,7 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
   NSString *json = [NSString stringWithUTF8String:p.itemsJson.c_str()];
   if (![_itemsJSON isEqualToString:json]) {
     id decoded = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-    if ([decoded isKindOfClass:NSArray.class] && [decoded count] == 4) {
+    if ([decoded isKindOfClass:NSArray.class] && [decoded count] >= 1 && [decoded count] <= 5) {
       NSMutableArray<UIViewController *> *controllers = [NSMutableArray new];
       for (NSDictionary *item in decoded) {
         if (![item isKindOfClass:NSDictionary.class] || ![item[@"title"] isKindOfClass:NSString.class]) { [controllers removeAllObjects]; break; }
@@ -156,7 +156,7 @@ static UIImage *OrvexTabGlyph(NSNumber *number)
         controller.tabBarItem.accessibilityIdentifier = [NSString stringWithFormat:@"system-tab-%lu", (unsigned long)controllers.count];
         [controllers addObject:controller];
       }
-      if (controllers.count == 4) { _tabsController.viewControllers = controllers; _itemsJSON = json; }
+      if (controllers.count == [decoded count]) { _tabsController.viewControllers = controllers; _itemsJSON = json; }
     }
   }
   if (p.selectedIndex >= 0 && p.selectedIndex < _tabsController.viewControllers.count) _tabsController.selectedIndex = p.selectedIndex;

@@ -48,6 +48,10 @@ export const ORVEX_MATERIAL_ICON_MAP = {
   'house.fill': {name: 'home_rounded', codePoint: 0xf7f5},
   'gearshape': {name: 'settings_outlined', codePoint: 0xf36e},
   'gearshape.fill': {name: 'settings_rounded', codePoint: 0xf0164},
+  'safari': {name: 'explore_outlined', codePoint: 0xf037},
+  'safari.fill': {name: 'explore_rounded', codePoint: 0xf724},
+  'arrow.down.circle': {name: 'download_rounded', codePoint: 0xf6df},
+  'link': {name: 'link_rounded', codePoint: 0xf85a},
 } as const;
 
 export type OrvexMaterialSymbolName = keyof typeof ORVEX_MATERIAL_ICON_MAP;

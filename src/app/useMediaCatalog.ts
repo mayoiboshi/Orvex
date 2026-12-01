@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 
 import {CatalogResetRecoveryError, loadCatalogRecords, resetCatalogRecords} from '../media/catalogReset';
+import {downloadBridge} from '../downloads/downloadBridge';
 import {type FileReferenceGrant, loadFileReferenceGrants, removeFileReferenceGrant, saveFileReferenceGrant} from '../media/fileReferenceStore';
 import {folderAccess, type FolderAccessLease} from '../media/folderAccess';
 import {
@@ -11,6 +12,7 @@ import {
   findExistingFolderRoot,
   type FolderLibraryV1,
   type FolderRootV1,
+  naturalCompare,
   reconcileFolderScan,
   saveFolderLibrary,
   scanFolderTree,
@@ -297,6 +299,67 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
       active = false;
     };
   }, []);
+
+  async function syncManagedDownloadsFolder(targetPathHint?: string) {
+    if (catalogResetLock.current || !downloadBridge.isSupported()) return undefined;
+    const managed = await downloadBridge.ensureManagedDownloadsBookmark().catch(() => null);
+    if (!managed) return undefined;
+
+    let probeLease: FolderAccessLease | undefined;
+    let targetRoot: FolderRootV1 | undefined;
+    try {
+      probeLease = await folderAccess.acquire(managed.grant);
+      const identity = probeLease.identity;
+      const grant = probeLease.grant ?? managed.grant;
+      targetRoot = folderIndexRef.current.roots.find(root =>
+        (identity && root.identity === identity) || root.name === managed.name,
+      );
+      if (!targetRoot) {
+        const topEntries = await folderAccess.list(probeLease.handle, '');
+        if (topEntries.length === 0 && !targetPathHint) return undefined;
+        targetRoot = {
+          id: createStableFolderId(),
+          name: managed.name,
+          grant,
+          ...(identity ? {identity} : {}),
+        };
+        const nextIndex = {
+          ...folderIndexRef.current,
+          roots: [...folderIndexRef.current.roots, targetRoot],
+        };
+        await serializeCatalog(async () => {
+          if (catalogResetLock.current) return;
+          await saveFolderLibrary(nextIndex);
+          folderIndexRef.current = nextIndex;
+          setFolderIndex(nextIndex);
+        });
+      }
+    } catch {
+      return undefined;
+    } finally {
+      if (probeLease) folderAccess.release(probeLease.handle).catch(() => undefined);
+    }
+
+    if (!targetRoot) return undefined;
+    await scanFolderRoot(targetRoot, false);
+
+    if (!targetPathHint) return undefined;
+    const baseName = targetPathHint.split('/').filter(Boolean).pop() ?? '';
+    if (!baseName) return undefined;
+
+    const latestRoot = folderIndexRef.current.roots.find(row => row.id === targetRoot!.id) ?? targetRoot;
+    const candidates = libraryRef.current.media
+      .filter(item =>
+        item.folderRootId === latestRoot.id &&
+        item.folderPath &&
+        (item.folderPath === baseName || item.folderPath.startsWith(`${baseName}/`)),
+      )
+      .sort((a, b) => naturalCompare(a.folderPath ?? a.name, b.folderPath ?? b.name));
+    const chosen = candidates[0];
+    return chosen
+      ? attachReferenceAccess(chosen, libraryRef.current, folderIndexRef.current, referenceGrantsRef.current)
+      : undefined;
+  }
 
   async function pickVideoReference() {
     if (referencePickerBusy.current || catalogResetLock.current || !libraryReadyRef.current) return;
@@ -633,6 +696,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     serializeCatalog,
     pickVideoReference,
     scanFolderRoot,
+    syncManagedDownloadsFolder,
     cancelFolderScan,
     addFolderRoot,
     reauthorizeFolderRoot,

@@ -1,4 +1,4 @@
-import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   Alert,
   AppState,
@@ -48,6 +48,9 @@ import {ThumbnailVisibilityProvider, ThumbnailVisibilityViewport} from './src/na
 import {MiniPlayerCard} from './src/player/MiniPlayerCard';
 import {PlayerPage} from './src/player/PlayerScreen';
 import type {PlayerMiniTransportRequest, PlayerPlaybackRequest} from './src/player/playerTypes';
+import {downloadBridge} from './src/downloads/downloadBridge';
+import type {DownloadTaskSnapshot} from './src/downloads/downloadTypes';
+import {ExploreDownloadsTabHost} from './src/screens/ExploreDownloadsScreen';
 import {HistoryPage} from './src/screens/HistoryScreen';
 import {LibraryPage} from './src/screens/LibraryScreen';
 import {SettingsPage} from './src/screens/SettingsScreen';
@@ -156,6 +159,12 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   );
   const danmaku = useDanmakuSettingsSummary();
   const [danmakuModalVisible, setDanmakuModalVisible] = useState(false);
+  const [exploreSearchRequest, setExploreSearchRequest] = useState<{query: string; seq: number} | null>(null);
+  const syncDownloadedRef = useRef(catalog.syncManagedDownloadsFolder);
+  syncDownloadedRef.current = catalog.syncManagedDownloadsFolder;
+  useEffect(() => downloadBridge.subscribeCompleted(task => {
+    syncDownloadedRef.current(task.savePath).catch(() => undefined);
+  }), []);
   const {setSelectedWorkKey} = metadata;
   clearWorkSelectionRef.current = () => {
     setSelectedWorkKey(null);
@@ -478,6 +487,15 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     });
   }
 
+  async function playDownloadedTask(task: DownloadTaskSnapshot) {
+    const item = await catalog.syncManagedDownloadsFolder(task.savePath);
+    if (item) {
+      openPlayer(item, undefined, undefined, undefined, false, item.folderRootId ? 'folder-directory' : undefined);
+      return;
+    }
+    Alert.alert('未找到可播放视频', '已刷新下载目录，请确认任务包含有效视频文件后从媒体库播放。');
+  }
+
   const homeModel = useMemo(
     () => buildHomeViewModel(catalog.availableLibraryMedia, catalog.library.history, metadata.metadataSnapshot.state.records, prefs.showContinue),
     [catalog.availableLibraryMedia, catalog.library.history, metadata.metadataSnapshot.state.records, prefs.showContinue],
@@ -559,7 +577,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               ]}
               showsVerticalScrollIndicator={false}
             >
-              {!(systemTabs && tab === 'settings') ? (
+              {!(systemTabs && tab === 'settings') && tab !== 'explore' ? (
                 tab === 'home' ? (
                   <PageHeaderV2
                     title="Orvex"
@@ -749,6 +767,16 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   metadataRecords={metadata.metadataSnapshot.state.records}
                 />
+              ) : tab === 'explore' ? (
+                <ExploreDownloadsTabHost
+                  dark={dark}
+                  foreground={foreground}
+                  secondary={secondary}
+                  accent={accent}
+                  wide={wide}
+                  initialSearchRequest={exploreSearchRequest}
+                  onPlayDownloadedTask={task => {playDownloadedTask(task).catch(() => undefined);}}
+                />
               ) : tab === 'history' ? (
                 <HistoryPage
                   dark={dark}
@@ -859,6 +887,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   onPlayMedia={(item, queue) => openPlayer(item, undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   onOpenProviderSettings={() => metadata.setProviderModalVisible(true)}
+                  onSearchResources={title => {
+                    metadata.setSelectedWorkKey(null);
+                    setExploreSearchRequest(prev => ({query: title, seq: (prev?.seq ?? 0) + 1}));
+                    setTab('explore');
+                  }}
                   metadataRecords={metadata.metadataSnapshot.state.records}
                 />
               </ThumbnailVisibilityViewport>
@@ -1030,7 +1063,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                 styles.tabBarPosition,
                 {
                   bottom: Math.max(insets.bottom, 12),
-                  width: Math.min(width - 32, wide ? 460 : 620),
+                  width: Math.min(width - 32, wide ? 540 : 620),
                 },
               ]}
             >

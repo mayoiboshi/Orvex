@@ -71,11 +71,15 @@ for (const [lockKey, lockedPackage] of Object.entries(lock.packages ?? {})) {
 
 packages.sort((a, b) => a.name.localeCompare(b.name) || (a.version ?? '').localeCompare(b.version ?? ''));
 let podAcknowledgements = null;
+const libTorrentLicensePath = path.join(root, 'local_pods/LibTorrent/LICENSE');
+const libTorrentNotice = fs.existsSync(libTorrentLicensePath)
+  ? `\n\n---\n\n### LibTorrent XCFramework\n\n${fs.readFileSync(libTorrentLicensePath, 'utf8')}`
+  : '';
 if (fs.existsSync(podsAcknowledgementsPath)) {
   podAcknowledgements = {
     name: 'iOS CocoaPods acknowledgements',
     source: 'ios/Pods/Target Support Files/Pods-OrvexRN/Pods-OrvexRN-acknowledgements.markdown',
-    text: fs.readFileSync(podsAcknowledgementsPath, 'utf8'),
+    text: `${fs.readFileSync(podsAcknowledgementsPath, 'utf8')}${libTorrentNotice}`,
   };
 }
 

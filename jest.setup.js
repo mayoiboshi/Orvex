@@ -21,7 +21,7 @@ jest.mock('./specs/OrvexSystemTabsNativeComponent', () => {
   const {View, Pressable} = require('react-native');
   return {__esModule: true, default: props => React.createElement(View, {...props, testID: props.barHidden ? 'system-tabs-hidden' : 'bottom-tab-bar'},
     props.barHidden ? null : JSON.parse(props.itemsJson || '[]').map((item, index) => React.createElement(Pressable, {
-      key: item.title, testID: `tab-${['home', 'library', 'history', 'settings'][index]}`, accessibilityLabel: item.title, accessibilityRole: 'tab',
+      key: item.title, testID: `tab-${({首页: 'home', 媒体库: 'library', 探索: 'explore', 播放记录: 'history', 设置: 'settings'}[item.title] || ['home', 'library', 'explore', 'history', 'settings'][index])}`, accessibilityLabel: item.title, accessibilityRole: 'tab',
       accessibilityState: {selected: props.selectedIndex === index},
       onPress: () => props.onTabEvent?.({nativeEvent: {type: 'select', index, bottomInset: 0}}),
     })))};

@@ -12,6 +12,8 @@ describe('Orvex Material Icons', () => {
     expect(materialIconCodePoint('clock.arrow.circlepath')).toBe(0xf7ef);
     expect(materialIconCodePoint('gearshape')).toBe(0xf36e);
     expect(materialIconCodePoint('gearshape.fill')).toBe(0xf0164);
+    expect(materialIconCodePoint('safari')).toBe(0xf037);
+    expect(materialIconCodePoint('safari.fill')).toBe(0xf724);
   });
 
   it('keeps every glyph in the Unicode range supported by UILabel', () => {
