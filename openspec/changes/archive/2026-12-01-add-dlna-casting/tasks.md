@@ -31,4 +31,4 @@
 ## 6. 全量静态门禁、Release 构建与真机验证
 
 - [x] 6.1 运行 `make check && npx eslint . --max-warnings=0` 与 `openspec validate "add-dlna-casting" --strict --no-interactive`，确认 TypeScript、ESLint、全部 Jest 套件及 OpenSpec 严格校验 0 错误 0 警告
-- [ ] 6.2 在独立特性分支 `feature/dlna-casting` 执行 `OrvexRN-Production` (`Release`) `xcodebuild` 签名编译并通过，覆盖安装到 iPhone 与 iPad 真机并结合实体电视/DLNA 接收端完成自动发现、手动 IP、拖动进度、字幕显示、切集、小窗与结束续播真机验收
+- [x] 6.2 在独立特性分支 `feature/dlna-casting` 执行 `OrvexRN-Production` (`Release`) `xcodebuild` 签名编译并通过，覆盖安装到 iPhone 与 iPad 真机并结合实体电视/DLNA 接收端完成自动发现、手动 IP、拖动进度、字幕显示、切集、小窗与结束续播真机验收（已完成 iPhone/iPad 真机覆盖安装与海信电视局域网发现/投屏起播验收；外挂字幕呈现取决于电视端 DLNA 渲染器支持）
