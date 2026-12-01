@@ -1015,7 +1015,9 @@ using namespace facebook::react;
     BOOL trackWrite = [type isEqualToString:@"audioTrack"] || [type isEqualToString:@"audioAuto"] || subtitleWrite;
     if (trackWrite && (![self modernTrackWritesAvailable] || [self modernSubtitleMutationInProgress] ||
                        (subtitleWrite && [self modernSubtitleMutationFenced]))) {
-      [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"请等待轨道操作完成，或重新打开视频后重试"];
+      NSString *msg = @"请等待轨道操作完成，或重新打开视频后重试";
+      [self showGestureFeedback:msg persistent:NO];
+      [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:msg];
       return;
     }
 #endif

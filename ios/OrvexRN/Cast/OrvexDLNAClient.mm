@@ -1,5 +1,14 @@
 #import "OrvexDLNAClient.h"
 
+static inline void OrvexRunOnMain(dispatch_block_t block)
+{
+  if (NSThread.isMainThread) {
+    block();
+  } else {
+    dispatch_async(dispatch_get_main_queue(), block);
+  }
+}
+
 @interface OrvexDLNADescriptionParser : NSObject <NSXMLParserDelegate>
 @property (nonatomic, strong) NSMutableString *currentText;
 @property (nonatomic, copy) NSString *friendlyName;
@@ -169,18 +178,20 @@ didStartElement:(NSString *)__unused elementName
                                               NSString * _Nullable errorMessage))completion
 {
   if (!locationURL) {
-    if (completion) completion(nil, @"无效的设备描述地址");
+    if (completion) OrvexRunOnMain(^{ completion(nil, @"无效的设备描述地址"); });
     return;
   }
   NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:locationURL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:3.5];
   NSURLSessionDataTask *task = [_session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
     if (error || !data || data.length == 0) {
-      if (completion) completion(nil, [OrvexDLNAClient humanReadableErrorForNSError:error]);
+      NSString *msg = [OrvexDLNAClient humanReadableErrorForNSError:error];
+      if (completion) OrvexRunOnMain(^{ completion(nil, msg); });
       return;
     }
     NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
     if (http && (http.statusCode < 200 || http.statusCode >= 300)) {
-      if (completion) completion(nil, [NSString stringWithFormat:@"设备描述返回 HTTP %ld", (long)http.statusCode]);
+      NSString *msg = [NSString stringWithFormat:@"设备描述返回 HTTP %ld", (long)http.statusCode];
+      if (completion) OrvexRunOnMain(^{ completion(nil, msg); });
       return;
     }
 
@@ -188,13 +199,13 @@ didStartElement:(NSString *)__unused elementName
     NSXMLParser *parser = [[NSXMLParser alloc] initWithData:data];
     parser.delegate = parserDelegate;
     if (![parser parse] || parserDelegate.avTransportControlURL.length == 0) {
-      if (completion) completion(nil, @"设备不支持 DLNA AVTransport 投屏协议");
+      if (completion) OrvexRunOnMain(^{ completion(nil, @"设备不支持 DLNA AVTransport 投屏协议"); });
       return;
     }
 
     NSURL *avURL = [OrvexDLNAClient resolveControlURL:parserDelegate.avTransportControlURL againstBaseURL:locationURL];
     if (!avURL) {
-      if (completion) completion(nil, @"设备 AVTransport 控制地址无效");
+      if (completion) OrvexRunOnMain(^{ completion(nil, @"设备 AVTransport 控制地址无效"); });
       return;
     }
     NSURL *rcURL = [OrvexDLNAClient resolveControlURL:parserDelegate.renderingControlURL againstBaseURL:locationURL];
@@ -210,7 +221,7 @@ didStartElement:(NSString *)__unused elementName
     device.avTransportControlURL = avURL.absoluteString ?: @"";
     device.renderingControlURL = rcURL.absoluteString;
     device.lastSeenMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
-    if (completion) completion(device, nil);
+    if (completion) OrvexRunOnMain(^{ completion(device, nil); });
   }];
   [task resume];
 }
@@ -219,12 +230,13 @@ didStartElement:(NSString *)__unused elementName
                service:(NSString *)serviceType
             controlURL:(NSString *)controlURLString
             parameters:(NSString *)parametersXML
-            completion:(void (^)(NSDictionary<NSString *, NSString *> * _Nullable fields,
+         rawCompletion:(void (^)(NSDictionary<NSString *, NSString *> * _Nullable fields,
+                                 BOOL hadHTTPResponse,
                                  NSString * _Nullable errorMessage))completion
 {
   NSURL *url = controlURLString.length > 0 ? [NSURL URLWithString:controlURLString] : nil;
   if (!url) {
-    if (completion) completion(nil, @"投屏控制地址不可用");
+    if (completion) OrvexRunOnMain(^{ completion(nil, NO, @"投屏控制地址不可用"); });
     return;
   }
 
@@ -248,7 +260,8 @@ didStartElement:(NSString *)__unused elementName
 
   NSURLSessionDataTask *task = [_session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
     if (error) {
-      if (completion) completion(nil, [OrvexDLNAClient humanReadableErrorForNSError:error]);
+      NSString *msg = [OrvexDLNAClient humanReadableErrorForNSError:error];
+      if (completion) OrvexRunOnMain(^{ completion(nil, NO, msg); });
       return;
     }
     OrvexDLNASOAPFieldsParser *fieldsParser = [OrvexDLNASOAPFieldsParser new];
@@ -262,12 +275,49 @@ didStartElement:(NSString *)__unused elementName
       NSString *errDesc = fieldsParser.fields[@"errorDescription"]
           ?: fieldsParser.fields[@"faultstring"]
           ?: [NSString stringWithFormat:@"设备拒绝指令（HTTP %ld）", (long)http.statusCode];
-      if (completion) completion(nil, errDesc);
+      if (completion) OrvexRunOnMain(^{ completion(nil, YES, errDesc); });
       return;
     }
-    if (completion) completion(fieldsParser.fields, nil);
+    NSDictionary<NSString *, NSString *> *fields = fieldsParser.fields;
+    if (completion) OrvexRunOnMain(^{ completion(fields, YES, nil); });
   }];
   [task resume];
+}
+
+- (void)sendSOAPAction:(NSString *)action
+               service:(NSString *)serviceType
+            controlURL:(NSString *)controlURLString
+            parameters:(NSString *)parametersXML
+            completion:(void (^)(NSDictionary<NSString *, NSString *> * _Nullable fields,
+                                 NSString * _Nullable errorMessage))completion
+{
+  [self sendSOAPAction:action
+               service:serviceType
+            controlURL:controlURLString
+            parameters:parametersXML
+         rawCompletion:^(NSDictionary<NSString *, NSString *> *fields, BOOL __unused hadHTTPResponse, NSString *errorMessage) {
+    if (completion) completion(fields, errorMessage);
+  }];
+}
+
+- (void)sendSetAVTransportURIOnDevice:(OrvexDLNADevice *)device
+                             mediaURL:(NSURL *)mediaURL
+                                 didl:(NSString * _Nullable)didl
+                           completion:(void (^)(BOOL ok, BOOL hadHTTPResponse, NSString * _Nullable errorMessage))completion
+{
+  NSString *params = [NSString stringWithFormat:
+                      @"<InstanceID>0</InstanceID>"
+                       "<CurrentURI>%@</CurrentURI>"
+                       "<CurrentURIMetaData>%@</CurrentURIMetaData>",
+                      OrvexEscapeXML(mediaURL.absoluteString ?: @""),
+                      OrvexEscapeXML(didl ?: @"")];
+  [self sendSOAPAction:@"SetAVTransportURI"
+               service:@"urn:schemas-upnp-org:service:AVTransport:1"
+            controlURL:device.avTransportControlURL
+            parameters:params
+         rawCompletion:^(NSDictionary<NSString *, NSString *> *fields, BOOL hadHTTPResponse, NSString *errorMessage) {
+    if (completion) completion(fields != nil && !errorMessage, hadHTTPResponse, errorMessage);
+  }];
 }
 
 - (void)setAVTransportURIOnDevice:(OrvexDLNADevice *)device
@@ -278,23 +328,41 @@ didStartElement:(NSString *)__unused elementName
                       subtitleURL:(NSURL * _Nullable)subtitleURL
                        completion:(void (^)(BOOL ok, NSString * _Nullable errorMessage))completion
 {
-  NSString *didl = OrvexBuildDIDLLiteMetadata(mediaURL.absoluteString ?: @"",
-                                              title ?: @"",
-                                              mimeType ?: @"video/mp4",
-                                              fileSize,
-                                              subtitleURL.absoluteString);
-  NSString *params = [NSString stringWithFormat:
-                      @"<InstanceID>0</InstanceID>"
-                       "<CurrentURI>%@</CurrentURI>"
-                       "<CurrentURIMetaData>%@</CurrentURIMetaData>",
-                      OrvexEscapeXML(mediaURL.absoluteString ?: @""),
-                      OrvexEscapeXML(didl)];
-  [self sendSOAPAction:@"SetAVTransportURI"
-               service:@"urn:schemas-upnp-org:service:AVTransport:1"
-            controlURL:device.avTransportControlURL
-            parameters:params
-            completion:^(NSDictionary<NSString *, NSString *> *fields, NSString *errorMessage) {
-    if (completion) completion(fields != nil && !errorMessage, errorMessage);
+  NSString *safeMedia = mediaURL.absoluteString ?: @"";
+  NSString *safeTitle = title ?: @"";
+  NSString *safeMime = mimeType ?: @"video/mp4";
+  NSString *didlWithSub = OrvexBuildDIDLLiteMetadata(safeMedia, safeTitle, safeMime, fileSize, subtitleURL.absoluteString);
+  __weak OrvexDLNAClient *weakSelf = self;
+  [self sendSetAVTransportURIOnDevice:device mediaURL:mediaURL didl:didlWithSub
+                           completion:^(BOOL ok, BOOL hadHTTPResponse, NSString *errorMessage) {
+    if (ok || !hadHTTPResponse) {
+      if (completion) completion(ok, errorMessage);
+      return;
+    }
+    OrvexDLNAClient *owner = weakSelf;
+    if (!owner) {
+      if (completion) completion(NO, errorMessage);
+      return;
+    }
+    if (subtitleURL != nil) {
+      NSString *videoOnlyDIDL = OrvexBuildDIDLLiteMetadata(safeMedia, safeTitle, safeMime, fileSize, nil);
+      [owner sendSetAVTransportURIOnDevice:device mediaURL:mediaURL didl:videoOnlyDIDL
+                                completion:^(BOOL videoOK, BOOL videoHTTP, NSString *videoErr) {
+        if (videoOK || !videoHTTP) {
+          if (completion) completion(videoOK, videoErr);
+          return;
+        }
+        [owner sendSetAVTransportURIOnDevice:device mediaURL:mediaURL didl:@""
+                                  completion:^(BOOL emptyOK, BOOL __unused emptyHTTP, NSString *emptyErr) {
+          if (completion) completion(emptyOK, emptyOK ? nil : (videoErr ?: emptyErr ?: errorMessage));
+        }];
+      }];
+      return;
+    }
+    [owner sendSetAVTransportURIOnDevice:device mediaURL:mediaURL didl:@""
+                              completion:^(BOOL emptyOK, BOOL __unused emptyHTTP, NSString *emptyErr) {
+      if (completion) completion(emptyOK, emptyOK ? nil : (errorMessage ?: emptyErr));
+    }];
   }];
 }
 

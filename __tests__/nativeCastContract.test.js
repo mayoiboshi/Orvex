@@ -45,6 +45,8 @@ describe('Native DLNA casting architecture & protocol contract', () => {
     expect(server).toContain('generateRandomHexToken');
     expect(server).toContain('SecRandomCopyBytes');
     expect(server).toContain('subtitle.srt');
+    expect(server).toContain('CaptionInfo.sec:');
+    expect(server).toContain('OrvexConvertSubtitleTextToSRT');
   });
 
   it('uses unicast discovery without sending to SSDP multicast 239.255.255.250 by default and reserves multicast hook', () => {
@@ -59,24 +61,33 @@ describe('Native DLNA casting architecture & protocol contract', () => {
     const client = readRepoFile('ios/OrvexRN/Cast/OrvexDLNAClient.mm');
     const types = readRepoFile('ios/OrvexRN/Cast/OrvexCastTypes.mm');
     expect(types).toContain('DIDL-Lite');
+    expect(types).toContain('sec:CaptionInfo');
     expect(types).toContain('sec:CaptionInfoEx');
     expect(types).toContain('pv:subtitleFileUri');
+    expect(types).toContain('OrvexConvertSubtitleTextToSRT');
     expect(types).toContain('OrvexEscapeXML');
     expect(client).toContain('SetAVTransportURI');
     expect(client).toContain('GetPositionInfo');
     expect(client).toContain('GetTransportInfo');
     expect(client).toContain('<Unit>REL_TIME</Unit>');
     expect(client).toContain('RenderingControl:1');
+    expect(client).toContain('dispatch_get_main_queue()');
   });
 
   it('retains and releases independent security-scoped leases in OrvexDLNACastManager and coordinates with Danmaku and PiP', () => {
     const manager = readRepoFile('ios/OrvexRN/Cast/OrvexDLNACastManager.mm');
     const danmakuPlayer = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm');
     const controls = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+ControlsAndPresentation.mm');
+    const castPlayer = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Cast.mm');
+    const subtitlesPlayer = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm');
     expect(manager).toContain('cleanupActiveMediaSessionResources');
     expect(manager).toContain('_mediaScope = nil');
     expect(manager).toContain('onRemoteNaturalEnd');
     expect(danmakuPlayer).toContain('!_castActive');
     expect(controls).toContain('!_castActive');
+    expect(castPlayer).toContain('refreshActiveCastSubtitleIfNeeded');
+    expect(castPlayer).toContain('_subtitleTrackFiles');
+    expect(subtitlesPlayer).toContain('initForOpeningContentTypes:contentTypes asCopy:YES');
+    expect(subtitlesPlayer).toContain('presentationControllerDidDismiss:');
   });
 });

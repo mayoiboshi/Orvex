@@ -3,7 +3,7 @@ import {Alert} from 'react-native';
 
 import {CatalogResetRecoveryError, loadCatalogRecords, resetCatalogRecords} from '../media/catalogReset';
 import {type FileReferenceGrant, loadFileReferenceGrants, removeFileReferenceGrant, saveFileReferenceGrant} from '../media/fileReferenceStore';
-import {folderAccess} from '../media/folderAccess';
+import {folderAccess, type FolderAccessLease} from '../media/folderAccess';
 import {
   canReauthorizeFolderRoot,
   createStableFolderId,
@@ -212,12 +212,54 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     })
       .then(async ({catalogs: [snapshot, folderSnapshot], grants}) => {
         if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+        let hydratedFolderSnapshot = folderSnapshot;
+        if (typeof folderAccess?.acquire === 'function') {
+          let rootsUpdated = false;
+          const migratedRoots = [...folderSnapshot.roots];
+          for (let index = 0; index < migratedRoots.length; index += 1) {
+            const root = migratedRoots[index];
+            if (!root.identity?.startsWith('location:')) continue;
+            let lease: FolderAccessLease | undefined;
+            try {
+              lease = await folderAccess.acquire(root.grant);
+              if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+              if (lease.isAppContainer === true &&
+                  ((lease.identity && lease.identity !== root.identity) ||
+                   (lease.grant && lease.grant !== root.grant))) {
+                migratedRoots[index] = {
+                  ...root,
+                  ...(lease.grant ? {grant: lease.grant} : {}),
+                  ...(lease.identity ? {identity: lease.identity} : {}),
+                };
+                rootsUpdated = true;
+              }
+            } catch {
+              // Keep existing root unchanged if unavailable at startup.
+            } finally {
+              if (lease?.handle && typeof folderAccess?.release === 'function') {
+                await folderAccess.release(lease.handle).catch(() => undefined);
+              }
+            }
+          }
+          if (rootsUpdated) {
+            hydratedFolderSnapshot = await serializeCatalog(async () => {
+              if (loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return folderIndexRef.current;
+              const updated = {
+                ...folderSnapshot,
+                roots: folderSnapshot.roots.map(item => migratedRoots.find(row => row.id === item.id) ?? item),
+              };
+              await saveFolderLibrary(updated);
+              return updated;
+            });
+            if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+          }
+        }
         referenceGrantsRef.current = grants; setReferenceGrants(grants);
-        folderIndexRef.current = folderSnapshot;
-        setFolderIndex(folderSnapshot);
+        folderIndexRef.current = hydratedFolderSnapshot;
+        setFolderIndex(hydratedFolderSnapshot);
         libraryRef.current = snapshot;
         const batchInputs: FolderMediaInput[] = [];
-        for (const entry of folderSnapshot.entries) {
+        for (const entry of hydratedFolderSnapshot.entries) {
           if (entry.directory) continue;
           const verifiedMatchMediaId = resolveFolderMediaId(snapshot, entry.rootId, entry.id)
             ? undefined

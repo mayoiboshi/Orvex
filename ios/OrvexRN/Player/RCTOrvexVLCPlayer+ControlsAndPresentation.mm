@@ -1570,7 +1570,29 @@ using namespace facebook::react;
 - (UIViewController *)topViewController
 {
   UIViewController *controller = self.window.rootViewController;
-  while (controller.presentedViewController != nil) {
+  if (controller == nil) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+      if (![scene isKindOfClass:UIWindowScene.class] ||
+          scene.activationState != UISceneActivationStateForegroundActive) {
+        continue;
+      }
+      UIWindowScene *windowScene = (UIWindowScene *)scene;
+      UIWindow *window = nil;
+      for (UIWindow *candidate in windowScene.windows) {
+        if (candidate.isKeyWindow) {
+          window = candidate;
+          break;
+        }
+      }
+      if (window == nil) window = windowScene.windows.firstObject;
+      if (window.rootViewController != nil) {
+        controller = window.rootViewController;
+        break;
+      }
+    }
+  }
+  while (controller.presentedViewController != nil &&
+         !controller.presentedViewController.isBeingDismissed) {
     controller = controller.presentedViewController;
   }
   return controller;

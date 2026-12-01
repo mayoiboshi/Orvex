@@ -258,7 +258,16 @@ RCT_EXPORT_MODULE(OrvexFolderAccess)
 {
   NSString *path = url.URLByResolvingSymlinksInPath.URLByStandardizingPath.path;
   if (path.length == 0) return nil;
-  NSData *data = [path dataUsingEncoding:NSUTF8StringEncoding];
+  NSString *containerPath = [[NSHomeDirectory() stringByResolvingSymlinksInPath] stringByStandardizingPath];
+  NSString *identitySource = path;
+  if (containerPath.length > 0 &&
+      ([path isEqualToString:containerPath] || [path hasPrefix:[containerPath stringByAppendingString:@"/"]])) {
+    NSString *relative = [path isEqualToString:containerPath]
+        ? @""
+        : [path substringFromIndex:containerPath.length + 1];
+    identitySource = [@"app-container:" stringByAppendingString:relative];
+  }
+  NSData *data = [identitySource dataUsingEncoding:NSUTF8StringEncoding];
   unsigned char digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
   NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
@@ -508,7 +517,7 @@ RCT_EXPORT_METHOD(inspectFileReference:(NSString *)grant expectedIdentity:(NSStr
     if (error != nil) *error = [NSError errorWithDomain:@"OrvexFolderAccess" code:2 userInfo:@{NSLocalizedDescriptionKey:@"目录无法读取，请重新授权"}];
     return nil;
   }
-  NSMutableDictionary *result = [@{@"scope": scope} mutableCopy];
+  NSMutableDictionary *result = [@{@"scope": scope, @"isAppContainer": @(isAppContainer)} mutableCopy];
   if (stale) {
     NSData *fresh = [root bookmarkDataWithOptions:NSURLBookmarkCreationMinimalBookmark includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
     if (fresh != nil) result[@"grant"] = [fresh base64EncodedStringWithOptions:0];
@@ -528,6 +537,7 @@ RCT_EXPORT_METHOD(acquireFolder:(NSString *)grant resolver:(RCTPromiseResolveBlo
   NSMutableDictionary *reply = [@{@"handle": handle} mutableCopy];
   if (result[@"grant"] != nil) reply[@"grant"] = result[@"grant"];
   if (result[@"identity"] != nil) reply[@"identity"] = result[@"identity"];
+  if (result[@"isAppContainer"] != nil) reply[@"isAppContainer"] = result[@"isAppContainer"];
   resolve(reply);
 }
 

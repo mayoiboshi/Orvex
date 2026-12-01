@@ -98,7 +98,9 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
     text = [[NSString alloc] initWithData:raw encoding:NSUTF16StringEncoding];
   }
   if (!text) return raw;
-  return [text dataUsingEncoding:NSUTF8StringEncoding];
+  NSString *srt = OrvexConvertSubtitleTextToSRT(text, subtitleURL.pathExtension);
+  if (srt.length == 0) return nil;
+  return [srt dataUsingEncoding:NSUTF8StringEncoding];
 }
 
 - (BOOL)isRunning
@@ -397,6 +399,8 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
                      "Content-Type: text/srt; charset=utf-8\r\n"
                      "Content-Length: %llu\r\n"
                      "Accept-Ranges: none\r\n"
+                     "transferMode.dlna.org: Background\r\n"
+                     "Access-Control-Allow-Origin: *\r\n"
                      "Connection: close\r\n\r\n", total];
   NSData *headerData = [resp dataUsingEncoding:NSUTF8StringEncoding];
   NSMutableData *payload = [headerData mutableCopy];
@@ -448,6 +452,10 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
   [resp appendString:@"Accept-Ranges: bytes\r\n"];
   [resp appendString:@"transferMode.dlna.org: Streaming\r\n"];
   [resp appendString:@"contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n"];
+  NSURL *subURL = [self subtitleHTTPURL];
+  if (subURL != nil) {
+    [resp appendFormat:@"CaptionInfo.sec: %@\r\n", subURL.absoluteString];
+  }
   [resp appendString:@"Connection: close\r\n\r\n"];
 
   NSData *headerData = [resp dataUsingEncoding:NSUTF8StringEncoding];

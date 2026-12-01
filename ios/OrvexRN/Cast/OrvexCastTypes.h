@@ -63,6 +63,8 @@ FOUNDATION_EXPORT NSString *OrvexEscapeXML(NSString * _Nullable text);
 FOUNDATION_EXPORT NSString *OrvexFormatDLNATimeSeconds(double seconds);
 FOUNDATION_EXPORT double OrvexParseDLNATimeString(NSString * _Nullable timeString);
 FOUNDATION_EXPORT NSString *OrvexMimeTypeForPath(NSString * _Nullable path);
+FOUNDATION_EXPORT NSString * _Nullable OrvexConvertSubtitleTextToSRT(NSString * _Nullable rawText,
+                                                                   NSString * _Nullable fileExtension);
 FOUNDATION_EXPORT NSString *OrvexBuildDIDLLiteMetadata(NSString *mediaURL,
                                                       NSString *title,
                                                       NSString *mimeType,

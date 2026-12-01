@@ -36,7 +36,7 @@
 #import "../Cast/OrvexCastTypes.h"
 #import "../Cast/OrvexDLNACastManager.h"
 
-@interface RCTOrvexVLCPlayer : RCTViewComponentView <RCTOrvexVLCPlayerViewProtocol, UIDocumentPickerDelegate,
+@interface RCTOrvexVLCPlayer : RCTViewComponentView <RCTOrvexVLCPlayerViewProtocol, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate,
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   VLCMediaPlayerDelegate,
 #endif
@@ -348,6 +348,7 @@
   NSInteger _castLastRemoteDurationMs;
   NSTimeInterval _castLastEventEmitAt;
   NSURL *_castCurrentMediaURL;
+  NSURL *_castActiveSubtitleURL;
 }
 
 @property (nonatomic, assign) BOOL portraitEdgeTransitionActive;
@@ -580,6 +581,7 @@
 - (void)pushResolvedEpisodeWhileCastingWithURL:(NSURL *)url
                                          scope:(OrvexFolderScope *)scope
                                startPositionMs:(int)startPositionMs;
+- (void)refreshActiveCastSubtitleIfNeeded;
 - (void)updateCastUIState;
 - (void)handleCastStateNotification:(NSNotification *)notification;
 - (void)emitCastPlaybackEvent:(NSString *)type positionMs:(NSInteger)posMs durationMs:(NSInteger)durMs;

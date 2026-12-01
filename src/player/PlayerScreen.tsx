@@ -332,7 +332,7 @@ export function PlayerPage({
       setControlStatus('等待 VLC 会话就绪…');
       return false;
     }
-    if (pendingCommand.current?.type === 'externalSubtitlePick' && type === 'subtitleTrack') setPendingCommand(null);
+    if (pendingCommand.current?.type === 'externalSubtitlePick' && (type === 'subtitleTrack' || type === 'externalSubtitlePick')) setPendingCommand(null);
     if (pendingCommand.current) {
       setControlStatus('正在应用上一项设置…');
       return false;

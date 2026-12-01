@@ -49,7 +49,7 @@ export class SubtitleDirectoryController {
         try {
           const lease = await folderAccess.acquire(media.folderGrant!); handle = lease.handle;
           if (!current()) return null;
-          if (root.identity && lease.identity && root.identity !== lease.identity) return errorResult('目录身份已变化，请重新打开视频');
+          if (root.identity && lease.identity && root.identity !== lease.identity) return errorResult('目录身份已变化，请在媒体库重新扫描该文件夹，或从文件手动导入字幕');
           const entries = await folderAccess.list(handle, parent);
           if (!current()) return null;
           const videoRows = entries.filter(entry => entry.name === media.folderPath!.split('/').at(-1) && !entry.directory && !entry.error);

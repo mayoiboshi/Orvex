@@ -402,16 +402,20 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
     if (!owner || input.length == 0) return;
     [owner showGestureFeedback:@"正在探测电视端口…" persistent:NO];
     [[OrvexDLNACastManager sharedManager] probeManualHost:input completion:^(OrvexDLNADevice *device, NSString *err) {
-      RCTOrvexVLCPlayer *inner = weakSelf;
-      if (!inner) return;
-      if (device) {
-        [inner showGestureFeedback:[NSString stringWithFormat:@"已连接 %@", device.friendlyName] persistent:NO];
-        [inner startCastingToDevice:device];
-        [inner closeControlPopover];
-      } else {
-        [inner showGestureFeedback:(err ?: @"未找到 DLNA 设备") persistent:NO];
-        [inner renderCastPanel];
-      }
+      dispatch_block_t handleResult = ^{
+        RCTOrvexVLCPlayer *inner = weakSelf;
+        if (!inner) return;
+        if (device) {
+          [inner showGestureFeedback:[NSString stringWithFormat:@"已连接 %@", device.friendlyName] persistent:NO];
+          [inner startCastingToDevice:device];
+          [inner closeControlPopover];
+        } else {
+          [inner showGestureFeedback:(err ?: @"未找到 DLNA 设备") persistent:NO];
+          [inner renderCastPanel];
+        }
+      };
+      if (NSThread.isMainThread) handleResult();
+      else dispatch_async(dispatch_get_main_queue(), handleResult);
     }];
   }]];
   [presenter presentViewController:alert animated:YES completion:nil];
@@ -445,8 +449,19 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
 
 - (nullable NSURL *)activeCastSubtitleURL
 {
-  if (_primarySubtitleToken == nil && _secondarySubtitleToken == nil) return nil;
-  return _externalSubtitleURLs.lastObject;
+  NSArray<NSNumber *> *tokens = @[
+    _primarySubtitleToken ?: @(-1),
+    _secondarySubtitleToken ?: @(-1),
+  ];
+  for (NSNumber *token in tokens) {
+    if (![token isKindOfClass:NSNumber.class] || token.integerValue < 0) continue;
+    NSDictionary *fileInfo = _subtitleTrackFiles[token];
+    NSURL *url = [fileInfo[@"url"] isKindOfClass:NSURL.class] ? fileInfo[@"url"] : nil;
+    if (url.isFileURL && [NSFileManager.defaultManager fileExistsAtPath:url.path]) {
+      return url;
+    }
+  }
+  return nil;
 }
 
 - (void)startCastingToDevice:(OrvexDLNADevice *)device
@@ -483,6 +498,7 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
 
   NSString *title = _displayTitle.length > 0 ? _displayTitle : (_mediaName ?: @"Orvex 视频");
   NSURL *subURL = [self activeCastSubtitleURL];
+  _castActiveSubtitleURL = [subURL copy];
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   [[OrvexDLNACastManager sharedManager] startCastingToDevice:device
                                                 mediaFileURL:mediaURL
@@ -493,19 +509,24 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
                                                        title:title
                                              startPositionMs:startPosMs
                                                   completion:^(BOOL ok, NSString *err) {
-    RCTOrvexVLCPlayer *owner = weakSelf;
-    if (!owner) return;
-    if (!ok) {
-      owner->_castActive = NO;
-      [owner updateCastUIState];
-      [owner updateDanmakuVisibilityAndChrome];
+    dispatch_block_t handleCompletion = ^{
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner) return;
+      if (!ok) {
+        owner->_castActive = NO;
+        owner->_castActiveSubtitleURL = nil;
+        [owner updateCastUIState];
+        [owner updateDanmakuVisibilityAndChrome];
 #if ORVEX_NATIVE_PIP_DRAWABLE
-      [owner refreshNativePiPButton];
+        [owner refreshNativePiPButton];
 #endif
-      [owner showGestureFeedback:(err ?: @"投屏连接失败") persistent:NO];
-    } else {
-      [owner emitControlEvent:@"controlApplied" requestId:@"" value:device.friendlyName error:nil];
-    }
+        [owner showGestureFeedback:(err ?: @"投屏连接失败") persistent:NO];
+      } else {
+        [owner emitControlEvent:@"controlApplied" requestId:@"" value:device.friendlyName error:nil];
+      }
+    };
+    if (NSThread.isMainThread) handleCompletion();
+    else dispatch_async(dispatch_get_main_queue(), handleCompletion);
   }];
 }
 
@@ -525,10 +546,12 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
 #endif
 
   NSString *title = _displayTitle.length > 0 ? _displayTitle : (_mediaName ?: @"Orvex 视频");
+  NSURL *subURL = [self activeCastSubtitleURL];
+  _castActiveSubtitleURL = [subURL copy];
   [[OrvexDLNACastManager sharedManager] startCastingToDevice:device
                                                 mediaFileURL:url
                                                   mediaScope:scope
-                                                 subtitleURL:[self activeCastSubtitleURL]
+                                                 subtitleURL:subURL
                                                subtitleScope:nil
                                                    sessionId:(_sessionId ?: @"")
                                                        title:title
@@ -536,11 +559,54 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
                                                   completion:nil];
 }
 
+- (void)refreshActiveCastSubtitleIfNeeded
+{
+  OrvexDLNADevice *device = [OrvexDLNACastManager sharedManager].activeDevice;
+  if (!_castActive || !device || _player == nil || _player.media == nil) return;
+
+  NSURL *nextSub = [self activeCastSubtitleURL];
+  NSString *nextPath = nextSub.URLByStandardizingPath.path ?: @"";
+  NSString *curPath = _castActiveSubtitleURL.URLByStandardizingPath.path ?: @"";
+  if ([nextPath isEqualToString:curPath]) return;
+
+  NSURL *mediaURL = nil;
+  OrvexFolderScope *mediaScope = nil;
+  [self resolveIndependentCastMediaURL:&mediaURL scope:&mediaScope];
+  if (!mediaURL) return;
+
+  _castActiveSubtitleURL = [nextSub copy];
+  NSString *title = _displayTitle.length > 0 ? _displayTitle : (_mediaName ?: @"Orvex 视频");
+  NSInteger posMs = MAX(0, _castLastRemotePositionMs);
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  [[OrvexDLNACastManager sharedManager] startCastingToDevice:device
+                                                mediaFileURL:mediaURL
+                                                  mediaScope:mediaScope
+                                                 subtitleURL:nextSub
+                                               subtitleScope:nil
+                                                   sessionId:(_sessionId ?: @"")
+                                                       title:title
+                                             startPositionMs:posMs
+                                                  completion:^(BOOL ok, NSString *err) {
+    dispatch_block_t handleRefresh = ^{
+      RCTOrvexVLCPlayer *owner = weakSelf;
+      if (!owner || !owner->_castActive) return;
+      if (ok) {
+        [owner showGestureFeedback:(nextSub ? @"已同步外置字幕到电视" : @"已更新投屏字幕设置") persistent:NO];
+      } else if (err.length > 0) {
+        [owner showGestureFeedback:err persistent:NO];
+      }
+    };
+    if (NSThread.isMainThread) handleRefresh();
+    else dispatch_async(dispatch_get_main_queue(), handleRefresh);
+  }];
+}
+
 - (void)stopCastingAndRestoreLocal:(BOOL)resumeLocal
 {
   NSInteger resumeMs = _castLastRemotePositionMs;
   BOOL wasActive = _castActive;
   _castActive = NO;
+  _castActiveSubtitleURL = nil;
   [self updateCastUIState];
 
   [[OrvexDLNACastManager sharedManager] stopCastingSendingRemoteStop:YES completion:nil];
