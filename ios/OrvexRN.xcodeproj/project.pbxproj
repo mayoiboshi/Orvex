@@ -68,6 +68,7 @@
 		EE1100040000000000000004 /* OrvexHTTPDownloadEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = EE2200040000000000000004 /* OrvexHTTPDownloadEngine.mm */; };
 		EE1100050000000000000005 /* OrvexDownloadManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = EE2200050000000000000005 /* OrvexDownloadManager.mm */; };
 		EE1100060000000000000006 /* OrvexDownloadBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = EE2200060000000000000006 /* OrvexDownloadBridge.mm */; };
+		EE1100070000000000000007 /* OrvexHLSDownloadEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = EE2200070000000000000007 /* OrvexHLSDownloadEngine.mm */; };
 		F2A7B48C8D3748F7A12E6D31 /* MaterialIcons-Regular.otf in Resources */ = {isa = PBXBuildFile; fileRef = F2A7B48C8D3748F7A12E6D30 /* MaterialIcons-Regular.otf */; };
 		F2A7B48C8D3748F7A12E6D41 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = F2A7B48C8D3748F7A12E6D40 /* AppIcon.icon */; };
 		F2A7B48C8D3748F7A12E6D51 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = F2A7B48C8D3748F7A12E6D50 /* Fonts */; };
@@ -167,6 +168,7 @@
 		EE2200040000000000000004 /* OrvexHTTPDownloadEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexHTTPDownloadEngine.mm; path = OrvexRN/Downloads/OrvexHTTPDownloadEngine.mm; sourceTree = "<group>"; };
 		EE2200050000000000000005 /* OrvexDownloadManager.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDownloadManager.mm; path = OrvexRN/Downloads/OrvexDownloadManager.mm; sourceTree = "<group>"; };
 		EE2200060000000000000006 /* OrvexDownloadBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexDownloadBridge.mm; path = OrvexRN/Downloads/OrvexDownloadBridge.mm; sourceTree = "<group>"; };
+		EE2200070000000000000007 /* OrvexHLSDownloadEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexHLSDownloadEngine.mm; path = OrvexRN/Downloads/OrvexHLSDownloadEngine.mm; sourceTree = "<group>"; };
 		F2A7B48C8D3748F7A12E6D30 /* MaterialIcons-Regular.otf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "MaterialIcons-Regular.otf"; path = "../assets/fonts/MaterialIcons-Regular.otf"; sourceTree = "<group>"; };
 		F2A7B48C8D3748F7A12E6D40 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = OrvexRN/AppIcon.icon; sourceTree = "<group>"; };
 		F2A7B48C8D3748F7A12E6D50 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = OrvexRN/Fonts; sourceTree = "<group>"; };
@@ -267,6 +269,7 @@
 				EE2200040000000000000004 /* OrvexHTTPDownloadEngine.mm */,
 				EE2200050000000000000005 /* OrvexDownloadManager.mm */,
 				EE2200060000000000000006 /* OrvexDownloadBridge.mm */,
+				EE2200070000000000000007 /* OrvexHLSDownloadEngine.mm */,
 				0325E075170D730E0549D266 /* OrvexModernProductionMediaParse.mm */,
 				D80917625072EEF9124F9740 /* OrvexModernProductionTracks.mm */,
 				F7EF730806416E30A4BFCD84 /* OrvexModernProductionTrackCommands.mm */,
@@ -614,6 +617,7 @@
 				EE1100040000000000000004 /* OrvexHTTPDownloadEngine.mm in Sources */,
 				EE1100050000000000000005 /* OrvexDownloadManager.mm in Sources */,
 				EE1100060000000000000006 /* OrvexDownloadBridge.mm in Sources */,
+				EE1100070000000000000007 /* OrvexHLSDownloadEngine.mm in Sources */,
 				717C3428394552353D529B28 /* OrvexModernProductionMediaParse.mm in Sources */,
 				FDB07F086CAC15F99E5F7103 /* OrvexModernProductionTracks.mm in Sources */,
 				466BC52C0A8565889EE56598 /* OrvexModernProductionTrackCommands.mm in Sources */,

@@ -8,6 +8,7 @@ typedef NS_ENUM(NSInteger, OrvexDownloadKind) {
   OrvexDownloadKindMagnet = 0,
   OrvexDownloadKindTorrentFile = 1,
   OrvexDownloadKindHTTP = 2,
+  OrvexDownloadKindHLS = 3,
 };
 
 typedef NS_ENUM(NSInteger, OrvexDownloadState) {
@@ -24,6 +25,7 @@ typedef NS_ENUM(NSInteger, OrvexDownloadEngineKind) {
   OrvexDownloadEngineKindLocalLibTorrent = 0,
   OrvexDownloadEngineKindLocalHTTP = 1,
   OrvexDownloadEngineKindRemoteRPCReserved = 2,
+  OrvexDownloadEngineKindLocalHLS = 3,
 };
 
 FOUNDATION_EXPORT NSNotificationName const OrvexDownloadsDidChangeNotification;
@@ -75,6 +77,11 @@ FOUNDATION_EXPORT BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path
 @property (nonatomic, assign) BOOL keepAwake;
 @property (nonatomic, copy, nullable) NSString *errorMessage;
 @property (nonatomic, copy, nullable) NSString *etag;
+@property (nonatomic, assign) NSInteger activeSegments;
+@property (nonatomic, assign) NSInteger totalSegments;
+@property (nonatomic, assign) NSInteger completedSegments;
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, NSString *> *headers;
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *extractorHint;
 @property (nonatomic, copy) NSArray<OrvexDownloadFileItem *> *files;
 @property (nonatomic, assign) int64_t createdAtMs;
 @property (nonatomic, assign) int64_t updatedAtMs;

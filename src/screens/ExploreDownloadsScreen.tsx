@@ -13,6 +13,7 @@ import {
 
 import {DownloadFilePickerModal} from '../downloads/DownloadFilePickerModal';
 import {ManualImportModal} from '../downloads/ManualImportModal';
+import {RemoteBackendsModal} from '../downloads/RemoteBackendsModal';
 import {SearchSourcesModal} from '../downloads/SearchSourcesModal';
 import type {DownloadTaskSnapshot, SearchResultItem, SearchSortMode} from '../downloads/downloadTypes';
 import {downloadStateLabel, formatByteSize, formatTransferRate} from '../downloads/formatters';
@@ -43,6 +44,12 @@ const UPLOAD_LIMIT_OPTIONS: Array<{kbps: number; label: string}> = [
   {kbps: 0, label: '不限'},
   {kbps: 512, label: '512 KB/s'},
   {kbps: 1024, label: '1 MB/s'},
+];
+
+const HTTP_SEGMENT_OPTIONS: Array<{segments: number; label: string}> = [
+  {segments: 4, label: '4 线程'},
+  {segments: 8, label: '8 线程'},
+  {segments: 16, label: '16 线程'},
 ];
 
 const SearchResultCard = memo(function SearchResultCardInner({
@@ -132,6 +139,7 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
   relinkValue,
   onRelinkDraftChange,
   onRelinkSubmit,
+  onAutoRelink,
   onTogglePause,
   onOpenFiles,
   onToggleSequential,
@@ -146,6 +154,7 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
   relinkValue: string;
   onRelinkDraftChange: (taskId: string, val: string) => void;
   onRelinkSubmit: (taskId: string, val: string) => void;
+  onAutoRelink: (taskId: string) => void;
   onTogglePause: (taskId: string, isRunning: boolean) => void;
   onOpenFiles: (taskId: string) => void;
   onToggleSequential: (taskId: string, nextSequential: boolean) => void;
@@ -155,8 +164,17 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
   const theme = getOrvexTheme(dark);
   const isRunning = task.state === 'downloading' || task.state === 'metadata' || task.state === 'queued';
   const isCompleted = task.state === 'completed';
-  const hasPlayableVideo = isCompleted || (task.kind !== 'http' && task.files.some(f => f.isVideo && f.progress >= 0.999));
+  const isLocalTorrent = task.engineKind === 'local-libtorrent';
+  const isRemote = task.engineKind === 'remote-rpc';
+  const hasPlayableVideo = !isRemote && (isCompleted || (isLocalTorrent && task.files.some(f => f.isVideo && f.progress >= 0.999)));
   const clampedProgress = Math.max(0, Math.min(1, task.progress));
+  const engineLabel = task.remoteBackendName
+    ? `远端 · ${task.remoteBackendName}`
+    : task.engineKind === 'local-hls'
+      ? 'HLS'
+      : task.engineKind === 'local-http'
+        ? ((task.activeSegments ?? 0) > 1 ? `HTTP ×${task.activeSegments}` : 'HTTP')
+        : 'BT';
 
   return (
     <View
@@ -167,34 +185,39 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
         <Text numberOfLines={2} style={[localStyles.cardTitle, {color: foreground}]}>
           {task.title}
         </Text>
-        <View
-          style={[
-            localStyles.badge,
-            {
-              backgroundColor:
-                task.state === 'error' || task.state === 'expired'
-                  ? theme.dangerSoft
-                  : isCompleted
-                    ? theme.accentSoft
-                    : theme.fill,
-            },
-          ]}
-        >
-          <Text
+        <View style={localStyles.badgeRow}>
+          <View style={[localStyles.badge, {backgroundColor: theme.fill}]}>
+            <Text style={[localStyles.badgeText, {color: secondary}]}>{engineLabel}</Text>
+          </View>
+          <View
             style={[
-              localStyles.badgeText,
+              localStyles.badge,
               {
-                color:
+                backgroundColor:
                   task.state === 'error' || task.state === 'expired'
-                    ? theme.danger
+                    ? theme.dangerSoft
                     : isCompleted
-                      ? accent
-                      : foreground,
+                      ? theme.accentSoft
+                      : theme.fill,
               },
             ]}
           >
-            {downloadStateLabel(task.state)}
-          </Text>
+            <Text
+              style={[
+                localStyles.badgeText,
+                {
+                  color:
+                    task.state === 'error' || task.state === 'expired'
+                      ? theme.danger
+                      : isCompleted
+                        ? accent
+                        : foreground,
+                },
+              ]}
+            >
+              {downloadStateLabel(task.state)}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -210,7 +233,9 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
       <Text style={[localStyles.metaLine, {color: secondary}]}>
         {Math.round(clampedProgress * 100)}% · {formatByteSize(task.downloadedBytes)} / {formatByteSize(task.totalBytes)}
         {isRunning ? ` · ↓ ${formatTransferRate(task.downloadRateBps)} · ↑ ${formatTransferRate(task.uploadRateBps)}` : ''}
-        {task.kind !== 'http' && isRunning ? ` · 节点 ${task.numPeers} (做种 ${task.numSeeds})` : ''}
+        {isLocalTorrent && isRunning ? ` · 节点 ${task.numPeers} (做种 ${task.numSeeds})` : ''}
+        {task.kind === 'hls' && (task.totalSegments ?? 0) > 0 ? ` · 切片 ${task.completedSegments ?? 0}/${task.totalSegments}` : ''}
+        {task.kind === 'http' && isRunning && (task.activeSegments ?? 0) > 1 ? ` · ${task.activeSegments} 并发分片` : ''}
       </Text>
 
       {task.errorMessage ? (
@@ -219,7 +244,22 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
 
       {task.state === 'expired' ? (
         <View style={[localStyles.relinkBox, {borderColor: theme.separator, backgroundColor: theme.fill}]}>
-          <Text style={[localStyles.metaLine, {color: foreground}]}>直链已失效（HTTP 403/410），可输入等效新链接从断点处继续：</Text>
+          <Text style={[localStyles.metaLine, {color: foreground}]}>
+            {task.extractorHint
+              ? '直链已失效（HTTP 403/410），可自动重提直链或手动填入等效链接续传：'
+              : '直链已失效（HTTP 403/410），可输入等效新链接从断点处继续：'}
+          </Text>
+          {task.extractorHint ? (
+            <Pressable
+              testID={`auto-relink-${task.taskId}`}
+              accessibilityRole="button"
+              accessibilityLabel={`自动刷新直链续传 ${task.title}`}
+              onPress={() => onAutoRelink(task.taskId)}
+              style={[localStyles.actionBtn, {backgroundColor: accent}]}
+            >
+              <Text style={[localStyles.actionBtnText, {color: theme.onAccent}]}>自动刷新直链续传</Text>
+            </Pressable>
+          ) : null}
           <View style={localStyles.relinkRow}>
             <TextInput
               testID={`relink-input-${task.taskId}`}
@@ -259,7 +299,7 @@ const DownloadTaskCard = memo(function DownloadTaskCardInner({
           </Pressable>
         ) : null}
 
-        {task.kind !== 'http' ? (
+        {isLocalTorrent ? (
           <>
             <Pressable
               testID={`files-task-${task.taskId}`}
@@ -464,7 +504,16 @@ export function ExploreDownloadsPage({
     }).catch(() => undefined);
   }, [controller]);
 
+  const handleAutoRelink = useCallback((taskId: string) => {
+    controller.autoRelinkTask(taskId).catch(() => undefined);
+  }, [controller]);
+
   const filePickerOpen = Boolean(controller.filePickerTask || controller.pendingTorrentDraft);
+  const activeTargetLabel = controller.activeRemoteBackend
+    ? (controller.activeRemoteBackend.kind === 'openlist'
+      ? `云离线 · ${controller.activeRemoteBackend.name}`
+      : `远端 · ${controller.activeRemoteBackend.name}`)
+    : '本机多引擎';
 
   return (
     <View style={styles.pageBody}>
@@ -484,6 +533,14 @@ export function ExploreDownloadsPage({
                 tintHex: foreground,
                 testID: 'explore-manual-import-btn',
                 onPress: () => controller.setManualImportVisible(true),
+              },
+              {
+                key: 'remote-backends',
+                label: '远端后端与 OpenList 网盘',
+                symbolName: 'rectangle.stack',
+                tintHex: foreground,
+                testID: 'explore-backends-btn',
+                onPress: () => controller.setBackendsModalVisible(true),
               },
               {
                 key: 'search-sources',
@@ -543,6 +600,13 @@ export function ExploreDownloadsPage({
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={localStyles.chipsRow}>
+            <FilterChipV2
+              testID="explore-target-chip"
+              label={`下载目标: ${activeTargetLabel}`}
+              selected={Boolean(controller.activeRemoteBackend)}
+              dark={dark}
+              onPress={() => controller.setBackendsModalVisible(true)}
+            />
             {SORT_OPTIONS.map(opt => (
               <FilterChipV2
                 key={opt.value}
@@ -705,6 +769,23 @@ export function ExploreDownloadsPage({
                 ))}
               </View>
             </View>
+
+            <View style={localStyles.limitBlock}>
+              <Text style={[localStyles.limitLabel, {color: secondary}]}>HTTP 多分片并发（支持动态窃取）</Text>
+              <View style={localStyles.limitRow}>
+                {HTTP_SEGMENT_OPTIONS.map(opt => (
+                  <FilterChipV2
+                    key={`seg-${opt.segments}`}
+                    label={opt.label}
+                    selected={(config.httpMaxSegments ?? 8) === opt.segments}
+                    dark={dark}
+                    onPress={() => {
+                      controller.updateConfig({...config, httpMaxSegments: opt.segments}).catch(() => undefined);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
           </View>
 
           {tasks.length === 0 ? (
@@ -744,6 +825,7 @@ export function ExploreDownloadsPage({
                 relinkValue={relinkDrafts[task.taskId] ?? ''}
                 onRelinkDraftChange={handleRelinkDraftChange}
                 onRelinkSubmit={handleRelinkSubmit}
+                onAutoRelink={handleAutoRelink}
                 onTogglePause={handleTogglePause}
                 onOpenFiles={handleOpenFiles}
                 onToggleSequential={handleToggleSequential}
@@ -794,6 +876,19 @@ export function ExploreDownloadsPage({
           onSaveSources={controller.updateSources}
           onResetDefaults={controller.restoreDefaultSources}
           onClose={() => controller.setSourcesModalVisible(false)}
+        />
+      ) : null}
+
+      {controller.backendsModalVisible ? (
+        <RemoteBackendsModal
+          visible
+          dark={dark}
+          backends={controller.remoteBackends}
+          dispatchTarget={controller.dispatchTarget}
+          onSelectDispatchTarget={controller.setDispatchTarget}
+          onSaveBackends={controller.updateRemoteBackends}
+          onPullOpenListFile={controller.pullOpenListFileToLocal}
+          onClose={() => controller.setBackendsModalVisible(false)}
         />
       ) : null}
     </View>

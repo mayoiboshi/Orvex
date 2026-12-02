@@ -230,24 +230,47 @@ RCT_EXPORT_METHOD(pickTorrentFile:(RCTPromiseResolveBlock)resolve
 
 RCT_EXPORT_METHOD(addHttpDownload:(NSString *)uri
                   title:(NSString * _Nullable)title
+                  headers:(NSDictionary * _Nullable)headers
+                  extractorHint:(NSDictionary * _Nullable)extractorHint
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
   [[OrvexDownloadManager sharedManager] addHTTPURL:uri
                                              title:title
+                                           headers:headers
+                                     extractorHint:extractorHint
                                         completion:^(OrvexDownloadTaskRecord *task, NSString *errMsg) {
     if (task) resolve([task toDictionary]);
     else reject(@"add_http_failed", errMsg ?: @"添加下载失败", nil);
   }];
 }
 
+RCT_EXPORT_METHOD(addHlsDownload:(NSString *)uri
+                  title:(NSString * _Nullable)title
+                  headers:(NSDictionary * _Nullable)headers
+                  extractorHint:(NSDictionary * _Nullable)extractorHint
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  [[OrvexDownloadManager sharedManager] addHLSURL:uri
+                                            title:title
+                                          headers:headers
+                                    extractorHint:extractorHint
+                                       completion:^(OrvexDownloadTaskRecord *task, NSString *errMsg) {
+    if (task) resolve([task toDictionary]);
+    else reject(@"add_hls_failed", errMsg ?: @"添加 HLS 下载失败", nil);
+  }];
+}
+
 RCT_EXPORT_METHOD(relinkHttpDownload:(NSString *)taskId
                   newUrl:(NSString *)newUrl
+                  headers:(NSDictionary * _Nullable)headers
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
   [[OrvexDownloadManager sharedManager] relinkHTTPTask:taskId
                                                 newURL:newUrl
+                                               headers:headers
                                             completion:^(BOOL ok, NSString *errMsg) {
     if (ok) resolve(@YES);
     else reject(@"relink_failed", errMsg ?: @"更新链接失败", nil);
@@ -295,7 +318,12 @@ RCT_EXPORT_METHOD(setConfig:(NSDictionary *)cfg resolver:(RCTPromiseResolveBlock
   NSInteger dl = [cfg[@"downloadLimitKbps"] isKindOfClass:NSNumber.class] ? [cfg[@"downloadLimitKbps"] integerValue] : 0;
   NSInteger ul = [cfg[@"uploadLimitKbps"] isKindOfClass:NSNumber.class] ? [cfg[@"uploadLimitKbps"] integerValue] : 0;
   BOOL awake = [cfg[@"keepAwake"] isKindOfClass:NSNumber.class] ? [cfg[@"keepAwake"] boolValue] : NO;
-  [[OrvexDownloadManager sharedManager] updateConfigDownloadLimitKbps:dl uploadLimitKbps:ul keepAwake:awake completion:^(NSDictionary *snap) {
+  NSInteger maxSegs = [cfg[@"httpMaxSegments"] isKindOfClass:NSNumber.class] ? [cfg[@"httpMaxSegments"] integerValue] : 0;
+  [[OrvexDownloadManager sharedManager] updateConfigDownloadLimitKbps:dl
+                                                      uploadLimitKbps:ul
+                                                            keepAwake:awake
+                                                      httpMaxSegments:maxSegs
+                                                           completion:^(NSDictionary *snap) {
     resolve(snap);
   }];
 }

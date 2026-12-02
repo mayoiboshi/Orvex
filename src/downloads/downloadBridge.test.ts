@@ -50,6 +50,28 @@ describe('downloadBridge', () => {
         updatedAtMs: 1,
       })),
       relinkHttpDownload: jest.fn(async () => true),
+      addHlsDownload: jest.fn(async (uri: string, title: string | null) => ({
+        taskId: 'hls-1',
+        engineKind: 'local-hls',
+        kind: 'hls',
+        title: title ?? 'Stream.ts',
+        sourceURI: uri,
+        savePath: '/tmp/Stream.ts',
+        state: 'downloading',
+        progress: 0,
+        totalBytes: 0,
+        downloadedBytes: 0,
+        downloadRateBps: 0,
+        uploadRateBps: 0,
+        numPeers: 0,
+        numSeeds: 0,
+        hasMetadata: true,
+        sequential: false,
+        keepAwake: false,
+        files: [],
+        createdAtMs: 1,
+        updatedAtMs: 1,
+      })),
       setFilePriorities: jest.fn(async () => true),
       setConfig: jest.fn(async (cfg: unknown) => ({supported: true, tasks: [], config: cfg})),
     };
@@ -68,9 +90,25 @@ describe('downloadBridge', () => {
       true,
       true,
     );
-    expect(await downloadBridge.relinkHttpDownload('http-1', 'https://cdn.example.com/fresh.mp4')).toBe(true);
+    const hls = await downloadBridge.addHlsDownload('https://cdn.example.com/ep1.m3u8', {
+      title: 'ep1.ts',
+      headers: {Referer: 'https://video.example.com'},
+    });
+    expect(hls.taskId).toBe('hls-1');
+    expect(await downloadBridge.relinkHttpDownload('http-1', 'https://cdn.example.com/fresh.mp4', {
+      headers: {Referer: 'https://pan.example.com'},
+    })).toBe(true);
+    expect(mockNative.relinkHttpDownload).toHaveBeenCalledWith(
+      'http-1',
+      'https://cdn.example.com/fresh.mp4',
+      {Referer: 'https://pan.example.com'},
+    );
     expect(await downloadBridge.setFilePriorities('t1', [4, 0, 4])).toBe(true);
-    expect(await downloadBridge.setConfig({downloadLimitKbps: 2048, uploadLimitKbps: 512, keepAwake: true}))
-      .toMatchObject({supported: true});
+    expect(await downloadBridge.setConfig({
+      downloadLimitKbps: 2048,
+      uploadLimitKbps: 512,
+      keepAwake: true,
+      httpMaxSegments: 8,
+    })).toMatchObject({supported: true});
   });
 });

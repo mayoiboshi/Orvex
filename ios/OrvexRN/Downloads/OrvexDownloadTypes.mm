@@ -9,6 +9,7 @@ NSString *OrvexDownloadKindString(OrvexDownloadKind kind)
     case OrvexDownloadKindMagnet: return @"magnet";
     case OrvexDownloadKindTorrentFile: return @"torrent";
     case OrvexDownloadKindHTTP: return @"http";
+    case OrvexDownloadKindHLS: return @"hls";
   }
   return @"http";
 }
@@ -17,6 +18,7 @@ OrvexDownloadKind OrvexDownloadKindFromString(NSString * _Nullable raw)
 {
   if ([raw isEqualToString:@"magnet"]) return OrvexDownloadKindMagnet;
   if ([raw isEqualToString:@"torrent"]) return OrvexDownloadKindTorrentFile;
+  if ([raw isEqualToString:@"hls"]) return OrvexDownloadKindHLS;
   return OrvexDownloadKindHTTP;
 }
 
@@ -52,6 +54,7 @@ NSString *OrvexDownloadEngineKindString(OrvexDownloadEngineKind kind)
     case OrvexDownloadEngineKindLocalLibTorrent: return @"local-libtorrent";
     case OrvexDownloadEngineKindLocalHTTP: return @"local-http";
     case OrvexDownloadEngineKindRemoteRPCReserved: return @"remote-rpc";
+    case OrvexDownloadEngineKindLocalHLS: return @"local-hls";
   }
   return @"local-http";
 }
@@ -60,6 +63,7 @@ OrvexDownloadEngineKind OrvexDownloadEngineKindFromString(NSString * _Nullable r
 {
   if ([raw isEqualToString:@"local-libtorrent"]) return OrvexDownloadEngineKindLocalLibTorrent;
   if ([raw isEqualToString:@"remote-rpc"]) return OrvexDownloadEngineKindRemoteRPCReserved;
+  if ([raw isEqualToString:@"local-hls"]) return OrvexDownloadEngineKindLocalHLS;
   return OrvexDownloadEngineKindLocalHTTP;
 }
 
@@ -197,6 +201,11 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
   copy.keepAwake = _keepAwake;
   copy.errorMessage = [_errorMessage copy];
   copy.etag = [_etag copy];
+  copy.activeSegments = _activeSegments;
+  copy.totalSegments = _totalSegments;
+  copy.completedSegments = _completedSegments;
+  copy.headers = [_headers copy];
+  copy.extractorHint = [_extractorHint copy];
   NSMutableArray<OrvexDownloadFileItem *> *copiedFiles = [NSMutableArray arrayWithCapacity:_files.count];
   for (OrvexDownloadFileItem *f in _files) {
     [copiedFiles addObject:[f copy]];
@@ -239,6 +248,11 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
   if (_partPath.length > 0) dict[@"partPath"] = _partPath;
   if (_errorMessage.length > 0) dict[@"errorMessage"] = _errorMessage;
   if (_etag.length > 0) dict[@"etag"] = _etag;
+  if (_activeSegments > 0) dict[@"activeSegments"] = @(_activeSegments);
+  if (_totalSegments > 0) dict[@"totalSegments"] = @(_totalSegments);
+  if (_completedSegments > 0) dict[@"completedSegments"] = @(_completedSegments);
+  if (_headers.count > 0) dict[@"headers"] = _headers;
+  if (_extractorHint.count > 0) dict[@"extractorHint"] = _extractorHint;
   return dict;
 }
 
@@ -269,6 +283,11 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
   task.keepAwake = [dict[@"keepAwake"] isKindOfClass:NSNumber.class] ? [dict[@"keepAwake"] boolValue] : NO;
   task.errorMessage = [dict[@"errorMessage"] isKindOfClass:NSString.class] ? dict[@"errorMessage"] : nil;
   task.etag = [dict[@"etag"] isKindOfClass:NSString.class] ? dict[@"etag"] : nil;
+  task.activeSegments = [dict[@"activeSegments"] isKindOfClass:NSNumber.class] ? [dict[@"activeSegments"] integerValue] : 0;
+  task.totalSegments = [dict[@"totalSegments"] isKindOfClass:NSNumber.class] ? [dict[@"totalSegments"] integerValue] : 0;
+  task.completedSegments = [dict[@"completedSegments"] isKindOfClass:NSNumber.class] ? [dict[@"completedSegments"] integerValue] : 0;
+  task.headers = [dict[@"headers"] isKindOfClass:NSDictionary.class] ? dict[@"headers"] : nil;
+  task.extractorHint = [dict[@"extractorHint"] isKindOfClass:NSDictionary.class] ? dict[@"extractorHint"] : nil;
   task.createdAtMs = [dict[@"createdAtMs"] isKindOfClass:NSNumber.class] ? [dict[@"createdAtMs"] longLongValue] : task.createdAtMs;
   task.updatedAtMs = [dict[@"updatedAtMs"] isKindOfClass:NSNumber.class] ? [dict[@"updatedAtMs"] longLongValue] : task.updatedAtMs;
   NSMutableArray<OrvexDownloadFileItem *> *parsedFiles = [NSMutableArray new];

@@ -1,5 +1,6 @@
 #import "OrvexDownloadManager.h"
 #import "OrvexDiskTruthStore.h"
+#import "OrvexHLSDownloadEngine.h"
 #import "OrvexHTTPDownloadEngine.h"
 #import "OrvexLibTorrentEngine.h"
 #import <Network/Network.h>
@@ -14,17 +15,19 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
   }
 }
 
-@interface OrvexDownloadManager () <OrvexLibTorrentEngineDelegate, OrvexHTTPDownloadEngineDelegate>
+@interface OrvexDownloadManager () <OrvexLibTorrentEngineDelegate, OrvexHTTPDownloadEngineDelegate, OrvexHLSDownloadEngineDelegate>
 @end
 
 @implementation OrvexDownloadManager {
   dispatch_queue_t _authorityQueue;
   OrvexLibTorrentEngine *_libTorrentEngine;
   OrvexHTTPDownloadEngine *_httpEngine;
+  OrvexHLSDownloadEngine *_hlsEngine;
   NSMutableArray<OrvexDownloadTaskRecord *> *_tasks;
   NSMutableSet<NSString *> *_completedNotifiedIds;
   NSInteger _downloadLimitKbps;
   NSInteger _uploadLimitKbps;
+  NSInteger _httpMaxSegments;
   BOOL _keepAwake;
   BOOL _hasInitialNetworkPath;
   nw_path_status_t _lastPathStatus;
@@ -50,10 +53,13 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     _authorityQueue = dispatch_queue_create("dev.orvex.downloads.authority", DISPATCH_QUEUE_SERIAL);
     _tasks = [NSMutableArray new];
     _completedNotifiedIds = [NSMutableSet new];
+    _httpMaxSegments = 8;
     _libTorrentEngine = [OrvexLibTorrentEngine new];
     _libTorrentEngine.delegate = self;
     _httpEngine = [OrvexHTTPDownloadEngine new];
     _httpEngine.delegate = self;
+    _hlsEngine = [OrvexHLSDownloadEngine new];
+    _hlsEngine.delegate = self;
 
     [self loadPersistedStateOnInit];
     [self setupLifecycleAndNetworkObservers];
@@ -82,6 +88,8 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
         self->_downloadLimitKbps = [cfg[@"downloadLimitKbps"] isKindOfClass:NSNumber.class] ? [cfg[@"downloadLimitKbps"] integerValue] : 0;
         self->_uploadLimitKbps = [cfg[@"uploadLimitKbps"] isKindOfClass:NSNumber.class] ? [cfg[@"uploadLimitKbps"] integerValue] : 0;
         self->_keepAwake = [cfg[@"keepAwake"] isKindOfClass:NSNumber.class] ? [cfg[@"keepAwake"] boolValue] : NO;
+        NSInteger savedSegs = [cfg[@"httpMaxSegments"] isKindOfClass:NSNumber.class] ? [cfg[@"httpMaxSegments"] integerValue] : 8;
+        self->_httpMaxSegments = MAX(1, MIN(16, savedSegs));
 
         NSArray *rawTasks = [manifest[@"tasks"] isKindOfClass:NSArray.class] ? manifest[@"tasks"] : @[];
         for (id row in rawTasks) {
@@ -101,12 +109,16 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     }
     [self->_libTorrentEngine setDownloadLimitBps:self->_downloadLimitKbps * 1024
                                  uploadLimitBps:self->_uploadLimitKbps * 1024];
+    [self->_httpEngine setMaxSegments:self->_httpMaxSegments];
     [self->_httpEngine setDownloadLimitBps:self->_downloadLimitKbps * 1024
                             uploadLimitBps:self->_uploadLimitKbps * 1024];
+    [self->_hlsEngine setDownloadLimitBps:self->_downloadLimitKbps * 1024
+                           uploadLimitBps:self->_uploadLimitKbps * 1024];
     if ([self hasAnyTorrentTasksLocked]) {
       [self->_libTorrentEngine start];
     }
     [self->_httpEngine start];
+    [self->_hlsEngine start];
     [self reattachPausedTorrentTasksLocked];
   });
 }
@@ -181,6 +193,7 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
   dispatch_async(_authorityQueue, ^{
     [self->_libTorrentEngine saveAllResumeData];
     [self->_httpEngine saveAllResumeData];
+    [self->_hlsEngine saveAllResumeData];
     [self persistManifestLocked];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), self->_authorityQueue, ^{
       [self persistManifestLocked];
@@ -199,6 +212,7 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
   dispatch_sync(_authorityQueue, ^{
     [self->_libTorrentEngine saveAllResumeData];
     [self->_httpEngine saveAllResumeData];
+    [self->_hlsEngine saveAllResumeData];
     [self persistManifestLocked];
   });
 }
@@ -216,6 +230,7 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
       @"downloadLimitKbps": @(_downloadLimitKbps),
       @"uploadLimitKbps": @(_uploadLimitKbps),
       @"keepAwake": @(_keepAwake),
+      @"httpMaxSegments": @(_httpMaxSegments),
     },
   };
 }
@@ -406,6 +421,8 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
 
 - (void)addHTTPURL:(NSString *)urlString
              title:(NSString * _Nullable)title
+           headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
+     extractorHint:(NSDictionary<NSString *, id> * _Nullable)extractorHint
         completion:(void (^)(OrvexDownloadTaskRecord * _Nullable task, NSString * _Nullable errorMessage))completion
 {
   dispatch_async(_authorityQueue, ^{
@@ -432,6 +449,8 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     task.state = OrvexDownloadStateQueued;
     task.hasMetadata = YES;
     task.keepAwake = self->_keepAwake;
+    task.headers = headers;
+    task.extractorHint = extractorHint;
 
     [self->_httpEngine start];
     NSError *httpErr = nil;
@@ -450,21 +469,91 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
   });
 }
 
+- (void)addHLSURL:(NSString *)urlString
+            title:(NSString * _Nullable)title
+          headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
+    extractorHint:(NSDictionary<NSString *, id> * _Nullable)extractorHint
+       completion:(void (^)(OrvexDownloadTaskRecord * _Nullable task, NSString * _Nullable errorMessage))completion
+{
+  dispatch_async(_authorityQueue, ^{
+    NSURL *url = [NSURL URLWithString:urlString ?: @""];
+    NSString *rawName = title.length > 0 ? title : (url.lastPathComponent.length > 0 ? url.lastPathComponent : @"stream.ts");
+    if ([rawName.pathExtension.lowercaseString isEqualToString:@"m3u8"]) {
+      rawName = [[rawName stringByDeletingPathExtension] stringByAppendingPathExtension:@"ts"];
+    } else if (!OrvexIsDownloadVideoFilename(rawName)) {
+      rawName = [rawName stringByAppendingPathExtension:@"ts"];
+    }
+    NSError *fileErr = nil;
+    NSString *finalPath = [OrvexDiskTruthStore reserveUniqueFilePlaceholderInDirectory:[OrvexDiskTruthStore managedDownloadsDirectoryPath]
+                                                                          preferredName:rawName
+                                                                               outError:&fileErr];
+    if (!finalPath) {
+      NSString *msg = fileErr.localizedDescription ?: @"无法创建 HLS 下载文件占位";
+      if (completion) OrvexDownloadRunOnMain(^{ completion(nil, msg); });
+      return;
+    }
+
+    OrvexDownloadTaskRecord *task = [OrvexDownloadTaskRecord new];
+    task.taskId = NSUUID.UUID.UUIDString.lowercaseString;
+    task.engineKind = OrvexDownloadEngineKindLocalHLS;
+    task.kind = OrvexDownloadKindHLS;
+    task.title = finalPath.lastPathComponent;
+    task.sourceURI = urlString;
+    task.savePath = finalPath;
+    task.partPath = [OrvexDiskTruthStore partPathForFinalPath:finalPath];
+    task.state = OrvexDownloadStateQueued;
+    task.hasMetadata = YES;
+    task.keepAwake = self->_keepAwake;
+    task.headers = headers;
+    task.extractorHint = extractorHint;
+
+    [self->_hlsEngine start];
+    NSError *hlsErr = nil;
+    if (![self->_hlsEngine startOrResumeTask:task error:&hlsErr]) {
+      [OrvexDiskTruthStore cleanupForRemovalAtFinalPath:finalPath taskId:task.taskId deleteCompletedFiles:YES];
+      NSString *msg = hlsErr.localizedDescription ?: @"HLS 下载启动失败";
+      if (completion) OrvexDownloadRunOnMain(^{ completion(nil, msg); });
+      return;
+    }
+
+    [self->_tasks insertObject:task atIndex:0];
+    [self persistManifestLocked];
+    [self broadcastSnapshotLocked];
+    OrvexDownloadTaskRecord *copy = [task copy];
+    if (completion) OrvexDownloadRunOnMain(^{ completion(copy, nil); });
+  });
+}
+
 - (void)relinkHTTPTask:(NSString *)taskId
                 newURL:(NSString *)newURLString
+               headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
             completion:(void (^)(BOOL ok, NSString * _Nullable errorMessage))completion
 {
   dispatch_async(_authorityQueue, ^{
     OrvexDownloadTaskRecord *task = [self taskWithIdLocked:taskId];
-    if (!task || task.engineKind != OrvexDownloadEngineKindLocalHTTP) {
-      if (completion) OrvexDownloadRunOnMain(^{ completion(NO, @"未找到对应的 HTTP 下载任务"); });
+    if (!task || (task.engineKind != OrvexDownloadEngineKindLocalHTTP && task.engineKind != OrvexDownloadEngineKindLocalHLS)) {
+      if (completion) OrvexDownloadRunOnMain(^{ completion(NO, @"未找到对应的 HTTP/HLS 下载任务"); });
+      return;
+    }
+    if (task.engineKind == OrvexDownloadEngineKindLocalHLS) {
+      task.sourceURI = newURLString;
+      if (headers.count > 0) task.headers = headers;
+      task.errorMessage = nil;
+      task.state = OrvexDownloadStateDownloading;
+      task.updatedAtMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
+      NSError *hlsErr = nil;
+      BOOL ok = [self->_hlsEngine startOrResumeTask:task error:&hlsErr];
+      [self persistManifestLocked];
+      [self broadcastSnapshotLocked];
+      if (completion) OrvexDownloadRunOnMain(^{ completion(ok, hlsErr.localizedDescription); });
       return;
     }
     OrvexDownloadTaskRecord *snapshot = [task copy];
-    [self->_httpEngine relinkTask:snapshot newURL:newURLString completion:^(BOOL ok, NSString *errMsg) {
+    [self->_httpEngine relinkTask:snapshot newURL:newURLString headers:headers completion:^(BOOL ok, NSString *errMsg) {
       dispatch_async(self->_authorityQueue, ^{
         if (ok) {
           task.sourceURI = newURLString;
+          if (headers.count > 0) task.headers = headers;
           task.errorMessage = nil;
           task.state = OrvexDownloadStateDownloading;
           task.updatedAtMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
@@ -487,6 +576,8 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     }
     if (task.engineKind == OrvexDownloadEngineKindLocalLibTorrent) {
       [self->_libTorrentEngine pauseTask:taskId];
+    } else if (task.engineKind == OrvexDownloadEngineKindLocalHLS) {
+      [self->_hlsEngine pauseTask:taskId];
     } else {
       [self->_httpEngine pauseTask:taskId];
     }
@@ -494,6 +585,7 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
       task.state = OrvexDownloadStatePaused;
       task.downloadRateBps = 0;
       task.uploadRateBps = 0;
+      task.activeSegments = 0;
       task.updatedAtMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
     }
     [self persistManifestLocked];
@@ -526,6 +618,17 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
       [self persistManifestLocked];
       [self broadcastSnapshotLocked];
       if (completion) OrvexDownloadRunOnMain(^{ completion(YES, nil); });
+    } else if (task.engineKind == OrvexDownloadEngineKindLocalHLS) {
+      [self->_hlsEngine start];
+      NSError *err = nil;
+      BOOL ok = [self->_hlsEngine startOrResumeTask:task error:&err];
+      if (ok) {
+        task.state = OrvexDownloadStateDownloading;
+        task.errorMessage = nil;
+        [self persistManifestLocked];
+        [self broadcastSnapshotLocked];
+      }
+      if (completion) OrvexDownloadRunOnMain(^{ completion(ok, err.localizedDescription); });
     } else {
       NSError *err = nil;
       BOOL ok = [self->_httpEngine startOrResumeTask:task error:&err];
@@ -550,6 +653,8 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     }
     if (task.engineKind == OrvexDownloadEngineKindLocalLibTorrent) {
       [self->_libTorrentEngine removeTask:taskId deleteFiles:deleteFiles];
+    } else if (task.engineKind == OrvexDownloadEngineKindLocalHLS) {
+      [self->_hlsEngine removeTask:taskId deleteFiles:deleteFiles];
     } else {
       [self->_httpEngine removeTask:taskId deleteFiles:deleteFiles];
     }
@@ -603,16 +708,23 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
 - (void)updateConfigDownloadLimitKbps:(NSInteger)downloadLimitKbps
                       uploadLimitKbps:(NSInteger)uploadLimitKbps
                             keepAwake:(BOOL)keepAwake
+                      httpMaxSegments:(NSInteger)httpMaxSegments
                            completion:(void (^ _Nullable)(NSDictionary<NSString *, id> *snapshot))completion
 {
   dispatch_async(_authorityQueue, ^{
     self->_downloadLimitKbps = MAX(0, downloadLimitKbps);
     self->_uploadLimitKbps = MAX(0, uploadLimitKbps);
     self->_keepAwake = keepAwake;
+    if (httpMaxSegments > 0) {
+      self->_httpMaxSegments = MAX(1, MIN(16, httpMaxSegments));
+    }
     [self->_libTorrentEngine setDownloadLimitBps:self->_downloadLimitKbps * 1024
                                  uploadLimitBps:self->_uploadLimitKbps * 1024];
+    [self->_httpEngine setMaxSegments:self->_httpMaxSegments];
     [self->_httpEngine setDownloadLimitBps:self->_downloadLimitKbps * 1024
                             uploadLimitBps:self->_uploadLimitKbps * 1024];
+    [self->_hlsEngine setDownloadLimitBps:self->_downloadLimitKbps * 1024
+                           uploadLimitBps:self->_uploadLimitKbps * 1024];
     [self persistManifestLocked];
     [self broadcastSnapshotLocked];
     NSDictionary *snap = [self snapshotDictionaryLocked];
@@ -745,6 +857,7 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
      downloadedBytes:(int64_t)downloadedBytes
           totalBytes:(int64_t)totalBytes
      downloadRateBps:(int64_t)rateBps
+      activeSegments:(NSInteger)activeSegments
                 etag:(NSString * _Nullable)etag
         errorMessage:(NSString * _Nullable)errorMessage
 {
@@ -760,7 +873,59 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
         ? MIN(1.0, MAX(0.0, (double)downloadedBytes / (double)task.totalBytes))
         : (state == OrvexDownloadStateCompleted ? 1.0 : 0.0);
     task.downloadRateBps = rateBps;
+    task.activeSegments = activeSegments;
     if (etag.length > 0) task.etag = etag;
+    task.errorMessage = errorMessage.length > 0 ? errorMessage : nil;
+    task.updatedAtMs = nowMs;
+
+    if (state == OrvexDownloadStateCompleted) {
+      [OrvexDiskTruthStore cleanupForCompletionAtFinalPath:task.savePath taskId:task.taskId preserveResume:NO];
+      task.partPath = nil;
+      if (![self->_completedNotifiedIds containsObject:taskId]) {
+        [self->_completedNotifiedIds addObject:taskId];
+        OrvexDownloadTaskRecord *doneCopy = [task copy];
+        OrvexDownloadRunOnMain(^{
+          [NSNotificationCenter.defaultCenter postNotificationName:OrvexDownloadTaskCompletedNotification
+                                                            object:self
+                                                          userInfo:[doneCopy toDictionary]];
+        });
+      }
+    }
+
+    if (state != prevState || state != OrvexDownloadStateDownloading || nowMs - self->_lastManifestPersistMs >= 15000) {
+      [self persistManifestLocked];
+    }
+    [self broadcastSnapshotLocked];
+  });
+}
+
+- (void)hlsEngineTask:(NSString *)taskId
+        updatedState:(OrvexDownloadState)state
+     downloadedBytes:(int64_t)downloadedBytes
+          totalBytes:(int64_t)totalBytes
+     downloadRateBps:(int64_t)rateBps
+   completedSegments:(NSInteger)completedSegments
+       totalSegments:(NSInteger)totalSegments
+      activeSegments:(NSInteger)activeSegments
+        errorMessage:(NSString * _Nullable)errorMessage
+{
+  dispatch_async(_authorityQueue, ^{
+    OrvexDownloadTaskRecord *task = [self taskWithIdLocked:taskId];
+    if (!task) return;
+    OrvexDownloadState prevState = task.state;
+    int64_t nowMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
+    task.state = state;
+    task.downloadedBytes = downloadedBytes;
+    if (totalBytes > 0) task.totalBytes = totalBytes;
+    task.completedSegments = completedSegments;
+    task.totalSegments = totalSegments;
+    task.activeSegments = activeSegments;
+    if (state == OrvexDownloadStateCompleted) {
+      task.progress = 1.0;
+    } else if (totalSegments > 0) {
+      task.progress = MIN(0.99, MAX(0.0, (double)completedSegments / (double)totalSegments));
+    }
+    task.downloadRateBps = rateBps;
     task.errorMessage = errorMessage.length > 0 ? errorMessage : nil;
     task.updatedAtMs = nowMs;
 

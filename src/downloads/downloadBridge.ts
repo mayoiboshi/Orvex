@@ -4,6 +4,7 @@ import type {
   DownloadEngineConfig,
   DownloadStateSnapshot,
   DownloadTaskSnapshot,
+  ExtractorHint,
   TorrentParseResult,
 } from './downloadTypes';
 
@@ -20,8 +21,23 @@ type NativeDownloadBridge = {
   parseTorrentFile: (path: string) => Promise<TorrentParseResult>;
   downloadRemoteTorrentFile: (url: string) => Promise<string>;
   pickTorrentFile: () => Promise<string | null>;
-  addHttpDownload: (uri: string, title: string | null) => Promise<DownloadTaskSnapshot>;
-  relinkHttpDownload: (taskId: string, newUrl: string) => Promise<boolean>;
+  addHttpDownload: (
+    uri: string,
+    title: string | null,
+    headers: Record<string, string> | null,
+    extractorHint: ExtractorHint | null,
+  ) => Promise<DownloadTaskSnapshot>;
+  addHlsDownload?: (
+    uri: string,
+    title: string | null,
+    headers: Record<string, string> | null,
+    extractorHint: ExtractorHint | null,
+  ) => Promise<DownloadTaskSnapshot>;
+  relinkHttpDownload: (
+    taskId: string,
+    newUrl: string,
+    headers: Record<string, string> | null,
+  ) => Promise<boolean>;
   pauseTask: (taskId: string) => Promise<boolean>;
   resumeTask: (taskId: string) => Promise<boolean>;
   removeTask: (taskId: string, deleteFiles: boolean) => Promise<boolean>;
@@ -41,6 +57,7 @@ const EMPTY_SNAPSHOT: DownloadStateSnapshot = {
     downloadLimitKbps: 0,
     uploadLimitKbps: 0,
     keepAwake: false,
+    httpMaxSegments: 8,
   },
 };
 
@@ -105,16 +122,53 @@ export const downloadBridge = {
     return bridge.pickTorrentFile();
   },
 
-  async addHttpDownload(uri: string, title?: string | null): Promise<DownloadTaskSnapshot> {
+  async addHttpDownload(
+    uri: string,
+    titleOrOptions?: string | null | {
+      title?: string | null;
+      headers?: Record<string, string> | null;
+      extractorHint?: ExtractorHint | null;
+    },
+  ): Promise<DownloadTaskSnapshot> {
     const bridge = nativeBridge();
     if (!bridge) throw new Error('当前环境不支持 HTTP 下载');
-    return bridge.addHttpDownload(uri, title ?? null);
+    const opts = typeof titleOrOptions === 'string' || titleOrOptions == null
+      ? {title: titleOrOptions ?? null}
+      : titleOrOptions;
+    return bridge.addHttpDownload(
+      uri,
+      opts.title ?? null,
+      opts.headers ?? null,
+      opts.extractorHint ?? null,
+    );
   },
 
-  async relinkHttpDownload(taskId: string, newUrl: string): Promise<boolean> {
+  async addHlsDownload(
+    uri: string,
+    options: {
+      title?: string | null;
+      headers?: Record<string, string> | null;
+      extractorHint?: ExtractorHint | null;
+    } = {},
+  ): Promise<DownloadTaskSnapshot> {
+    const bridge = nativeBridge();
+    if (!bridge || !bridge.addHlsDownload) throw new Error('当前环境不支持原生 HLS 下载');
+    return bridge.addHlsDownload(
+      uri,
+      options.title ?? null,
+      options.headers ?? null,
+      options.extractorHint ?? null,
+    );
+  },
+
+  async relinkHttpDownload(
+    taskId: string,
+    newUrl: string,
+    options: {headers?: Record<string, string> | null} = {},
+  ): Promise<boolean> {
     const bridge = nativeBridge();
     if (!bridge) throw new Error('当前环境不支持 Relink 续传');
-    return bridge.relinkHttpDownload(taskId, newUrl);
+    return bridge.relinkHttpDownload(taskId, newUrl, options.headers ?? null);
   },
 
   async pauseTask(taskId: string): Promise<boolean> {
