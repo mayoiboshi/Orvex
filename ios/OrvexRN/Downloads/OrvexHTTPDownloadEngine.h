@@ -10,20 +10,24 @@ NS_ASSUME_NONNULL_BEGIN
      downloadedBytes:(int64_t)downloadedBytes
           totalBytes:(int64_t)totalBytes
      downloadRateBps:(int64_t)rateBps
+      activeSegments:(NSInteger)activeSegments
                 etag:(NSString * _Nullable)etag
         errorMessage:(NSString * _Nullable)errorMessage;
 @end
 
-// In-place Range HTTP(S) downloader with uncompressed Content-Length checks, .orvexpart tracking, and Relink.
+// Multi-segment Range HTTP(S) downloader with dynamic work-stealing, uncompressed length checks, and Relink.
 @interface OrvexHTTPDownloadEngine : NSObject <OrvexDownloadEngine>
 
 @property (nonatomic, weak, nullable) id<OrvexHTTPDownloadEngineDelegate> delegate;
+
+- (void)setMaxSegments:(NSInteger)maxSegments;
 
 - (BOOL)startOrResumeTask:(OrvexDownloadTaskRecord *)task
                     error:(NSError * _Nullable * _Nullable)outError;
 
 - (void)relinkTask:(OrvexDownloadTaskRecord *)task
             newURL:(NSString *)newURLString
+           headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
         completion:(void (^)(BOOL ok, NSString * _Nullable errorMessage))completion;
 
 @end

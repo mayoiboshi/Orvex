@@ -51,7 +51,7 @@ export type SearchSourceStatus = {
 
 export type SearchSortMode = 'default' | 'seeders' | 'newest' | 'size';
 
-export type DownloadKind = 'magnet' | 'torrent' | 'http';
+export type DownloadKind = 'magnet' | 'torrent' | 'http' | 'hls';
 
 export type DownloadState =
   | 'metadata'
@@ -62,7 +62,47 @@ export type DownloadState =
   | 'expired'
   | 'error';
 
-export type DownloadEngineKind = 'local-libtorrent' | 'local-http' | 'remote-rpc';
+export type DownloadEngineKind = 'local-libtorrent' | 'local-http' | 'local-hls' | 'remote-rpc';
+
+export type ExtractorHint =
+  | {
+      extractorId: 'html-sniffer';
+      pageUrl: string;
+    }
+  | {
+      extractorId: 'openlist';
+      backendId: string;
+      remotePath: string;
+    };
+
+export type ExtractedMediaResult = {
+  kind: 'http' | 'hls';
+  uri: string;
+  titleHint?: string;
+  headers?: Record<string, string>;
+  extractorHint: ExtractorHint;
+};
+
+export type RemoteBackendKind = 'aria2' | 'qbittorrent' | 'openlist';
+
+export type RemoteBackendConfig = {
+  id: string;
+  name: string;
+  kind: RemoteBackendKind;
+  baseUrl: string;
+  username?: string;
+  secret?: string;
+  downloadDir?: string;
+  enabled: boolean;
+};
+
+export type OpenListEntry = {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  modified?: string;
+};
 
 export type DownloadFileItem = {
   index: number;
@@ -96,6 +136,13 @@ export type DownloadTaskSnapshot = {
   keepAwake: boolean;
   errorMessage?: string;
   etag?: string;
+  activeSegments?: number;
+  totalSegments?: number;
+  completedSegments?: number;
+  headers?: Record<string, string>;
+  extractorHint?: ExtractorHint;
+  remoteBackendId?: string;
+  remoteBackendName?: string;
   files: DownloadFileItem[];
   createdAtMs: number;
   updatedAtMs: number;
@@ -105,6 +152,7 @@ export type DownloadEngineConfig = {
   downloadLimitKbps: number;
   uploadLimitKbps: number;
   keepAwake: boolean;
+  httpMaxSegments?: number;
 };
 
 export type DownloadStateSnapshot = {
@@ -127,6 +175,7 @@ export type ManualLinkParseResult =
       uri: string;
       infoHash?: string;
       titleHint?: string;
+      likelyWebPage?: boolean;
     }
   | {
       ok: false;

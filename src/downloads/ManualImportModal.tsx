@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
 
 import {getOrvexTheme, orvexRadius, orvexSpace} from '../ui/designTokens';
 import {styles} from '../ui/styles';
@@ -7,7 +7,7 @@ import {styles} from '../ui/styles';
 type Props = {
   visible: boolean;
   dark: boolean;
-  onSubmitLink: (url: string, title?: string) => Promise<boolean>;
+  onSubmitLink: (url: string, title?: string, options?: {referer?: string; extractPage?: boolean}) => Promise<boolean>;
   onPickLocalTorrent: () => void;
   onClose: () => void;
 };
@@ -16,16 +16,23 @@ export function ManualImportModal({visible, dark, onSubmitLink, onPickLocalTorre
   const theme = getOrvexTheme(dark);
   const [urlInput, setUrlInput] = useState('');
   const [titleInput, setTitleInput] = useState('');
+  const [refererInput, setRefererInput] = useState('');
+  const [extractPage, setExtractPage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleConfirm = async () => {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const ok = await onSubmitLink(urlInput, titleInput);
+      const ok = await onSubmitLink(urlInput, titleInput, {
+        referer: refererInput,
+        extractPage,
+      });
       if (ok) {
         setUrlInput('');
         setTitleInput('');
+        setRefererInput('');
+        setExtractPage(false);
       }
     } finally {
       setSubmitting(false);
@@ -55,11 +62,11 @@ export function ManualImportModal({visible, dark, onSubmitLink, onPickLocalTorre
 
         <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
           <View style={[localStyles.card, {backgroundColor: theme.surface}]}>
-            <Text style={[localStyles.label, {color: theme.label}]}>磁力 / 种子 / HTTP(S) 视频直链</Text>
+            <Text style={[localStyles.label, {color: theme.label}]}>磁力 / .m3u8 / 种子 / 视频直链或播放页</Text>
             <TextInput
               value={urlInput}
               onChangeText={setUrlInput}
-              placeholder="粘贴 magnet:?xt=urn:btih:... 或 https://..."
+              placeholder="粘贴 magnet:? / https://...(.m3u8 / .mp4 / 播放页)"
               placeholderTextColor={theme.labelTertiary}
               autoCapitalize="none"
               autoCorrect={false}
@@ -75,6 +82,20 @@ export function ManualImportModal({visible, dark, onSubmitLink, onPickLocalTorre
               autoCapitalize="none"
               style={[localStyles.input, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
             />
+            <Text style={[localStyles.label, {color: theme.label}]}>Referer 请求头（可选，防盗链直链/HLS 适用）</Text>
+            <TextInput
+              value={refererInput}
+              onChangeText={setRefererInput}
+              placeholder="https://..."
+              placeholderTextColor={theme.labelTertiary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[localStyles.input, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
+            />
+            <View style={localStyles.switchRow}>
+              <Text style={[localStyles.hintText, {color: theme.labelSecondary}]}>优先从网页中嗅探 .m3u8 / MP4 直链（支持过期自动刷新）</Text>
+              <Switch value={extractPage} onValueChange={setExtractPage} />
+            </View>
           </View>
 
           <Pressable
@@ -121,5 +142,6 @@ const localStyles = StyleSheet.create({
     gap: 6,
   },
   torrentBtnText: {fontSize: 15, fontWeight: '600'},
-  hintText: {fontSize: 12.5},
+  hintText: {flex: 1, fontSize: 12.5},
+  switchRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
 });

@@ -38,6 +38,7 @@ describe('Native LibTorrent & Downloader architecture contracts', () => {
       'OrvexDiskTruthStore.mm',
       'OrvexLibTorrentEngine.mm',
       'OrvexHTTPDownloadEngine.mm',
+      'OrvexHLSDownloadEngine.mm',
       'OrvexDownloadManager.mm',
       'OrvexDownloadBridge.mm',
     ]) {
@@ -45,10 +46,11 @@ describe('Native LibTorrent & Downloader architecture contracts', () => {
     }
   });
 
-  it('enforces O_EXCL disk placeholders, .orvexpart sidecars, single-authority queue, and uncompressed Relink', () => {
+  it('enforces O_EXCL disk placeholders, multi-segment work-stealing HTTP, and AES-128 HLS decryption', () => {
     const store = readRepoFile('ios/OrvexRN/Downloads/OrvexDiskTruthStore.mm');
     const manager = readRepoFile('ios/OrvexRN/Downloads/OrvexDownloadManager.mm');
     const http = readRepoFile('ios/OrvexRN/Downloads/OrvexHTTPDownloadEngine.mm');
+    const hls = readRepoFile('ios/OrvexRN/Downloads/OrvexHLSDownloadEngine.mm');
     const engineProto = readRepoFile('ios/OrvexRN/Downloads/OrvexDownloadEngine.h');
 
     expect(store).toContain('O_EXCL');
@@ -58,7 +60,11 @@ describe('Native LibTorrent & Downloader architecture contracts', () => {
     expect(manager).toContain('dispatch_get_main_queue()');
     expect(manager).toContain('idleTimerDisabled');
     expect(http).toContain('Accept-Encoding');
+    expect(http).toContain('maybeStealWorkForTransferLocked');
     expect(http).toContain('relinkTask:');
+    expect(hls).toContain('<CommonCrypto/CommonCryptor.h>');
+    expect(hls).toContain('#EXT-X-STREAM-INF:');
+    expect(hls).toContain('AES-128');
     expect(engineProto).toContain('@protocol OrvexDownloadEngine');
   });
 

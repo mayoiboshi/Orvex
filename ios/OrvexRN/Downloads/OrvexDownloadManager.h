@@ -4,7 +4,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Single-authority serial download coordinator managing libtorrent, HTTP, disk placeholders, and fast-resume.
+// Single-authority serial download coordinator managing libtorrent, multi-segment HTTP, HLS, disk placeholders, and fast-resume.
 @interface OrvexDownloadManager : NSObject
 
 + (instancetype)sharedManager;
@@ -28,10 +28,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)addHTTPURL:(NSString *)urlString
              title:(NSString * _Nullable)title
+           headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
+     extractorHint:(NSDictionary<NSString *, id> * _Nullable)extractorHint
         completion:(void (^)(OrvexDownloadTaskRecord * _Nullable task, NSString * _Nullable errorMessage))completion;
+
+- (void)addHLSURL:(NSString *)urlString
+            title:(NSString * _Nullable)title
+          headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
+    extractorHint:(NSDictionary<NSString *, id> * _Nullable)extractorHint
+       completion:(void (^)(OrvexDownloadTaskRecord * _Nullable task, NSString * _Nullable errorMessage))completion;
 
 - (void)relinkHTTPTask:(NSString *)taskId
                 newURL:(NSString *)newURLString
+               headers:(NSDictionary<NSString *, NSString *> * _Nullable)headers
             completion:(void (^)(BOOL ok, NSString * _Nullable errorMessage))completion;
 
 - (void)pauseTask:(NSString *)taskId completion:(void (^ _Nullable)(BOOL ok))completion;
@@ -43,6 +52,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)updateConfigDownloadLimitKbps:(NSInteger)downloadLimitKbps
                       uploadLimitKbps:(NSInteger)uploadLimitKbps
                             keepAwake:(BOOL)keepAwake
+                      httpMaxSegments:(NSInteger)httpMaxSegments
                            completion:(void (^ _Nullable)(NSDictionary<NSString *, id> *snapshot))completion;
 
 @end

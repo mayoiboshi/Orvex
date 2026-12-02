@@ -33,6 +33,19 @@ describe('manualLinkParser', () => {
       uri: 'https://example.com/123.torrent?token=abc',
       titleHint: '123.torrent',
     });
+    expect(parseManualDownloadInput('https://cdn.example.com/hls/master.m3u8?auth=xyz')).toEqual({
+      ok: true,
+      kind: 'hls',
+      uri: 'https://cdn.example.com/hls/master.m3u8?auth=xyz',
+      titleHint: 'master.m3u8',
+    });
+    expect(parseManualDownloadInput('https://anime.example.com/watch/101.html')).toEqual({
+      ok: true,
+      kind: 'http',
+      uri: 'https://anime.example.com/watch/101.html',
+      titleHint: '101.html',
+      likelyWebPage: true,
+    });
 
     expect(parseManualDownloadInput('')).toMatchObject({ok: false});
     expect(parseManualDownloadInput('magnet:?dn=nohash')).toMatchObject({ok: false});

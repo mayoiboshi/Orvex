@@ -51,12 +51,30 @@ export function parseManualDownloadInput(rawInput: string): ManualLinkParseResul
     }
     const lastSeg = parsed.pathname.split('/').filter(Boolean).pop();
     const titleHint = lastSeg ? decodeTitleHint(lastSeg) : undefined;
-    const isTorrent = /\.torrent(?:$|[?#])/i.test(trimmed);
+    if (/\.torrent(?:$|[?#])/i.test(trimmed)) {
+      return {
+        ok: true,
+        kind: 'torrent',
+        uri: trimmed,
+        ...(titleHint ? {titleHint} : {}),
+      };
+    }
+    if (/\.m3u8(?:$|[?#])/i.test(trimmed)) {
+      return {
+        ok: true,
+        kind: 'hls',
+        uri: trimmed,
+        ...(titleHint ? {titleHint} : {}),
+      };
+    }
+    const hasMediaExt = /\.(?:mp4|mkv|m4v|mov|avi|ts|m2ts|webm|flv|wmv|zip|rar|7z)(?:$|[?#])/i.test(parsed.pathname);
+    const likelyWebPage = !hasMediaExt && (/\.html?(?:$|[?#])/i.test(parsed.pathname) || parsed.pathname === '/' || !parsed.pathname.includes('.'));
     return {
       ok: true,
-      kind: isTorrent ? 'torrent' : 'http',
+      kind: 'http',
       uri: trimmed,
       ...(titleHint ? {titleHint} : {}),
+      ...(likelyWebPage ? {likelyWebPage: true} : {}),
     };
   }
 
