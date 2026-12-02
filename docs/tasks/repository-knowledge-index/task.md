@@ -1,12 +1,12 @@
 # repository-knowledge-index：Orvex 仓库知识索引建设（K0—K6）
 
 - 等级及依据：M；文档、跨层说明、知识清单、本地 Node 维护脚本与工具行为测试，沿用现有产品架构，不修改产品源码、持久化格式、Codegen 或原生依赖。
-- 状态：待验收
-- 当前阶段：Acceptance（K0—K6 全部可执行工作已完成，待用户审阅验收）
+- 状态：已完成
+- 当前阶段：Acceptance（已获用户验收并合入 `main`）
 - 工作树/分支/基线：`/Users/wanzhenyu/AntiGravityProjects/orvex_rn-knowledge-index` · `chores/repository-knowledge-index` · 基线 `93b2b020f1310c7c19a3403b3644478547fe43b5`（与 `main` / `origin/main` 一致）
 - 负责人及并发占用：独立 worktree 隔离执行，主工作树 `/Users/wanzhenyu/AntiGravityProjects/orvex_rn`（`feature/player-hud-color-danmaku-polish`）未受影响
 - 阻碍：当前磁盘可用约 34 GiB（低于 `Makefile` `disk-check` 35 GiB 阻断阈值）且本轮零原生产品源码改动，未执行真机构建/覆盖安装与真机验收；12 次全隔离 A/B 对照受限于单会话上下文与只读子 agent 无 shell，改为明确声明的「单次可用性检查」。
-- 下一步：等待用户审阅分支 `chores/repository-knowledge-index` 的变更与评估结果；验收通过后再执行合入 `main` 与推送。
+- 下一步：—
 
 > 本任务为 M 级文档与工具链任务，已按 `docs/tasks/TEMPLATE.md` 删去不适用的交互原型与双关卡占位章节。
 
