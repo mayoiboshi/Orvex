@@ -6,7 +6,7 @@
 - 当前只交付 **iPhone 与 iPad**，最低系统为 **iOS/iPadOS 26**。产品标识为 `dev.orvex.orvex.rn`，与 Flutter 版并存。
 - 固定基线为 **React Native 0.88.1、New Architecture、VLCKit 4.x（`local_pods/VLCKit`，基于 `3d0f0fa7` 含 ASS 回退/样式覆盖/实时更新与 seek 热加载/系统画中画合成补丁）以及端侧 `WhisperCpp` / `LlamaCpp`（均为 iOS 26+ `arm64` 本地 XCFramework）**。JS 依赖使用稳定版；原生 VLCKit/Whisper/Llama 均通过 `scripts/build-*.sh` 锁定修订与补丁哈希构建。
 - iOS/iPadOS 界面采用 Apple 原生 Liquid Glass API；普通半透明/模糊效果不得标作 Liquid Glass。清晰区分 React Native 页面、UIKit/SwiftUI 原生控件与播放器视图的职责。
-- 小步交付可观察行为，不预建空接口、通用插件框架或大型工作流。实际架构见 `docs/ARCHITECTURE.md`，采用中的决定见 `docs/DECISIONS.md`，数据契约见 `docs/DATA_MODEL.md`，现行功能规格见 `docs/FEATURES.md`，进度见 `docs/ROADMAP.md`。
+- 小步交付可观察行为，不预建空接口、通用插件框架或大型工作流。统一知识入口见 `docs/INDEX.md`，现行行为规格与场景见 `openspec/specs/`（注：根目录 `specs/` 为 RN Codegen 组件声明，而非产品行为规格），实际架构见 `docs/ARCHITECTURE.md`，采用中的决定见 `docs/DECISIONS.md`，数据契约见 `docs/DATA_MODEL.md`，功能概览见 `docs/FEATURES.md`，进度见 `docs/ROADMAP.md`。
 - 功能以旧版 Flutter 为追齐基准，UI 与交互参考 VidHub，iOS 采用真正的 Apple Liquid Glass；按阶段汇报已验证进展、待验收项、阻碍和下一步。总体方向不跳过 L 级需求的原型与技术设计审批关卡。
 - 设计、跨模块实施或审查工作优先通过子智能体协同；主智能体负责协调、交叉核验与最终质量把关。S/M/L 分级规则见下文。
 
@@ -43,7 +43,16 @@
 ## 验证与文档规范
 
 - 构建和清理前核对 [本地产物规则](docs/BUILD_ARTIFACTS.md)（`make disk-check`）。
-- 提交前必须执行 `make check`（`typecheck` + `lint` + 全量 `npm test -- --runInBand --forceExit` + `git diff --check`）；原生代码或依赖变更须经 `xcodebuild` 验证。
+- 提交前必须执行 `make check`（`typecheck` + `lint` + 全量 `npm test -- --runInBand --forceExit` + `knowledge:check` + `git diff --check`）；原生代码或依赖变更须经 `xcodebuild` 验证。
 - 区分静态检查、mock/组件测试、原生契约检查、模拟器运行与真机验收，报告执行的准确命令及结果；未执行的环节明确标为 `Not Tested`。
 - 实际架构、长期决策、设计规范与测试现状分别在 `docs/ARCHITECTURE.md`、`docs/DECISIONS.md`、`docs/DESIGN_SYSTEM.md`、`docs/TESTING.md` 与 `docs/verification/STATUS.md` 维护；合并回 `main` 时同步更新受影响的核心文档。
 - 最终用中文说明修改、理由、实际验证和限制，并附仓库文件链接。
+
+## 知识索引与维护约定
+
+1. 开始任务时优先从 `docs/INDEX.md` 或 `npm run knowledge:find -- "<问题或模块词>" --limit 3` 定位关联能力、契约与流程。
+2. 分别阅读现行行为规格（`openspec/specs/`）、跨层契约（`docs/knowledge/`）与实际源码；发现差异时如实区分“规格要求”“代码观察”与“待解决差异”，不互相掩盖。
+3. 修改模块职责、存储键、持久化恢复政策、跨层协议或原生构建入口时，同步更新相应说明与 `docs/knowledge/manifest.json`。
+4. 修改源码后运行 `npm run knowledge:impact -- --base <commit>` 识别可能受影响的条目（包括多个条目的共同入口如 `App.tsx`）。
+5. 更新说明或来源后执行 `npm run knowledge:build` 与 `npm run knowledge:check`；只有在真正核对相关源码与正文差异之后才可运行 `npm run knowledge:review -- --id <id> --reason "<具体复核依据>"`。
+6. 严禁把实验原型、OpenSpec `archive` 历史设计或源码字符串断言直接当作当前真实功能验收；也不得将 `build` 或 `check` 伪装成真实设备测试或人工语义复核。

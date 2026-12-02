@@ -92,8 +92,24 @@
 - 媒体库文件夹选项菜单对同名目录做首子项消歧，支持「移除文件夹」与对失效单文件引用弹出「从媒体库移除」。
 - 状态：已合入 `main` 并通过真机验收。
 
+## D16：原生 120Hz 弹幕渲染与多源匹配
+
+- 选用 `CADisplayLink`（`CAFrameRateRangeMake(60, 120, 120)`）+ `CALayer` 复用池 + 后台位图预热（`OrvexDanmakuOverlayView`）直接嵌入 `_videoView` 与 `_controlsContainer` 之间，并由 `OrvexDanmakuService` 结合同目录 `.xml`/`.json` 边车、16MB MD5 / 弹弹play v2（含 HTTPS 反代）提供 7 天缓存与关键词/正则屏蔽。
+- 状态：已合入 `main`，详细规格见 [danmaku-system](../openspec/specs/danmaku-system/spec.md)。
+
+## D17：免组播 DLNA 投屏与本地安全 HTTP Range 供流（取代早期“暂不交付”）
+
+- **[取代早期 `ROADMAP` 未交付边界]** 采用 `Network.framework` 本地 `NWListener` HTTP `206 Range` 供流（`OrvexLocalMediaServer`，随机 128-bit Token + 独立安全书签租约）+ 免组播三件套单播发现（`OrvexDLNADiscovery`）+ UPnP SOAP 控屏（`OrvexDLNAClient`），仅需 `NSLocalNetworkUsageDescription`。
+- 状态：已随 `add-dlna-casting`（[tasks](../openspec/changes/archive/2026-12-01-add-dlna-casting/tasks.md)）合入 `main`。
+
+## D18：探索资源搜索与多线程本地 + 远端中继下载架构（取代“未决定下载架构”）
+
+- **[已决定，取代原「未决定：下载架构」]** 探索标签页整合多协议搜片（RSS / Atom / Torznab / 无 `eval` JSON）、本地三引擎（静态 `LibTorrent`、`OrvexHTTPDownloadEngine` 并发分片与动态窃取 / `.orvexpart` / `Relink`、`OrvexHLSDownloadEngine` M3U8 + AES-128 解密）、无 `eval` 幂等提取自愈，以及远端 aria2 JSON-RPC / qBittorrent WebUI / OpenList 离线与网盘本地高速拉取。
+- 本地引擎由 `OrvexDownloadManager` 单串行 `_authorityQueue` 管理状态并由 `OrvexDiskTruthStore` 维护 `Documents/OrvexDownloads/` 事实文件；完成后同步入库，保留与远端任务（不自动入本地库）的明确边界。
+- 状态：已随 `add-resource-search-and-downloader` 与 `upgrade-downloader-engine-parity`（[tasks](../openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md)）合入 `main`。
+
 ## 未决定
 
-- Android、macOS、Windows 支持；持久化数据库、远端同步、媒体源插件和下载架构。
-- schema v1 之后的数据格式升级/迁移协议及清理已导入媒体的用户操作。
-- 除首个播放垂直切片外的具体导航/媒体库视觉细节。
+- Android、macOS、Windows 支持；独立持久化数据库、远端同步与 Emby/Jellyfin 远程媒体源插件。
+- schema v1 之后的数据格式升级/迁移协议（以及 A1/A2/A3 静态风险对应的独立产品修复实施批次）。
+- 除现有已落地页面之外的后续视觉细节。

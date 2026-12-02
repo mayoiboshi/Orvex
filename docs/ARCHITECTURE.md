@@ -1,16 +1,16 @@
 # Orvex RN 架构现状
 
-更新日期：2026-11-27。本文件只记录 React Native 实现。启用候选开关、构建通过、真机安装和功能验收是不同状态。
+更新日期：2026-12-02。本文件只记录 React Native 实现。启用候选开关、构建通过、真机安装和功能验收是不同状态。统一知识入口见 [docs/INDEX.md](INDEX.md)，现行行为规格见 [OpenSpec](../openspec/specs/)（注：根目录 `specs/` 为 RN Codegen 组件声明，非行为规格）。
 
 ## 平台与依赖
 
 - UI/业务入口：React Native 0.88.1，React 19.3，TypeScript，New Architecture（Fabric）。
-- 原生视图与模块桥接：7 个 Fabric Native Components（`OrvexVLCPlayer`、`OrvexGlassSurface`、`OrvexThumbnail`、`OrvexSymbol`、`OrvexSystemTabs`、`OrvexEdgeBackView`、`OrvexSettings`）、NativeModules（`OrvexFolderAccess`、`OrvexAISubtitles`、`OrvexTestDiagnostics`）以及 `@expo/ui` 58.0.28（SwiftUI Menu/Button 试点）。
+- 原生视图与模块桥接：7 个 Fabric Native Components（`OrvexVLCPlayer`、`OrvexGlassSurface`、`OrvexThumbnail`、`OrvexSymbol`、`OrvexSystemTabs`、`OrvexEdgeBackView`、`OrvexSettings`，声明位于根目录 `specs/*.ts`）、6 个 NativeModules（`OrvexFolderAccess`、`OrvexAISubtitles`、`OrvexDanmaku`、`OrvexDLNACast`、`OrvexDownloadBridge`、`OrvexTestDiagnostics`）以及 `@expo/ui` 58.0.28（SwiftUI Menu/Button 试点）。
 - Apple UI：iOS/iPadOS 26+，UIKit/SwiftUI 系统控件与 Liquid Glass 原生效果；统一设计令牌与实色内容原语见 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)。
-- 正式默认播放与端侧 AI 引擎：`VLCKit 4.x`（`local_pods/VLCKit`，启用 `ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1` 与 `ORVEX_NATIVE_PIP_DRAWABLE=1`，附带 5 项本地补丁）、静态 `WhisperCpp`（Metal + Silero VAD）与符号隔离动态 `LlamaCpp`（仅导出 `_llama_*` 避免与 Whisper `_ggml_*` 冲突）。三者当前均包含 `ios-arm64` 真机 slice。
+- 正式默认播放、AI 与下载引擎：`VLCKit 4.x`（`local_pods/VLCKit`，启用 `ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1` 与 `ORVEX_NATIVE_PIP_DRAWABLE=1`，附带 5 项本地补丁）、静态 `WhisperCpp`（Metal + Silero VAD）、符号隔离动态 `LlamaCpp`（仅导出 `_llama_*` 避免与 Whisper `_ggml_*` 冲突）以及静态 `LibTorrent`（`-fvisibility=hidden` 隔离，`libtorrent-rasterbar 2.x` + OpenSSL 3 + Boost）。上述构建配置当前面向 `ios-arm64` 真机 slice。
 - 应用标识：`dev.orvex.orvex.rn`。
 
-以上是批准的技术基线；具体版本集成、Xcode 构建、模拟器架构、文件访问和播放器行为须看验证记录，不以依赖声明推断成功。
+以上是批准的技术基线；具体版本集成、Xcode 构建、模拟器架构、文件访问和播放器行为须看验证记录，不以依赖声明推断成功。详见 [原生构建契约](knowledge/native-build.md)。
 
 ## 初始职责边界
 
@@ -33,23 +33,27 @@ React Native / TypeScript
 - JS `libraryState` 管理 schema v1 媒体/历史状态，`libraryStore` 通过 AsyncStorage 键 `@orvex/library/v1` 持久化。视图只显示这些真实记录，不填充样例媒体。
 - 文件夹来源另由 `folderLibrary` 使用 `@orvex/folders/v1` 保存根目录安全书签和相对目录条目，并用 `@orvex/folders/v1.backup` 保护最近有效快照，不更改 library schema v1。主索引 JSON/结构损坏或未知 schema 时回退到有效备份；写入只有在当前主索引有效时才先更新 backup，恢复后的首写不会覆盖唯一可恢复副本。iOS `OrvexFolderAccess` NativeModule 由系统文件夹 picker 建立 minimal security-scoped bookmark；TS 从不接收绝对路径。扫描 lease 在完成/取消后释放，thumbnail service 在单次请求内解析并持有 scope，文件夹来源只用 AVAssetImageGenerator；取消请求后由 generator completion callback 持有 scope 到实际完成。Imports 缩略图仍可回退到 VLC。播放器在当前媒体生命周期内持有 scope；release/switch/recycle 时停止访问。picker、书签解析后的根/子项元数据读取都在对应 scope 内；metadata read failure 与实际 symlink 分开拒绝。原生目录与播放路径拒绝 `..`、绝对路径和符号链接，并对 root/target 使用同一 symlink-resolved、standardized 路径形式做边界比较。RN 仅在 player/thumbnail props 和本进程队列 JSON 中临时传 bookmark；切集前按当前 root bookmark 和 entry path 重建 queue snapshot；库媒体行只保留 root UUID、entry UUID、根相对路径与 available，合成 media ID 为 `Folders/<rootUUID>/<entryUUID>`。
 - `animeFilename` 仅从本地文件名派生展示标题、季/集数和年份，不会重写文件名或媒体 UUID；在此基础上，`src/metadata/`（`BangumiClient`、`MetadataController`、`metadataStore`、`AnimeMetadataSheet`）已接入 Bangumi API 检索、串行限流匹配、人工确认与按确认作品聚合（仅发送整理后标题，不上传文件路径或媒体）。
-- 全部 16 个 `@orvex/*` AsyncStorage 键、原生 `NSUserDefaults` / 文件缓存（字幕样式、`OrvexSubtitleMemory`、ASSRT Token、AI 模型与字幕缓存）、备份/崩溃恢复契约及重置范围集中记录于 [DATA_MODEL.md](DATA_MODEL.md)。
+- 已注册的 `@orvex/*` AsyncStorage 持久化键、原生 `NSUserDefaults` / 文件缓存、备份恢复与重置边界见 [DATA_MODEL.md](DATA_MODEL.md) 与 [持久化恢复契约](knowledge/persistence-recovery.md)；非测试源码中的固定 `@orvex/` 键清单由 `docs/knowledge/generated/storage-keys.json` 自动提取。
 - AsyncStorage 3.1.1 的 iOS TurboModule 在 RN 0.88 New Architecture 下需要显式 provider。应用自有 `OrvexRNDependencyProvider` 在 `moduleProviders` 中注册 `RNAsyncStorage`；它补足当前 codegen 生成的空映射，不修改依赖源码、Pods 或生成代码。模拟器已经验证存储读取、外观值写入及进程重启后的恢复；真实文件写入与真机恢复仍待验证。
 - 单文件「导入视频」现在使用系统文档选择器原地打开，保存独立的安全书签，不复制、移动或修改原文件。引用和目录来源分别授权，播放与缩略图按需解析、协调读取并在使用期间持有作用域；解析失败保留媒体和历史以便重新授权。库和历史继续使用稳定媒体 ID。旧 `Imports/...` 副本仍可读取，不自动迁移或删除。
 - Fabric `OrvexVLCPlayer` props 提供 `sourcePath`、`sourceMediaId`、`sessionId`、`startPositionMs` 和确认队列快照；播放事件携带 session ID 和相对路径/分集索引。原生过滤旧 VLC player 对象回调，JS 也丢弃过期 session、generation 与队列选择事件。原生全屏控制器在同一宿主内绘制分集缩略图选择层，并在切集时保留全屏呈现。
 - JS 维护跨页的库/历史状态：约每 5 秒 checkpoint，暂停/结束/后台/退出播放器时立即排队保存；历史限制为最近 100 个媒体 UUID，时间单位为毫秒。详见 [ROADMAP](ROADMAP.md) schema 兼容说明。
 - 文件引用与目录入口仅在已核实的持久文件身份一致时复用媒体 ID 和续播。未确认、同名不同文件或旧副本不自动合并；书签能打开也不单独作为去重证据。原生路径、过时授权或过期会话不得被旧回调重新发布。详见[单文件引用与查重](tasks/file-reference-dedup/task.md)。
 
-## 系统画中画、双字幕系统与端侧离线 AI 字幕（已集成）
+## 系统画中画、双字幕系统、端侧 AI、弹幕、投屏与探索下载（已集成）
 
-- **原生系统画中画（`OrvexNativePiPDrawable`）**：已随 `feature/ios-native-pip` 在正式构建中启用（`ORVEX_NATIVE_PIP_DRAWABLE=1`）。复用当前 `OrvexVLCPlayer` 会话与画面/字幕合成控制器（`vlckit4-pip-subtitle-compositor.patch`），竖屏与横屏播放页均在 `pipReady && !pipActive` 时展示画中画入口。（实验诊断开关 `ORVEX_CANONICAL_ASS_*` 保持关闭为 `0`。）
+- **原生系统画中画（`OrvexNativePiPDrawable`）**：已随 `feature/ios-native-pip` 在正式构建中启用（`ORVEX_NATIVE_PIP_DRAWABLE=1`）。复用当前 `OrvexVLCPlayer` 会话与画面/字幕合成控制器（`vlckit4-pip-subtitle-compositor.patch`），竖屏与横屏播放页均在 `pipReady && !pipActive` 时展示画中画入口。（实验诊断开关 `ORVEX_CANONICAL_ASS_*` 保持关闭为 `0`。）详见 [播放会话契约](knowledge/playback-session.md)。
 - **字幕系统 V2（`subtitle-system-v2`）**：由 `OrvexModernProductionTracks.{h,mm}`、`OrvexSubtitleStyle.{h,mm}`、`OrvexOnlineSubtitleService.{h,mm}`、`OrvexSubtitleMemory.h` 及 `vlckit4-ass-style-overrides.patch`、`vlckit4-subtitle-live-style-and-seek.patch` 协同支撑；支持 `主 | 副` 双轨并发（`selectTextTracks:`）、同目录与导入字幕解禁、迅雷直链/可选 ASSRT 在线搜字下载、ASS/SSA 选择性样式覆盖、自定义 `.ttf/.otf/.ttc` 字体导入、播放器零重开实时样式钩子（`orvex_vlc_set_live_subtitle_style`）以及 seek / 中途退出重进 / 切轨字幕热加载。
 - **端侧离线 AI 字幕（`OrvexAISubtitles`）**：`OrvexAudioExtractor`（MP4/MOV 走 `AVAssetReader`，MKV 等走离屏 `VLCMediaPlayer` `:sout` WAV）→ `OrvexWhisperEngine`（Metal + Silero VAD）→ `OrvexLocalLLMTranslator`（`llama.xcframework`）或 iOS 26 `OrvexAITranslator`，生成 `.srt` 经 `OrvexSubtitleMemory`（`route="ai"`）复用与挂载。
+- **原生 120Hz 弹幕（`OrvexDanmaku`）**：`src/danmaku/`（`danmakuBridge.ts`、`DanmakuSettingsModal.tsx`）+ `ios/OrvexRN/Danmaku/`（`OrvexDanmakuOverlayView` 120Hz `CADisplayLink`、`OrvexDanmakuHeatmapView`、`OrvexDanmakuService` 16MB MD5 + 弹弹play v2 / HTTPS 反代 7 天缓存）+ `RCTOrvexVLCPlayer+Danmaku.mm`；在迷你窗、系统画中画、选集层与 DLNA 投屏期间自动隐藏并暂停渲染。
+- **DLNA 局域网投屏（`OrvexDLNACast`）**：`src/cast/dlnaCastBridge.ts` + `ios/OrvexRN/Cast/`（`OrvexLocalMediaServer` 本地 `206 Range` 供流、`OrvexDLNADiscovery` 免组播单播三件套、`OrvexDLNAClient` UPnP SOAP、`OrvexDLNACastManager` 状态机与安全书签租约）+ `RCTOrvexVLCPlayer+Cast.mm`；投屏时暂停本地 VLC、禁用 PiP 与弹幕、由远端进度推进 `miniPlaybackStore` 与历史，结束后回写本地续播位置。
+- **资源探索与下载引擎（`OrvexDownloadBridge`）**：第 5 标签页 `ExploreDownloadsScreen` + `src/downloads/`（RSS/Atom/Torznab/无 `eval` JSON 搜片、无 `eval` 幂等直链提取、aria2 / qBittorrent / OpenList 远端 RPC）+ `ios/OrvexRN/Downloads/`（`OrvexLibTorrentEngine`、`OrvexHTTPDownloadEngine` 并发分片/动态窃取/`.orvexpart`/`Relink`、`OrvexHLSDownloadEngine` M3U8 + AES-128 解密、`OrvexDiskTruthStore` 与单串行 `_authorityQueue` `OrvexDownloadManager`）；本地受管目录 `Documents/OrvexDownloads` 完成后通过 `OrvexDownloadTaskCompletedNotification` → `App.tsx` → `syncManagedDownloadsFolder` 自动扫描入库。
 
 ## 模块化代码布局
 
-- **前端（TypeScript / React Native）**：[`App.tsx`](../App.tsx) 已精简为顶层应用壳层与导航路由协调；核心状态与视图已拆分为 [`src/app/`](../src/app)（`AppChrome.tsx`、`useAppPreferences.ts`、`useMediaCatalog.ts`、`useMetadataCatalog.ts`）、[`src/screens/LibraryScreen.tsx`](../src/screens/LibraryScreen.tsx)、[`src/player/`](../src/player)（`playerTypes.ts`、`PlayerControlsChrome.tsx`、`PlayerFolderBrowser.tsx`、`PlayerSubtitleSheet.tsx`、`PlayerAdvancedSheet.tsx`、`PlayerScreen.tsx`）以及公共 [`src/media/naturalCompare.ts`](../src/media/naturalCompare.ts)。
-- **iOS 原生（Objective-C++）**：原先内联 `@implementation` 的头文件（`OrvexLandscapeStatus`、`OrvexMountedGlassView`、`OrvexOnlineSubtitleService`、`OrvexSubtitleStyle`、`OrvexPlaybackEnhancements`、`OrvexGlassTrace`）已拆为纯 `.h` 声明与 `.mm` 编译单元；原先单体 [`NativeComponents.mm`](../ios/OrvexRN/NativeComponents.mm) 已精简为模块索引，拆分到 [`ios/OrvexRN/Native/`](../ios/OrvexRN/Native)（`OrvexNativeCommon`、`OrvexFolderAccess`、`OrvexThumbnailCache`、`OrvexShellComponents`、`OrvexEdgeBackView`）与 [`ios/OrvexRN/Player/`](../ios/OrvexRN/Player)（`OrvexPlayerSupportingViews`、`RCTOrvexVLCPlayer+Private.h`、`RCTOrvexVLCPlayer.mm` 及 `GesturesAndHUD`、`ControlsAndPresentation`、`EpisodePicker`、`Popovers`、`Enhancements`、`SubtitlePanel`、`Subtitles` 类别编译单元），并由 `__tests__/modularArchitectureContract.test.js` 持续守护体量与零头文件实现约束。
+- **前端（TypeScript / React Native）**：[`App.tsx`](../App.tsx) 保持为顶层应用壳层与导航路由协调（严格低于 1200 行）；核心状态、页面与组件分布于 [`src/app/`](../src/app)、[`src/screens/`](../src/screens)（`LibraryScreen`、`HistoryScreen`、`WorkDetailScreen`、`SettingsScreen`、`ExploreDownloadsScreen`）、[`src/player/`](../src/player)、[`src/media/`](../src/media)、[`src/metadata/`](../src/metadata)、[`src/subtitles/`](../src/subtitles)、[`src/danmaku/`](../src/danmaku)、[`src/cast/`](../src/cast)、[`src/downloads/`](../src/downloads)、[`src/settings/`](../src/settings) 与 [`src/ui/`](../src/ui)。
+- **iOS 原生（Objective-C++ / Swift）**：入口声明与各领域模块拆分为 `specs/*.ts` Codegen 声明、[`ios/OrvexRN/Native/`](../ios/OrvexRN/Native)、[`ios/OrvexRN/Player/`](../ios/OrvexRN/Player)（`RCTOrvexVLCPlayer` 及 `GesturesAndHUD`、`ControlsAndPresentation`、`EpisodePicker`、`Popovers`、`Enhancements`、`SubtitlePanel`、`Subtitles`、`Danmaku`、`Cast` 类别）、[`ios/OrvexRN/AISubtitles/`](../ios/OrvexRN/AISubtitles)、[`ios/OrvexRN/Danmaku/`](../ios/OrvexRN/Danmaku)、[`ios/OrvexRN/Cast/`](../ios/OrvexRN/Cast) 与 [`ios/OrvexRN/Downloads/`](../ios/OrvexRN/Downloads)，并由 `__tests__/modularArchitectureContract.test.js` 等原生契约测试持续守护体量与零头文件实现约束。
+- **跨层知识索引**：[媒体身份](knowledge/media-identity.md)、[播放会话](knowledge/playback-session.md)、[持久化恢复](knowledge/persistence-recovery.md)、[原生构建](knowledge/native-build.md) 与 [六条关键流程](knowledge/flows.md)。
 
 ## 尚待验证的边界
 

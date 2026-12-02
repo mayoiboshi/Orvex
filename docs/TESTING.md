@@ -1,6 +1,6 @@
 # Orvex RN 验证与构建规范
 
-更新日期：2026-11-26。本文件规定日常开发分支与合并前门禁命令、物理设备覆盖安装方法以及人工真机冒烟核对表。
+更新日期：2026-12-02。本文件规定日常开发分支与合并前门禁命令、测试分层边界、物理设备覆盖安装方法以及人工真机冒烟核对表。
 
 ## 1. 本地门禁（每次合并前必跑）
 
@@ -16,7 +16,9 @@ make disk-check
 
 - `make typecheck`（`npm run typecheck`）：全仓 TypeScript 严格类型检查，要求 0 错误。
 - `make lint`（`npm run lint`）：ESLint 检查（要求 0 错误，`build/` 与 `prototypes/` 已排除）。
-- `make test`（`npm test -- --runInBand --forceExit`）：运行 `__tests__/` 与 `src/` 下全部单元、状态机、UI 渲染及原生源码契约测试。
+- `make test`（`npm test -- --runInBand --forceExit`）：运行 `__tests__/` 与 `src/` 下全部单元、状态机、UI 渲染、知识工具及原生源码契约测试。
+- `make knowledge-check`（`npm run knowledge:check`）：只读校验 `docs/knowledge/manifest.json` 结构、路径边界、引用完整性以及 `docs/INDEX.md`、`storage-keys.json`、`native-interfaces.json` 与当前确定性生成结果的一致性；完成条目复核后可执行 `npm run knowledge:check -- --strict-review` 确保无过期 `active` 条目。
+- **验证分层边界**：在检索与报告验证结果时，必须严格区分纯逻辑单测（`logic`）、Mock 组件/桥接测试（`component-mock`）、源码静态结构与 pbxproj 断言（`source-contract`）、宿主 clang 编译执行测试（`native-host`）、模拟器 UI 自动化（`ui-simulator`）与真机设备验收（`device`），不得以 `source-contract` 或构建/安装成功替代真实运行验收。
 - `scripts/test-*.py` / `scripts/test-*.sh`：在 macOS 本机使用 `clang++ -std=c++17` 直接编译并测试从生产源码抽取的 EOF/恢复、系统画中画边界、ASS 媒体配置、VLC 轨道与解析状态机。
 - `git diff --check`：禁止空白尾缀或冲突标记。
 - `make disk-check`：核对磁盘可用空间（低于 45 GiB 告警，低于 35 GiB 阻断 iOS 构建；详见 [BUILD_ARTIFACTS.md](BUILD_ARTIFACTS.md)）。

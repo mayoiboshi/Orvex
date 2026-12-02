@@ -1,0 +1,1861 @@
+{
+  "schema_version": 1,
+  "repository": "mayoiboshi/orvex_rn",
+  "entries": [
+    {
+      "id": "capability.video-playback",
+      "kind": "capability",
+      "title": "视频播放与系统画中画",
+      "summary": "定义基于定制 VLCKit 4.x 的会话隔离播放、双端横竖屏布局、原生触控手势、底部迷你播放器及 OrvexNativePiPDrawable 系统画中画，并与 DLNA 投屏交接进度。",
+      "aliases": [
+        "播放器",
+        "VLCKit",
+        "全屏",
+        "画中画",
+        "PiP",
+        "迷你播放器",
+        "倍速",
+        "亮度音量手势"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/video-playback/spec.md",
+      "refs": [
+        "contract.playback-session",
+        "contract.native-build",
+        "contract.media-identity",
+        "flow.playback-presentation",
+        "flow.cast-and-return"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/video-playback/spec.md",
+          "purpose": "确认视频播放、迷你窗与系统画中画规范要求"
+        },
+        {
+          "kind": "code",
+          "path": "App.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "function openPlayer("
+          },
+          "purpose": "定位应用级播放请求发起、队列与迷你播放器协调"
+        },
+        {
+          "kind": "code",
+          "path": "src/player/PlayerScreen.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "export function PlayerPage"
+          },
+          "purpose": "定位播放页命令派发、控制状态同步与展示容器"
+        },
+        {
+          "kind": "codegen",
+          "path": "specs/OrvexVLCPlayerNativeComponent.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "OrvexVLCPlayer"
+          },
+          "purpose": "核对 Fabric 原生播放器组件 Props 与 PlaybackEvent 契约"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "applyControlCommand:"
+          },
+          "purpose": "定位原生 VLC 会话创建、props 同步与控制命令分发"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/OrvexNativePiPDrawable.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "@implementation OrvexNativePiPDrawable"
+          },
+          "purpose": "定位正式系统画中画与画面字幕合成实现"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativePlaybackEnhancementsContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "校验播放器增强能力源码结构与工程注册"
+        },
+        {
+          "kind": "test",
+          "path": "scripts/test-player-eof.py",
+          "test_level": "native-host",
+          "command": [
+            "python3",
+            "scripts/test-player-eof.py"
+          ],
+          "purpose": "在 macOS host 上编译并验证生产 EOF 与续播恢复控制流"
+        },
+        {
+          "kind": "verification",
+          "path": "docs/verification/STATUS.md",
+          "evidence_mode": "recorded",
+          "scope": [
+            "2026-11-26 主线集成",
+            "iPhone 17 Pro Max 局部真机验收记录"
+          ],
+          "execution_commit": null,
+          "purpose": "引用主线 VLCKit 4.x 与 PiP 集成验证记载",
+          "limitations": [
+            "多格式容器矩阵与 iPad 多窗旋转回归仍属持续验证范围"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/player",
+          "scope": "tree"
+        },
+        {
+          "path": "ios/OrvexRN/Player",
+          "scope": "tree"
+        },
+        {
+          "path": "src/native/OrvexVLCPlayer.tsx",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "5df157db6cb256164f7ce65f4de8aaf45435805823f5a736998284a56272743c",
+        "content_digest": "dc75330fb44b72a49f35a48fa19499078d48236ba07a4839e65dfbe2696ac37a",
+        "note": "核对 openspec/specs/video-playback/spec.md、App.tsx openPlayer、PlayerScreen、RCTOrvexVLCPlayer 与 OrvexNativePiPDrawable；保留多容器与多窗边界限制"
+      }
+    },
+    {
+      "id": "capability.subtitle-system",
+      "kind": "capability",
+      "title": "字幕系统 V2（双轨 / 搜字 / 记忆 / 实时样式）",
+      "summary": "定义主副双字幕并发渲染、内嵌/本地/同目录/在线/AI 多来源解禁、同目录显式信任、SHA-256 字幕记忆以及 ASS/SRT 零重开实时样式覆盖。",
+      "aliases": [
+        "字幕",
+        "双字幕",
+        "ASS 样式",
+        "在线搜字",
+        "同目录字幕",
+        "字幕记忆",
+        "字幕延迟"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/subtitle-system/spec.md",
+      "refs": [
+        "contract.playback-session",
+        "contract.persistence-recovery",
+        "contract.native-build",
+        "flow.subtitle-selection-and-restore",
+        "capability.ai-subtitles"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/subtitle-system/spec.md",
+          "purpose": "确认双字幕并发、同目录信任、在线搜字与实时样式规格"
+        },
+        {
+          "kind": "code",
+          "path": "src/subtitles/subtitleDirectoryController.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "subtitleDirectoryContextKey"
+          },
+          "purpose": "定位同目录字幕扫描、会话校验与信任匹配控制器"
+        },
+        {
+          "kind": "code",
+          "path": "src/subtitles/subtitleDirectoryTrustStore.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "@orvex/subtitle-directory-trust/v1"
+          },
+          "purpose": "定位作品级同目录字幕显式信任与 fail-closed 持久化"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm",
+          "purpose": "定位外挂、同目录、在线与 AI 字幕挂载及记忆回写"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/OrvexSubtitleMemory.h",
+          "purpose": "确认 SHA-256 按媒体字幕选择记忆边界"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeSubtitlePanelContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "校验双字幕面板与相关原生契约结构"
+        },
+        {
+          "kind": "test",
+          "path": "scripts/test-subtitle-restore-lifecycle.py",
+          "test_level": "native-host",
+          "command": [
+            "python3",
+            "scripts/test-subtitle-restore-lifecycle.py"
+          ],
+          "purpose": "在 macOS host 上验证生产字幕轨道恢复时序状态机"
+        },
+        {
+          "kind": "verification",
+          "path": "docs/verification/STATUS.md",
+          "evidence_mode": "recorded",
+          "scope": [
+            "subtitle-system-v2 2026-11-26 合入记载"
+          ],
+          "execution_commit": null,
+          "purpose": "引用字幕系统 V2 主线记录",
+          "limitations": [
+            "ASS 极端特效与纯 HTTPS 搜字兜底矩阵仍有限制"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/subtitles",
+          "scope": "tree"
+        },
+        {
+          "path": "ios/OrvexRN/OrvexSubtitleStyle.mm",
+          "scope": "file"
+        },
+        {
+          "path": "ios/OrvexRN/OrvexOnlineSubtitleService.mm",
+          "scope": "file"
+        },
+        {
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+SubtitlePanel.mm",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "3d3dba1527c00af0d1cedf7b8ec68527e936663871a219ae40cca58ca1f31fb7",
+        "content_digest": "603d3253c731e9c1702608ad9f4bf77959c53acb4f089298742e38ef4d36b103",
+        "note": "核对 subtitle-system spec、subtitleDirectoryController、subtitleDirectoryTrustStore、+Subtitles.mm 与 OrvexSubtitleMemory；标明 ASS 边界限制"
+      }
+    },
+    {
+      "id": "capability.ai-subtitles",
+      "kind": "capability",
+      "title": "端侧离线 AI 字幕生成与模型管理",
+      "summary": "定义本机音频提取、WhisperCpp Metal + Silero VAD 语音识别、符号隔离 LlamaCpp / Apple TranslationSession 离线翻译及断点模型管理。",
+      "aliases": [
+        "AI 字幕",
+        "Whisper",
+        "LlamaCpp",
+        "离线翻译",
+        "音频提取",
+        "模型下载"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/ai-subtitles/spec.md",
+      "refs": [
+        "contract.playback-session",
+        "contract.native-build",
+        "flow.ai-subtitle-generation",
+        "capability.subtitle-system"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/ai-subtitles/spec.md",
+          "purpose": "确认全端侧离线提取/识别/翻译与断点模型管理规范"
+        },
+        {
+          "kind": "code",
+          "path": "src/subtitles/aiSubtitles.ts",
+          "purpose": "定位 RN 侧 AI 字幕模型目录、镜像源与进度格式封装"
+        },
+        {
+          "kind": "code",
+          "path": "src/settings/useAISubtitleSettings.ts",
+          "purpose": "定位设置页 AI 字幕状态同步与模型下载清理控制器"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/AISubtitles/OrvexAISubtitlesModule.m",
+          "locator": {
+            "kind": "literal",
+            "value": "RCT_EXPORT_MODULE(OrvexAISubtitles)"
+          },
+          "purpose": "定位 AI 字幕原生桥接模块与状态变更事件派发"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/AISubtitles/OrvexAISubtitleService.swift",
+          "locator": {
+            "kind": "literal",
+            "value": "public func startGeneration("
+          },
+          "purpose": "定位提取/识别/翻译串行流水线、SHA-256 指纹缓存与安全取消检查点"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "startAISubtitleGenerationForRequestId:"
+          },
+          "purpose": "核对播放器触发 AI 生成与完成回调归属校验（含已知 A3 失败分支差距）"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/aiSubtitles.test.ts",
+          "test_level": "logic",
+          "purpose": "测试 RN 侧 AI 字幕模型列表与状态格式逻辑"
+        },
+        {
+          "kind": "verification",
+          "path": "docs/verification/STATUS.md",
+          "evidence_mode": "recorded",
+          "scope": [
+            "feature/ai-local-subtitles 2026-11-26 合入记载"
+          ],
+          "execution_commit": null,
+          "purpose": "引用 AI 字幕合入记录",
+          "limitations": [
+            "未包含多音轨提取矩阵全覆盖验收；播放器 A3 失败分支归属尚待修复"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "path": "ios/OrvexRN/AISubtitles",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "584d785f0e35207ae7551fa93b61cb581f3e5df6874facca49244bb786992639",
+        "content_digest": "785ec6755020ebf66c41ec2b4ac8c8bf6afb867405cb81a8fdacea0010ca595b",
+        "note": "核对 ai-subtitles spec、OrvexAISubtitlesModule、OrvexAISubtitleService.swift 及 +Subtitles.mm（记录 A3 失败分支无校验差距）"
+      }
+    },
+    {
+      "id": "capability.media-library",
+      "kind": "capability",
+      "title": "本地媒体库、文件访问与受管下载接入",
+      "summary": "定义原地单文件与文件夹安全书签导入、基于持久身份去重、完整重扫磁盘删除同步、中断可恢复清空以及 Documents/OrvexDownloads 受管目录接入。",
+      "aliases": [
+        "媒体库",
+        "文件导入",
+        "文件夹授权",
+        "安全书签",
+        "去重",
+        "清空记录",
+        "OrvexFolderAccess"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/media-library/spec.md",
+      "refs": [
+        "contract.media-identity",
+        "contract.persistence-recovery",
+        "flow.import-to-library",
+        "flow.download-to-library"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/media-library/spec.md",
+          "purpose": "确认原地引用、安全书签、查重清理、清空恢复与受管目录要求"
+        },
+        {
+          "kind": "code",
+          "path": "src/app/useMediaCatalog.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "export function useMediaCatalog"
+          },
+          "purpose": "定位媒体库状态编排、导入、目录扫描、同步删除与受管下载目录同期逻辑"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/folderLibrary.ts",
+          "purpose": "定位文件夹根目录安全书签、相对路径校验与双 key 备份保护"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/referenceCatalog.ts",
+          "purpose": "定位单文件与目录多来源融合、持久身份去重与失效重绑逻辑"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/libraryStore.ts",
+          "purpose": "核对主库读写与已知 A1 损坏/未知 schema 写覆盖风险"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "RCT_EXPORT_MODULE(OrvexFolderAccess)"
+          },
+          "purpose": "定位原生选择器、安全书签解析、身份提取与目录边界检查"
+        },
+        {
+          "kind": "test",
+          "path": "src/media/folderLibrary.test.ts",
+          "test_level": "logic",
+          "purpose": "验证文件夹持久化备份轮转、同名消歧与路径校验"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/catalogReset.test.ts",
+          "test_level": "component-mock",
+          "purpose": "验证 pending-v1 清空恢复与设置/下载保留语义"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/media",
+          "scope": "tree"
+        },
+        {
+          "path": "src/screens/LibraryScreen.tsx",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "ee55e4e6f87562191d794f6b666087741a12ed4fe76848521cac21a1595f02b5",
+        "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
+        "note": "核对 media-library spec、useMediaCatalog、folderLibrary、referenceCatalog、libraryStore（记录 A1 差距）与 OrvexFolderAccess.mm"
+      }
+    },
+    {
+      "id": "capability.home-and-history",
+      "kind": "capability",
+      "title": "首页工作台与播放历史续播",
+      "summary": "定义首页 V2 页首与继续观看横向轨、最多 12 个自定义智能筛选模块、外部 Store 节流与 5 秒检查点历史（上限 100 条）以及重开续播策略。",
+      "aliases": [
+        "首页",
+        "继续观看",
+        "智能模块",
+        "播放历史",
+        "历史记录",
+        "断点续播"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/home-and-history/spec.md",
+      "refs": [
+        "capability.media-library",
+        "contract.persistence-recovery",
+        "contract.playback-session"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/home-and-history/spec.md",
+          "purpose": "确认首页展示、智能筛选模块、历史检查点与重开续播规范"
+        },
+        {
+          "kind": "code",
+          "path": "src/home/HomePage.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "export function HomePage"
+          },
+          "purpose": "定位首页 V2 布局、继续观看区及各媒体模块卡片入口"
+        },
+        {
+          "kind": "code",
+          "path": "src/homepage/homeModules.ts",
+          "purpose": "定位内置模块与自定义 smart 模块筛选投影规则"
+        },
+        {
+          "kind": "code",
+          "path": "src/screens/HistoryScreen.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "export function HistoryPage"
+          },
+          "purpose": "定位播放历史按日分组、断点直达续播与删除清理"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/miniPlaybackStore.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "setMiniPlaybackFrame"
+          },
+          "purpose": "定位播放期间隔离根重渲染的高频进度外部 Store"
+        },
+        {
+          "kind": "test",
+          "path": "src/home/HomePage.test.tsx",
+          "test_level": "component-mock",
+          "purpose": "验证首页续播卡、空状态与自定义模块组件渲染"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/home",
+          "scope": "tree"
+        },
+        {
+          "path": "src/homepage",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "a64f83b69c16ef162b732f7055e084fcbb8dbf9a89a41e5b8fc8ad0e3398a217",
+        "content_digest": "9c19f4ad0d0d0fa9f2b70dd89f27cca1e09f8322fe0c118ebb00f8a47536875b",
+        "note": "核对 home-and-history spec、HomePage、homeModules、HistoryScreen 与 miniPlaybackStore 检查点边界"
+      }
+    },
+    {
+      "id": "capability.metadata-and-work-detail",
+      "kind": "capability",
+      "title": "作品元数据匹配与聚合详情页",
+      "summary": "定义保守片名解析、Bangumi 串行限流检索与人工确认、可选 TMDB v3 资料增强与多平台评分聚合以及 WorkDetailPage 多来源聚合详情页。",
+      "aliases": [
+        "元数据",
+        "Bangumi",
+        "TMDB",
+        "作品详情",
+        "刮削",
+        "评分聚合"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/metadata-and-work-detail/spec.md",
+      "refs": [
+        "capability.media-library",
+        "contract.persistence-recovery",
+        "capability.resource-search-and-downloader"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/metadata-and-work-detail/spec.md",
+          "purpose": "确认文件名解析、Bangumi、TMDB 增强与作品详情页要求"
+        },
+        {
+          "kind": "code",
+          "path": "src/app/useMetadataCatalog.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "export function useMetadataCatalog"
+          },
+          "purpose": "定位元数据目录、自动队列与媒体关联状态管理"
+        },
+        {
+          "kind": "code",
+          "path": "src/metadata/metadataController.ts",
+          "purpose": "定位 Bangumi 串行限流检索与人工确认/忽略控制器"
+        },
+        {
+          "kind": "code",
+          "path": "src/screens/WorkDetailScreen.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "export function WorkDetailPage"
+          },
+          "purpose": "定位作品聚合详情页、TMDB 季集切换与跳转资源探索搜索"
+        },
+        {
+          "kind": "test",
+          "path": "src/metadata/metadataController.test.ts",
+          "test_level": "component-mock",
+          "purpose": "验证 Bangumi 检索队列与缓存/确认逻辑"
+        },
+        {
+          "kind": "test",
+          "path": "src/screens/WorkDetailScreen.test.tsx",
+          "test_level": "component-mock",
+          "purpose": "验证作品详情多来源聚合与视图切换"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/metadata",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "275b045cc3339cfc493b62722f18c741a4bfc611a5f19ab498f3566abd49f347",
+        "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
+        "note": "核对 metadata-and-work-detail spec、useMetadataCatalog、metadataController 与 WorkDetailScreen"
+      }
+    },
+    {
+      "id": "capability.settings-and-design-system",
+      "kind": "capability",
+      "title": "设置中心与 Orvex Glass V2 设计系统",
+      "summary": "定义原生分组设置七大分类、Orvex Glass V2 统一视觉令牌、Apple Liquid Glass 与实色内容分层边界、降低透明度无损退火以及 App 壳层护栏。",
+      "aliases": [
+        "设置",
+        "Liquid Glass",
+        "设计系统",
+        "降低透明度",
+        "主题",
+        "Tab栏",
+        "OrvexSettings"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/settings-and-design-system/spec.md",
+      "refs": [
+        "contract.native-build",
+        "contract.persistence-recovery",
+        "capability.ai-subtitles",
+        "capability.danmaku-system"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/settings-and-design-system/spec.md",
+          "purpose": "确认原生设置七大分类、Glass 分层边界与架构护栏要求"
+        },
+        {
+          "kind": "code",
+          "path": "src/ui/designTokens.ts",
+          "purpose": "定位唯一色板、圆角、间距网格与 Dynamic Type 字阶令牌"
+        },
+        {
+          "kind": "code",
+          "path": "src/settings/NativeSettings.tsx",
+          "purpose": "定位原生 UIKit 设置驱动与回退设置页整合"
+        },
+        {
+          "kind": "code",
+          "path": "src/screens/SettingsScreen.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "export function SettingsPage"
+          },
+          "purpose": "定位 JS 设置页面逻辑与弹幕/AI/媒体记录重置等入口"
+        },
+        {
+          "kind": "codegen",
+          "path": "specs/OrvexSettingsNativeComponent.ts",
+          "purpose": "核对原生设置组件 Codegen props/events 接口"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/modularArchitectureContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "守卫 App.tsx 行数限制与 .h 头文件零 @implementation 约束"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/settings",
+          "scope": "tree"
+        },
+        {
+          "path": "src/ui",
+          "scope": "tree"
+        },
+        {
+          "path": "src/native/OrvexGlassSurface.tsx",
+          "scope": "file"
+        },
+        {
+          "path": "src/native/OrvexSystemTabs.tsx",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "c17c9a1835e42b587e54bc9d86bd76230e40a743677015d258e00eb3e69b71bd",
+        "content_digest": "42fb9e7368030eef4b4b00d5500c087c37470d561df887b64807ca8eb2a33055",
+        "note": "核对 settings-and-design-system spec、designTokens、NativeSettings、SettingsScreen 与模块化合约守卫"
+      }
+    },
+    {
+      "id": "capability.danmaku-system",
+      "kind": "capability",
+      "title": "120Hz 原生弹幕与热度曲线系统",
+      "summary": "定义基于 CADisplayLink 120Hz 渲染的原生弹幕覆盖层与时间轴密度热度曲线、同目录边车及弹弹play v2 / HTTPS 反代 7 天缓存、实时屏蔽过滤及跨态联动隐藏。",
+      "aliases": [
+        "弹幕",
+        "弹弹play",
+        "热度曲线",
+        "屏蔽词",
+        "OrvexDanmaku"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/danmaku-system/spec.md",
+      "refs": [
+        "capability.video-playback",
+        "contract.playback-session",
+        "flow.playback-presentation",
+        "flow.cast-and-return"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/danmaku-system/spec.md",
+          "purpose": "确认弹幕引擎、多源匹配、屏蔽过滤与 PiP/投屏联动隐藏规则"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Danmaku/OrvexDanmakuOverlayView.mm",
+          "purpose": "定位 120Hz CADisplayLink、CALayer 复用池、后台位图预热与防重叠分轨"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Danmaku/OrvexDanmakuService.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "OrvexDanmakuHashPrefixBytes"
+          },
+          "purpose": "定位 16MB MD5 计算、弹弹play v2 SHA256 签名与 7 天磁盘缓存"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm",
+          "purpose": "定位播放器时钟同步、PiP/投屏显隐联动与全屏弹幕面板"
+        },
+        {
+          "kind": "code",
+          "path": "src/danmaku/danmakuBridge.ts",
+          "purpose": "定位 JS 弹幕配置、HTTPS 反代校验、屏蔽正则校验与桥接封装"
+        },
+        {
+          "kind": "test",
+          "path": "src/danmaku/danmakuBridge.test.ts",
+          "test_level": "component-mock",
+          "purpose": "验证弹幕 HTTPS 地址、屏蔽正则与连接测试规则"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeDanmakuContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "检查原生弹幕文件、层级排序与 pbxproj 注册"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/danmaku",
+          "scope": "tree"
+        },
+        {
+          "path": "ios/OrvexRN/Danmaku",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "338ef4e4a934950d1faf862e12726bf92daf3d394e3c14426791142358469eff",
+        "content_digest": "bb4c44c3d5595565220bb5d505e12b106124316223585fc8f68fafa2daa60d5d",
+        "note": "核对 danmaku-system spec、OrvexDanmakuOverlayView、OrvexDanmakuService 16MB MD5、+Danmaku.mm 与 danmakuBridge"
+      }
+    },
+    {
+      "id": "capability.dlna-casting",
+      "kind": "capability",
+      "title": "免组播 DLNA 局域网投屏与遥控",
+      "summary": "定义纯本地安全 HTTP 206 Range 媒体与字幕供流、独立安全书签租约持有、免组播单播三件套发现、UPnP SOAP 控制与播放器原生遥控态及续播交接。",
+      "aliases": [
+        "DLNA",
+        "投屏",
+        "TV",
+        "电视",
+        "UPnP",
+        "OrvexDLNACast"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/dlna-casting/spec.md",
+      "refs": [
+        "capability.video-playback",
+        "contract.media-identity",
+        "contract.playback-session",
+        "flow.cast-and-return"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/dlna-casting/spec.md",
+          "purpose": "确认本地安全 HTTP Range 供流、单播发现与 UPnP 控制规格"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Cast/OrvexLocalMediaServer.mm",
+          "purpose": "定位 Wi-Fi en0 绑定、Session Token 与 206 Partial Content 分块读盘服务"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Cast/OrvexDLNACastManager.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "stopCastingSendingRemoteStop:"
+          },
+          "purpose": "定位投屏状态机、独立安全书签租约持有与停止/切网清理"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Cast.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "stopCastingAndRestoreLocal:"
+          },
+          "purpose": "定位本地 VLC 暂停/恢复 seek、PiP 禁用与原生遥控态覆层"
+        },
+        {
+          "kind": "code",
+          "path": "src/cast/dlnaCastBridge.ts",
+          "purpose": "定位 RN 投屏桥接封装与状态摘要"
+        },
+        {
+          "kind": "test",
+          "path": "src/cast/dlnaCastBridge.test.ts",
+          "test_level": "component-mock",
+          "purpose": "测试投屏命令转发与降级状态"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeCastContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "校验投屏源码结构、PiP/弹幕联动及工程注册"
+        },
+        {
+          "kind": "verification",
+          "path": "openspec/changes/archive/2026-12-01-add-dlna-casting/tasks.md",
+          "evidence_mode": "recorded",
+          "scope": [
+            "静态门禁",
+            "Release 真机装机",
+            "海信电视局部发现与起播实测"
+          ],
+          "execution_commit": null,
+          "purpose": "引用 DLNA 归档任务记载的验证范围",
+          "limitations": [
+            "电视渲染器对外挂字幕的支持因设备而异；长尾厂商 Seek 兼容尚未全矩阵覆盖"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/cast",
+          "scope": "tree"
+        },
+        {
+          "path": "ios/OrvexRN/Cast",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "422224a6352384fa0307f0704ee9265a546dc7ff5e3534de98b83ac0e6ff869a",
+        "content_digest": "3aa192765c1e383950cd421c333d82214caebe14cb9685b416a97db59fe2cc5f",
+        "note": "核对 dlna-casting spec、OrvexLocalMediaServer、OrvexDLNACastManager、+Cast.mm 与 add-dlna-casting 归档验证边界"
+      }
+    },
+    {
+      "id": "capability.resource-search-and-downloader",
+      "kind": "capability",
+      "title": "多协议资源搜索与全能下载引擎",
+      "summary": "定义第五标签探索页的资源搜索（RSS/Atom/Torznab/JSON）、原生 LibTorrent + 多分片动态窃取 HTTP + AES-128 HLS 下载引擎、无 eval 提取自愈与远端 RPC/OpenList 中继。",
+      "aliases": [
+        "下载器",
+        "磁力",
+        "LibTorrent",
+        "HLS",
+        "M3U8",
+        "aria2",
+        "qBittorrent",
+        "OpenList",
+        "资源探索"
+      ],
+      "lifecycle": "active",
+      "path": "openspec/specs/resource-search-and-downloader/spec.md",
+      "refs": [
+        "capability.media-library",
+        "contract.media-identity",
+        "contract.persistence-recovery",
+        "flow.download-to-library"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/resource-search-and-downloader/spec.md",
+          "purpose": "确认资源搜索、LibTorrent、多分片 HTTP、HLS、提取与远端 RPC 规格"
+        },
+        {
+          "kind": "code",
+          "path": "src/screens/ExploreDownloadsScreen.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "export function ExploreDownloadsPage"
+          },
+          "purpose": "定位第 5 标签页资源搜索与下载队列双分段界面"
+        },
+        {
+          "kind": "code",
+          "path": "src/downloads/useDownloadController.ts",
+          "purpose": "定位本地/远端任务调度、expired 自动 Relink 与 OpenList 本地拉取"
+        },
+        {
+          "kind": "code",
+          "path": "src/downloads/remoteRpcClient.ts",
+          "purpose": "定位 aria2 JSON-RPC、qBittorrent WebUI 与 OpenList 客户端实现"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Downloads/OrvexDownloadManager.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "OrvexDownloadTaskCompletedNotification"
+          },
+          "purpose": "定位单串行 _authorityQueue 下载调度、三引擎协同与完成通知发送"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Downloads/OrvexHTTPDownloadEngine.mm",
+          "purpose": "定位多段并发 Range pwrite 写入、动态窃取与 Relink 恢复"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Downloads/OrvexHLSDownloadEngine.mm",
+          "purpose": "定位原生 M3U8 清单解析、AES-128 解密与旁置分段组装"
+        },
+        {
+          "kind": "test",
+          "path": "src/downloads/remoteRpcClient.test.ts",
+          "test_level": "component-mock",
+          "purpose": "测试 aria2 / qBittorrent / OpenList RPC 请求与解析"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeDownloadContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "检查下载线程隔离、HLS 解密接口与 pbxproj 注册"
+        },
+        {
+          "kind": "verification",
+          "path": "openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md",
+          "evidence_mode": "recorded",
+          "scope": [
+            "make check",
+            "Release 真机构建",
+            "iPhone/iPad 覆盖安装及用户验收确认"
+          ],
+          "execution_commit": null,
+          "purpose": "引用下载引擎升级合入主线记载的验证范围",
+          "limitations": [
+            "多种弱网长时矩阵与全型号远端服务端版本兼容未逐一实测"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/downloads",
+          "scope": "tree"
+        },
+        {
+          "path": "ios/OrvexRN/Downloads",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "1bab27327850acd674ab74641ad74e2781be0354728e018634504f8c957301fe",
+        "content_digest": "89368ce2db99d72045ef7f625ec21c262763b555be1aa43ea527734d47117c07",
+        "note": "核对 resource-search-and-downloader spec、ExploreDownloadsScreen、useDownloadController、remoteRpcClient 与原生三引擎"
+      }
+    },
+    {
+      "id": "contract.media-identity",
+      "kind": "contract",
+      "title": "媒体身份、文件授权与受管目录契约",
+      "summary": "明确 UUID、持久文件身份 v1:document、目录根/条目标识、相对路径与安全书签的分工及 lease 生命周期，并记录受管下载目录按名称回退风险（A2）。",
+      "aliases": [
+        "媒体身份",
+        "canonicalIdentity",
+        "文件去重",
+        "安全书签",
+        "FolderRoot",
+        "受管目录"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/media-identity.md",
+      "refs": [
+        "capability.media-library",
+        "contract.persistence-recovery",
+        "flow.import-to-library",
+        "flow.download-to-library"
+      ],
+      "sources": [
+        {
+          "kind": "decision",
+          "path": "docs/DECISIONS.md",
+          "locator": {
+            "kind": "heading",
+            "value": "D10：原地单文件引用和目录来源分别授权"
+          },
+          "purpose": "确认原地安全书签与按持久身份查重原则"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/referenceCatalog.ts",
+          "purpose": "核对跨来源媒体融合与磁盘删除重绑"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/folderLibrary.ts",
+          "purpose": "核对根目录身份、相对路径与备份保护"
+        },
+        {
+          "kind": "code",
+          "path": "src/app/useMediaCatalog.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "syncManagedDownloadsFolder"
+          },
+          "purpose": "核对受管下载目录同步逻辑及已知 A2 名称回退风险"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Downloads/OrvexDownloadBridge.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "ensureManagedDownloadsBookmark"
+          },
+          "purpose": "定位受管下载目录容器相对身份书签生成"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
+          "purpose": "定位原生安全书签获取、释放与路径越界校验"
+        },
+        {
+          "kind": "test",
+          "path": "src/media/referenceCatalog.test.ts",
+          "test_level": "logic",
+          "purpose": "验证文件身份去重、删除清理与存活来源重绑"
+        }
+      ],
+      "watch": [
+        {
+          "path": "docs/DATA_MODEL.md",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "a5d39770231a7dcbbe9ccec3ab358d0d11838a0b727c2ee5cfae33ee808abe26",
+        "content_digest": "b90d3eb0a946b4b72684a025ec7d314ea69a54e4f0a3396df29fe1767711fff0",
+        "note": "核对 media-identity.md、D10、referenceCatalog、folderLibrary、OrvexFolderAccess 及 useMediaCatalog 受管目录同名回退风险 A2"
+      }
+    },
+    {
+      "id": "contract.playback-session",
+      "kind": "contract",
+      "title": "播放会话、代次与异步归属契约",
+      "summary": "定义 sessionId、viewGeneration、requestId 与轨道令牌的跨层防串台守卫及状态所有权边界，并记录 AI 字幕失败分支缺失守卫的静态风险（A3）。",
+      "aliases": [
+        "播放会话",
+        "sessionId",
+        "viewGeneration",
+        "requestId",
+        "旧字幕",
+        "旧回调",
+        "亮度恢复"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/playback-session.md",
+      "refs": [
+        "capability.video-playback",
+        "capability.subtitle-system",
+        "capability.ai-subtitles",
+        "flow.playback-presentation",
+        "flow.subtitle-selection-and-restore",
+        "flow.ai-subtitle-generation",
+        "flow.cast-and-return"
+      ],
+      "sources": [
+        {
+          "kind": "codegen",
+          "path": "specs/OrvexVLCPlayerNativeComponent.ts",
+          "purpose": "确认跨层 sessionId、controlCommand 与 PlaybackEvent.generation 契约"
+        },
+        {
+          "kind": "code",
+          "path": "src/player/PlayerScreen.tsx",
+          "purpose": "定位 JS 侧 session/generation/requestId 派发与事件校验"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Private.h",
+          "purpose": "核对原生播放器会话、代次、字幕记忆与投屏状态字段"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "startAISubtitleGenerationForRequestId:"
+          },
+          "purpose": "核对字幕/AI 异步回调归属校验及 A3 已知静态风险"
+        },
+        {
+          "kind": "code",
+          "path": "src/settings/playerPreferenceStore.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "getPlayerPreferencesSnapshot"
+          },
+          "purpose": "确认全局播放控制偏好单点外部 store 边界"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeResumeContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "检查断点恢复与旧回调隔离源码合约"
+        },
+        {
+          "kind": "test",
+          "path": "scripts/test-display-host.py",
+          "test_level": "native-host",
+          "command": [
+            "python3",
+            "scripts/test-display-host.py"
+          ],
+          "purpose": "在 macOS host 上验证播放器亮度/音量预览与宿主生命周期"
+        }
+      ],
+      "watch": [
+        {
+          "path": "ios/OrvexRN/OrvexModernProductionTracks.mm",
+          "scope": "file"
+        },
+        {
+          "path": "ios/OrvexRN/OrvexModernProductionTrackCommands.mm",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "6fca50d6f350eb67856b51346f4d65b8f92cd385b370eeeb2be7e64609f1c625",
+        "content_digest": "c60b8c7eed32d534b5d690f9efc3fddff5c1229b2f2b719017e109c30c4f781a",
+        "note": "核对 playback-session.md、Codegen 契约、playerPreferenceStore 与 +Subtitles.mm AI 字幕失败分支风险 A3"
+      }
+    },
+    {
+      "id": "contract.persistence-recovery",
+      "kind": "contract",
+      "title": "持久化读取、备份恢复与清空重置契约",
+      "summary": "明确首次使用、空库、坏行隔离、损坏 JSON 与未知 schema 的分类约束、串行清空与保留边界，并记录媒体库损坏写覆盖静态风险（A1）。",
+      "aliases": [
+        "持久化",
+        "损坏恢复",
+        "未知 schema",
+        "清空记录",
+        "backup",
+        "catalogReset"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/persistence-recovery.md",
+      "refs": [
+        "capability.media-library",
+        "capability.home-and-history",
+        "capability.metadata-and-work-detail",
+        "contract.media-identity",
+        "flow.import-to-library",
+        "flow.download-to-library"
+      ],
+      "sources": [
+        {
+          "kind": "decision",
+          "path": "docs/DATA_MODEL.md",
+          "locator": {
+            "kind": "heading",
+            "value": "AsyncStorage 持久化键语义清单"
+          },
+          "purpose": "确认全部 AsyncStorage 键、原生存储及清空保留范围"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/libraryStore.ts",
+          "purpose": "核对主库读写实现及已知 A1 损坏/未知版本写覆盖风险"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/libraryState.ts",
+          "purpose": "核对 schema v1 解析与单条坏记录隔离"
+        },
+        {
+          "kind": "code",
+          "path": "src/metadata/metadataStore.ts",
+          "purpose": "对照已有未知 schema 拒写保护边界"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/catalogReset.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "resetCatalogRecords"
+          },
+          "purpose": "确认 @orvex/catalog-reset/pending-v1 可恢复清空与保留边界"
+        },
+        {
+          "kind": "test",
+          "path": "src/media/libraryState.test.ts",
+          "test_level": "logic",
+          "purpose": "验证库与历史纯解析边界"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/catalogReset.test.ts",
+          "test_level": "component-mock",
+          "purpose": "验证清空恢复及排除保留键行为"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/media/folderLibrary.ts",
+          "scope": "file"
+        },
+        {
+          "path": "src/subtitles/subtitleDirectoryTrustStore.ts",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "7adeaab945d99e09032d5e77aabda74f955fd8c077a035fb1bdae0dd93e3c36e",
+        "content_digest": "69977d0867d1e977ccc3f55a58535ecfb841f80661446ea5af0ee53760b56fa2",
+        "note": "核对 persistence-recovery.md、DATA_MODEL、libraryStore/libraryState（记录 A1 风险）、metadataStore 拒写与 catalogReset"
+      }
+    },
+    {
+      "id": "contract.native-build",
+      "kind": "contract",
+      "title": "原生构建、Codegen 与实验宏边界契约",
+      "summary": "梳理 VLCKit 4.x 正式路径、4 个本地 Pod XCFramework 与 5 项补丁、7 个 Fabric 组件与 6 个 NativeModules、编译宏开关及与历史候选的区分。",
+      "aliases": [
+        "原生构建",
+        "Podfile",
+        "Codegen",
+        "xcodebuild",
+        "MobileVLCKit",
+        "VLCKit 4.x",
+        "编译宏"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/native-build.md",
+      "refs": [
+        "capability.video-playback",
+        "capability.ai-subtitles",
+        "capability.settings-and-design-system",
+        "capability.resource-search-and-downloader"
+      ],
+      "sources": [
+        {
+          "kind": "build",
+          "path": "ios/Podfile",
+          "locator": {
+            "kind": "literal",
+            "value": "pod 'VLCKit'"
+          },
+          "purpose": "确认正式 New Architecture 与本地 XCFramework Pod 集成"
+        },
+        {
+          "kind": "build",
+          "path": "ios/OrvexRN.xcodeproj/project.pbxproj",
+          "locator": {
+            "kind": "literal",
+            "value": "ORVEX_NATIVE_PIP_DRAWABLE"
+          },
+          "purpose": "核对编译源文件、Test/Release scheme 与正式宏定义"
+        },
+        {
+          "kind": "build",
+          "path": "package.json",
+          "locator": {
+            "kind": "literal",
+            "value": "codegenConfig"
+          },
+          "purpose": "确认 7 个 Fabric 原生组件映射"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/OrvexRNDependencyProvider.h",
+          "purpose": "核对 New Architecture RNAsyncStorage 显式依赖注册"
+        },
+        {
+          "kind": "build",
+          "path": "scripts/build-modern-vlckit-pip.sh",
+          "purpose": "查看 VLCKit 4.x 编译配方与 5 项本地补丁锚点"
+        },
+        {
+          "kind": "patch",
+          "path": "patches/vlckit4-pip-subtitle-compositor.patch",
+          "purpose": "明确系统画中画字幕合成原生补丁范围"
+        },
+        {
+          "kind": "history",
+          "path": "scripts/bootstrap-mobilevlckit.sh",
+          "purpose": "历史参照：早期 MobileVLCKit 3.7.5 引导脚本（已由 VLCKit 4.x 正式路线取代）"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeSettingsContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "检查原生设置注册与构建结构契约"
+        }
+      ],
+      "watch": [
+        {
+          "path": "specs",
+          "scope": "tree"
+        },
+        {
+          "path": "Makefile",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "77133f83306b4fc07ff613dd23dbf11ece2de8232459707b7026ab006463dd8a",
+        "content_digest": "3fe6e615f2eaa967a880931150a03f3bf7d35c505e3eb4ee653a053e9eac9905",
+        "note": "核对 native-build.md、Podfile、pbxproj 正式宏、package.json codegenConfig、patches/vlckit4 路径与历史 MobileVLCKit 参照"
+      }
+    },
+    {
+      "id": "flow.import-to-library",
+      "kind": "flow",
+      "title": "导入与授权进入媒体库",
+      "summary": "追踪从系统文档/文件夹选择器取得安全书签、持久身份查重合并、扫描目录条目到发布媒体库的全链路，区分可确认与不可确认身份边界。",
+      "aliases": [
+        "导入视频",
+        "添加文件夹",
+        "选文件",
+        "重扫目录"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/flows.md",
+      "heading": "导入与授权进入媒体库",
+      "refs": [
+        "capability.media-library",
+        "contract.media-identity",
+        "contract.persistence-recovery"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/media-library/spec.md",
+          "purpose": "确认原地导入、授权范围与重扫行为规范"
+        },
+        {
+          "kind": "code",
+          "path": "src/app/useMediaCatalog.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "pickVideoReference"
+          },
+          "purpose": "定位单文件/文件夹导入与扫描状态编排"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/folderAccess.ts",
+          "purpose": "定位文件夹与单文件原生调用封装"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "pickFileReference:"
+          },
+          "purpose": "定位原生安全书签创建与持久身份提取"
+        },
+        {
+          "kind": "code",
+          "path": "src/media/referenceCatalog.ts",
+          "purpose": "确认查重融合与磁盘删除清理逻辑"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeFileReferenceContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "验证单文件引用源码结构"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/screens/LibraryScreen.tsx",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "416da90bbbb5c1095ab0fb7c2d41ad5746f859fa5d21e22ed20dc614bca5fdb6",
+        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
+        "note": "核对 flows.md 导入链路、pickVideoReference/OrvexFolderAccess 与 referenceCatalog/folderLibrary 合并及重绑边界"
+      }
+    },
+    {
+      "id": "flow.playback-presentation",
+      "kind": "flow",
+      "title": "播放器多形态呈现与会话交接",
+      "summary": "追踪视频从详情页进入播放页、同宿主切换横屏全屏与选集、最小化至底部胶囊迷你播放器及进入/退出系统画中画的宿主与生命周期。",
+      "aliases": [
+        "全屏切换",
+        "小窗切换",
+        "画中画切换",
+        "迷你播放器切换",
+        "PiP 路径"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/flows.md",
+      "heading": "播放器多形态呈现与会话交接",
+      "refs": [
+        "capability.video-playback",
+        "capability.danmaku-system",
+        "contract.playback-session",
+        "contract.native-build"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/video-playback/spec.md",
+          "purpose": "确认多形态排版、同宿主全屏与迷你窗/PiP 规范"
+        },
+        {
+          "kind": "code",
+          "path": "App.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "MiniPlayerCard"
+          },
+          "purpose": "定位迷你播放器宿主保留与路由显隐协调"
+        },
+        {
+          "kind": "code",
+          "path": "src/player/MiniPlayerCard.tsx",
+          "purpose": "定位底部胶囊迷你播放器 UI 与投屏/本地双重播控态"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+ControlsAndPresentation.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "attachFullscreenContent"
+          },
+          "purpose": "定位全屏与内联宿主视图/弹幕层安全迁移"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/OrvexNativePiPDrawable.mm",
+          "purpose": "定位系统画中画进出与画面合成"
+        },
+        {
+          "kind": "test",
+          "path": "scripts/test-system-pip-boundary.py",
+          "test_level": "native-host",
+          "command": [
+            "python3",
+            "scripts/test-system-pip-boundary.py"
+          ],
+          "purpose": "验证系统画中画切换与边界宿主行为"
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/player/PlayerScreen.tsx",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "0817329fd0a94d6d7f32224b54081afeb3129b5c56efcd1422959411094d979c",
+        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
+        "note": "核对 flows.md 多形态呈现链路、MiniPlayerCard 宿主保留、attachFullscreenContent 与 OrvexNativePiPDrawable"
+      }
+    },
+    {
+      "id": "flow.subtitle-selection-and-restore",
+      "kind": "flow",
+      "title": "字幕选择、记忆与恢复",
+      "summary": "追踪切集重置、主副双槽选择、同目录作品显式信任扫描、在线搜字、SHA-256 记忆恢复及实时样式/延迟偏移同步全链路。",
+      "aliases": [
+        "切集旧字幕",
+        "字幕恢复",
+        "主副字幕",
+        "字幕延迟",
+        "同目录匹配"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/flows.md",
+      "heading": "字幕选择、记忆与恢复",
+      "refs": [
+        "capability.subtitle-system",
+        "contract.playback-session",
+        "contract.persistence-recovery"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/subtitle-system/spec.md",
+          "purpose": "确认双字幕、目录信任与按媒体记忆恢复规范"
+        },
+        {
+          "kind": "code",
+          "path": "src/subtitles/subtitleDirectoryController.ts",
+          "purpose": "定位同目录授权扫描与异步边界会话校验"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/OrvexModernProductionTracks.mm",
+          "purpose": "定位切集旧轨道清理与新媒体就绪追踪"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm",
+          "purpose": "定位主副轨命令执行、延迟回读与记忆写回"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/OrvexSubtitleStyle.mm",
+          "purpose": "定位实时字幕样式及 live style native hook"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/subtitleDirectoryController.test.ts",
+          "test_level": "logic",
+          "purpose": "验证同目录字幕匹配及过时会话丢弃"
+        },
+        {
+          "kind": "test",
+          "path": "scripts/test-subtitle-restore-lifecycle.py",
+          "test_level": "native-host",
+          "command": [
+            "python3",
+            "scripts/test-subtitle-restore-lifecycle.py"
+          ],
+          "purpose": "验证生产字幕恢复生命周期时序"
+        }
+      ],
+      "watch": [
+        {
+          "path": "ios/OrvexRN/OrvexModernProductionTrackCommands.mm",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "c280f715a1e348a49a1aea0fe0e4cba150962dd9bc3c0c87aeafd91b1cafe367",
+        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
+        "note": "核对 flows.md 双槽字幕选择与恢复链路、OrvexModernProductionTracks、+Subtitles.mm 与 OrvexSubtitleStyle"
+      }
+    },
+    {
+      "id": "flow.ai-subtitle-generation",
+      "kind": "flow",
+      "title": "端侧 AI 字幕生成与挂载",
+      "summary": "追踪音频提取、WhisperCpp 识别、LlamaCpp / Apple 翻译、指纹缓存与挂载取消链路，同时定位已知旧会话失败提示污染风险（A3）。",
+      "aliases": [
+        "AI 字幕慢",
+        "取消生成仍出结果",
+        "音频提取",
+        "Whisper",
+        "Llama"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/flows.md",
+      "heading": "端侧 AI 字幕生成与挂载",
+      "refs": [
+        "capability.ai-subtitles",
+        "contract.playback-session",
+        "contract.native-build"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/ai-subtitles/spec.md",
+          "purpose": "确认端侧离线流水线、缓存与取消规范"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "startAISubtitleGenerationForRequestId:"
+          },
+          "purpose": "定位播放器发起与回调挂载边界（含 A3 失败分支无校验风险）"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/AISubtitles/OrvexAISubtitleService.swift",
+          "purpose": "定位串行队列、指纹缓存命中与各阶段取消检查点"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/AISubtitles/OrvexAudioExtractor.mm",
+          "purpose": "定位 AVAssetReader 与离屏 VLC :sout 音频提取"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/AISubtitles/OrvexWhisperEngine.mm",
+          "purpose": "定位 Metal + Silero VAD 语音转写引擎"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/AISubtitles/OrvexLocalLLMTranslator.mm",
+          "purpose": "定位符号隔离 llama.xcframework 翻译引擎"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/aiSubtitles.test.ts",
+          "test_level": "logic",
+          "purpose": "验证模型配置与输出模式纯逻辑"
+        }
+      ],
+      "watch": [
+        {
+          "path": "ios/OrvexRN/AISubtitles",
+          "scope": "tree"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "4ee5bfaf86e55e55fdee518ad066de290907f5474d6fc3ee11932f017c73c32a",
+        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
+        "note": "核对 flows.md 端侧 AI 字幕链路与取消/缓存机制，保留 +Subtitles.mm A3 失败分支无校验差异"
+      }
+    },
+    {
+      "id": "flow.download-to-library",
+      "kind": "flow",
+      "title": "下载完成后进入媒体库",
+      "summary": "追踪本地下载完成通知、事件订阅、受管目录授权获取与扫描入库，严格区分本地与远端 RPC 任务边界，并关联受管目录同名误匹配风险（A2）。",
+      "aliases": [
+        "下载完成",
+        "自动导入",
+        "媒体库没有视频",
+        "Orvex 下载",
+        "受管目录"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/flows.md",
+      "heading": "下载完成后进入媒体库",
+      "refs": [
+        "capability.resource-search-and-downloader",
+        "capability.media-library",
+        "contract.media-identity",
+        "contract.persistence-recovery"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/resource-search-and-downloader/spec.md",
+          "purpose": "确认下载完成自动刷新受管目录及接入媒体库要求"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Downloads/OrvexDownloadManager.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "OrvexDownloadTaskCompletedNotification"
+          },
+          "purpose": "定位原生任务完成通知发送时机"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Downloads/OrvexDownloadBridge.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "onDownloadCompleted"
+          },
+          "purpose": "定位事件跨桥触发及受管目录书签创建"
+        },
+        {
+          "kind": "code",
+          "path": "src/downloads/downloadBridge.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "subscribeCompleted"
+          },
+          "purpose": "定位 RN 完成事件订阅"
+        },
+        {
+          "kind": "code",
+          "path": "App.tsx",
+          "locator": {
+            "kind": "literal",
+            "value": "downloadBridge.subscribeCompleted"
+          },
+          "purpose": "定位根级完成事件与媒体库同步调用链"
+        },
+        {
+          "kind": "code",
+          "path": "src/app/useMediaCatalog.ts",
+          "locator": {
+            "kind": "literal",
+            "value": "syncManagedDownloadsFolder"
+          },
+          "purpose": "核对受管目录身份查找、授权扫描及已知 A2 名称回退风险"
+        },
+        {
+          "kind": "test",
+          "path": "src/downloads/downloadBridge.test.ts",
+          "test_level": "component-mock",
+          "purpose": "检查桥接调用和事件派发；不证明真实下载或 Apple 授权行为"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeDownloadContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "检查源码结构与工程注册"
+        },
+        {
+          "kind": "verification",
+          "path": "openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md",
+          "evidence_mode": "recorded",
+          "scope": [
+            "静态检查",
+            "Release 构建",
+            "设备覆盖安装与用户验收确认"
+          ],
+          "execution_commit": null,
+          "purpose": "引用该任务记载的验证范围",
+          "limitations": [
+            "未据此证明全部协议与同名外部目录极端分支完成端到端验收"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "path": "src/downloads",
+          "scope": "tree"
+        },
+        {
+          "path": "ios/OrvexRN/Downloads",
+          "scope": "tree"
+        },
+        {
+          "path": "src/media/folderLibrary.ts",
+          "scope": "file"
+        },
+        {
+          "path": "src/media/referenceCatalog.ts",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "9dbb3628c32b965fc9c190ca7c364359635ec0b768c7314691d385354e01d940",
+        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
+        "note": "核对 flows.md 下载入库链路，区分本地受管目录同期与远端 RPC 不自动入库边界，记录 A2 名称回退差异"
+      }
+    },
+    {
+      "id": "flow.cast-and-return",
+      "kind": "flow",
+      "title": "DLNA 投屏与本地续播恢复",
+      "summary": "追踪投屏启动暂停本地 VLC、本地 HTTP 供流租约、远端进度驱动历史、PiP 与弹幕禁用隐藏，以及结束投屏后按远端进度恢复本地播放的交接链路。",
+      "aliases": [
+        "投屏结束",
+        "本地续播不对",
+        "投屏弹幕",
+        "投屏 PiP",
+        "stopCasting"
+      ],
+      "lifecycle": "active",
+      "path": "docs/knowledge/flows.md",
+      "heading": "DLNA 投屏与本地续播恢复",
+      "refs": [
+        "capability.dlna-casting",
+        "capability.video-playback",
+        "capability.danmaku-system",
+        "contract.playback-session",
+        "contract.media-identity"
+      ],
+      "sources": [
+        {
+          "kind": "spec",
+          "path": "openspec/specs/video-playback/spec.md",
+          "locator": {
+            "kind": "heading",
+            "value": "Requirement: 投屏期间播放器状态同步与本地续播恢复"
+          },
+          "purpose": "确认投屏状态同步、禁用 PiP 及回写本地 seek 行为要求"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Cast.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "stopCastingAndRestoreLocal:"
+          },
+          "purpose": "定位本地暂停、PiP 禁启、远端进度回写本地 seek 恢复实现"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm",
+          "locator": {
+            "kind": "literal",
+            "value": "!_castActive"
+          },
+          "purpose": "核对投屏期间自动隐藏弹幕视图与热度曲线并暂停 CADisplayLink"
+        },
+        {
+          "kind": "code",
+          "path": "ios/OrvexRN/Cast/OrvexDLNACastManager.mm",
+          "purpose": "定位供流租约释放与 1 秒轮询进度状态机"
+        },
+        {
+          "kind": "code",
+          "path": "src/player/PlayerScreen.tsx",
+          "purpose": "定位 RN 侧投屏进度透传 miniPlaybackStore 与历史检查点"
+        },
+        {
+          "kind": "test",
+          "path": "__tests__/nativeCastContract.test.js",
+          "test_level": "source-contract",
+          "purpose": "校验投屏与 PiP/弹幕隐藏恢复源码契约"
+        }
+      ],
+      "watch": [
+        {
+          "path": "ios/OrvexRN/Cast",
+          "scope": "tree"
+        },
+        {
+          "path": "src/cast",
+          "scope": "tree"
+        },
+        {
+          "path": "src/player/MiniPlayerCard.tsx",
+          "scope": "file"
+        }
+      ],
+      "review": {
+        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
+        "reviewed_on": "2026-12-02",
+        "source_digest": "960347ff21eadd7ec78a54e62b2c3d7a6d98d5324fbe1b41054218a6867ec538",
+        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
+        "note": "核对 flows.md DLNA 投屏与本地续播恢复链路、PiP/弹幕联动隐藏暂停及 stopCastingAndRestoreLocal 回写位置"
+      }
+    }
+  ]
+}

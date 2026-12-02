@@ -5,6 +5,12 @@
   "scripts": {
     "android": "react-native run-android",
     "ios": "react-native run-ios",
+    "knowledge:build": "node scripts/knowledge-index.cjs build",
+    "knowledge:check": "node scripts/knowledge-index.cjs check",
+    "knowledge:find": "node scripts/knowledge-index.cjs find",
+    "knowledge:impact": "node scripts/knowledge-index.cjs impact",
+    "knowledge:review": "node scripts/knowledge-index.cjs review",
+    "knowledge:status": "node scripts/knowledge-index.cjs status",
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",

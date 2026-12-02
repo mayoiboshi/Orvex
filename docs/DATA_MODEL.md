@@ -1,12 +1,14 @@
 # Orvex RN 数据模型与持久化契约
 
-更新日期：2026-11-26。本文件集中记录当前 `main` 基线中全部 16 个 `@orvex/*` `AsyncStorage` 持久化键、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界。
+更新日期：2026-12-02。本文件集中记录 `@orvex/*` `AsyncStorage` 持久化键的数据语义、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界；恢复边界细节同步见 [持久化恢复契约](knowledge/persistence-recovery.md)。
 
-## AsyncStorage 持久化键全量清单（共 16 键）
+> **自动提取范围说明**：非测试 TS 源码中可静态识别的固定 `@orvex/` 键名清单由 [storage-keys.json](knowledge/generated/storage-keys.json) 通过 TypeScript AST 自动提取（不包含动态构造键、原生 `NSUserDefaults` 与磁盘文件）。
+
+## AsyncStorage 持久化键语义清单
 
 | 序号 | 键名 | 所属模块 | Schema / 结构 | 默认值与读写不变量 | 随清空记录重置 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `@orvex/library/v1` | `src/media/libraryStore.ts` | `LibraryStateV1`: `{schemaVersion: 1, media: ImportedMedia[], history: PlaybackRecord[], catalogSources?: CatalogSource[]}` | 默认空数组；`history` 最多保留最近 100 条（按 `updatedAtMs` 倒序）；损坏 JSON 在内存中隔离，不直接覆盖磁盘；禁止保存文件引用或目录安全书签本体 | 是 |
+| 1 | `@orvex/library/v1` | `src/media/libraryStore.ts` | `LibraryStateV1`: `{schemaVersion: 1, media: ImportedMedia[], history: PlaybackRecord[], catalogSources?: CatalogSource[]}` | 默认空数组；`history` 最多保留最近 100 条（按 `updatedAtMs` 倒序）；单条坏记录可在读取阶段隔离，禁止保存文件引用或目录安全书签本体。**[现状差异 A1 / confirmed-static]** 当前 `loadLibrary` 与 `parseLibraryState` 对损坏 JSON 或未知 schema 返回空库，后续普通 `saveLibrary` 会覆盖原键值，详见 [持久化恢复契约](knowledge/persistence-recovery.md) | 是 |
 | 2 | `@orvex/folders/v1` | `src/media/folderLibrary.ts` | `FolderLibraryV1`: `{schemaVersion: 1, roots: FolderRootV1[], entries: FolderEntryV1[]}` | 默认空目录；`roots` 保存 Apple minimal security-scoped bookmark（`grant`）与 UUID；`entries` 只保存根相对路径（禁止绝对路径与 `..`） | 是 |
 | 3 | `@orvex/folders/v1.backup` | `src/media/folderLibrary.ts` | `FolderLibraryV1` 最近一次有效快照 | 主键损坏或未知 Schema 时回退到此备份；仅当主键校验有效时才轮转备份，避免恢复后的首次写入覆盖唯一备份 | 是 |
 | 4 | `@orvex/file-reference-grants/v1` | `src/media/fileReferenceStore.ts` | `{schemaVersion: 1, grants: Record<string, {grant, canonicalIdentity?}>}` | 仅保存单文件原地引用的安全书签与可核验 `v1:document:<vol>:<inode>` 身份，与 `@orvex/library/v1` 隔离 | 是 |
@@ -22,6 +24,10 @@
 | 14 | `@orvex/settings/show-continue/v1` | `src/settings/homePreferenceStore.ts` | `'true' \| 'false'` | 默认开启（非 `'false'` 即为 `true`） | 否 |
 | 15 | `@orvex/settings/library-sort/v1` | `src/settings/librarySortPreferenceStore.ts` | `'added:asc' \| 'added:desc' \| 'name:asc' \| 'name:desc'` | 默认 `'added:desc'` | 否 |
 | 16 | `@orvex/settings/home-modules/v1` | `src/homepage/homeModulePreferences.ts` | `{schemaVersion: 1, modules: HomeModule[]}` JSON | 内置 `added`/`watched`/`unwatched`/`rated` + 最多 12 个自定义 `smart` 模块；未成功 load 前拒绝保存，写入失败不覆盖原布局 | 否 |
+| 17 | `@orvex/metadata/providers/v1` | `src/metadata/metadataProviderStore.ts` | `MetadataProviderSettingsV1` (`{schemaVersion: 1, tmdbApiKey, tmdbApiBaseUrl, tmdbImageBaseUrl, mdblistApiKey, omdbApiKey}`) | 仅保存用户可选配置的 TMDB v3 与 MDBList / OMDb 密钥及 HTTPS 反代域名，与媒体库和重置解耦 | 否（单独保留） |
+| 18 | `@orvex/metadata/enrichment/v1` | `src/metadata/tmdbCacheStore.ts` | `{schemaVersion: 1, entries: Record<string, TmdbWorkEnrichment>}` | 按 `tmdbId` 缓存 TMDB 增强资料（7 天 TTL、上限 60 部作品），序列化写入并随读取校验剔除失效条目 | 否（单独保留） |
+| 19 | `@orvex/download-sources/v1` | `src/downloads/searchSourceStore.ts` | `SearchSourceConfig[]` JSON | 保存资源探索页启用的 RSS / Torznab / JSON 搜片源配置，含默认预设（Mikan / Nyaa / DMHY）及安全协议校验 | 否（单独保留） |
+| 20 | `@orvex/download-backends/v1` | `src/downloads/remoteBackendStore.ts` | `RemoteBackendStorePayload`（含 `backends` 与 `selectedTargetId`） | 保存远端 aria2 JSON-RPC、qBittorrent WebUI 与 OpenList 后端地址、可选凭据与默认投递目标，默认 `[]` / `'local'` | 否（单独保留） |
 
 ## 核心域实体与跨表不变量
 
@@ -39,7 +45,7 @@
 
 ### 4. 运行期状态边界
 - 播放器控制偏好由全局单点外部 store（`playerPreferenceStore` + `useSyncExternalStore`）同步读写，禁止页面与设置页各自持有一份互不同步的状态副本。
-- 危险重置操作（`confirmCatalogReset`）清空 `@orvex/library/v1`、`@orvex/folders/v1`（含 `.backup`）、`@orvex/file-reference-grants/v1` 与 `@orvex/subtitle-directory-trust/v1`；保留用户视觉/播放设置偏好、`@orvex/metadata/anime/v1` 元数据快照以及原生 `NSUserDefaults` / `Application Support/Orvex/*` 字幕与 AI 模型数据。
+- 危险重置操作（`confirmCatalogReset`）清空 `@orvex/library/v1`、`@orvex/folders/v1`（含 `.backup`）、`@orvex/file-reference-grants/v1` 与 `@orvex/subtitle-directory-trust/v1`；保留用户视觉/播放设置偏好、`@orvex/metadata/{anime,providers,enrichment}/v1`、`@orvex/download-{sources,backends}/v1`、`Documents/OrvexDownloads/` 中已下载成品文件本体，以及原生 `NSUserDefaults` / `Application Support/Orvex/*` 数据。
 
 ## 原生 `NSUserDefaults` 与磁盘持久化清单
 
@@ -50,3 +56,6 @@
 | 媒体字幕选择记忆 | `Application Support/Orvex/SubtitleMemory/` | 二进制 `.plist` 记录（`kind`: `'off' \| 'embedded' \| 'file' \| 'default'`, `route`, `file`, `name`, `descriptor`）及不可变外挂字幕副本，以 `OrvexSubtitleMediaMemoryKey` 的 SHA-256 命名 | 单文件 `32 MiB` 上限，受递归锁序列化保护 |
 | 在线字幕搜索与缓存 | `NSUserDefaults`: `orvex.onlineSubtitle.assrtToken`；目录 `Application Support/Orvex/OnlineSubtitles/` | ASSRT 用户可选 API Token；下载字幕暂存 `<safeId>.<ext>`（上限 `10 MiB`）后再复制导入 `ExternalSubtitles` | Token 可在搜字页清除 |
 | 端侧 AI 字幕配置（5 键）与模型/缓存 | `NSUserDefaults`: `orvex.aiSubtitles.*`（`selectedModelId`、`selectedTranslationModelId`、`outputMode`、`sourceLanguage`、`mirrorSource`）；目录 `Application Support/Orvex/AIModels/` 与 `AISubtitles/` | 按需下载的 Whisper `.bin` / Silero VAD / GGUF `.gguf` 模型（含 `.part` 断点续传）及 SHA-256 视频指纹缓存 `<sha256>.json` + `.srt`，均设置 `isExcludedFromBackup = true` | 设置页「AI 字幕」支持单模型删改、清空全部模型与清空 AI 字幕缓存 |
+| 原生弹幕配置与缓存 | `NSUserDefaults`: `orvex.danmaku.*`（16 键，含开关、自动加载、区域、透明度、字号、速度、上限、类型开关、繁简、屏蔽词及弹弹play/反代凭据）；目录 `Library/Caches/OrvexDanmaku/` | 仅允许 `https://` 且无内嵌凭据的反代地址；缓存按 episodeId 存储，TTL 7 天 | 弹幕设置页「清空弹幕缓存」单独清理 |
+| DLNA 最近已连设备 | `NSUserDefaults`: `orvex.dlna.recentDevices.v1` | 存储最近成功连接的 UPnP 渲染器摘要（`udn`、`locationURL`、`friendlyName`、`lastUsedAt`），供单播发现优先直连探测 | 投屏面板或模块提供 `clearRecentDevices` 清除 |
+| 受管下载目录与下载状态 | `Documents/OrvexDownloads/` 与 `Application Support/Orvex/Downloads/`（或同级 `.orvexpart` / `.orvexpart/` / `.resume` 旁置状态） | `OrvexDiskTruthStore` 管理原子占坑与旁置进度；`Documents/OrvexDownloads/` 作为容器相对身份根目录自动接入媒体库 | 「清空媒体记录」保留 `Documents/OrvexDownloads/` 视频与字幕本体；仅下载队列删除任务（`deleteFiles=YES`）或完成后清理旁置状态 |
