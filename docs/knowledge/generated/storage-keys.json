@@ -1,0 +1,338 @@
+{
+  "format_version": 1,
+  "scope": "非测试 src/**/*.ts(x) 中的静态 @orvex/ 字符串字面量（使用 TypeScript AST 提取）",
+  "exclusions": [
+    "src/**/__tests__/**",
+    "src/**/*.test.ts(x)",
+    "src/**/*.spec.ts(x)",
+    "注释与 JSDoc 文本"
+  ],
+  "limitations": [
+    "静态扫描不读取应用沙盒、设备数据库或动态拼接键名的运行期结果；动态表达式仅列出前缀与源码位置",
+    "本清单不推断重置、恢复、保留或凭据策略，相关语义由 docs/DATA_MODEL.md 与 persistence-recovery 解释"
+  ],
+  "key_count": 20,
+  "keys": [
+    {
+      "key": "@orvex/catalog-reset/pending-v1",
+      "primary_declaration": {
+        "path": "src/media/catalogReset.ts",
+        "line": 9,
+        "declaration": "RESET_PENDING"
+      },
+      "locations": [
+        {
+          "path": "src/media/catalogReset.ts",
+          "line": 9,
+          "declaration": "RESET_PENDING"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/download-backends/v1",
+      "primary_declaration": {
+        "path": "src/downloads/remoteBackendStore.ts",
+        "line": 5,
+        "declaration": "DOWNLOAD_BACKENDS_STORAGE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/downloads/remoteBackendStore.ts",
+          "line": 5,
+          "declaration": "DOWNLOAD_BACKENDS_STORAGE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/download-sources/v1",
+      "primary_declaration": {
+        "path": "src/downloads/searchSourceStore.ts",
+        "line": 5,
+        "declaration": "DOWNLOAD_SOURCES_STORAGE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/downloads/searchSourceStore.ts",
+          "line": 5,
+          "declaration": "DOWNLOAD_SOURCES_STORAGE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/file-reference-grants/v1",
+      "primary_declaration": {
+        "path": "src/media/fileReferenceStore.ts",
+        "line": 7,
+        "declaration": "KEY"
+      },
+      "locations": [
+        {
+          "path": "src/media/fileReferenceStore.ts",
+          "line": 7,
+          "declaration": "KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/folders/v1",
+      "primary_declaration": {
+        "path": "src/media/folderLibrary.ts",
+        "line": 57,
+        "declaration": "FOLDER_LIBRARY_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/media/folderLibrary.ts",
+          "line": 57,
+          "declaration": "FOLDER_LIBRARY_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/folders/v1.backup",
+      "primary_declaration": {
+        "path": "src/media/folderLibrary.ts",
+        "line": 58,
+        "declaration": "FOLDER_LIBRARY_BACKUP_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/media/folderLibrary.ts",
+          "line": 58,
+          "declaration": "FOLDER_LIBRARY_BACKUP_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/library/v1",
+      "primary_declaration": {
+        "path": "src/media/libraryStore.ts",
+        "line": 9,
+        "declaration": "LIBRARY_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/media/libraryStore.ts",
+          "line": 9,
+          "declaration": "LIBRARY_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/metadata/anime/v1",
+      "primary_declaration": {
+        "path": "src/metadata/metadataStore.ts",
+        "line": 11,
+        "declaration": "ANIME_METADATA_STORAGE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/metadata/metadataStore.ts",
+          "line": 11,
+          "declaration": "ANIME_METADATA_STORAGE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/metadata/enrichment/v1",
+      "primary_declaration": {
+        "path": "src/metadata/tmdbCacheStore.ts",
+        "line": 5,
+        "declaration": "WORK_ENRICHMENT_CACHE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/metadata/tmdbCacheStore.ts",
+          "line": 5,
+          "declaration": "WORK_ENRICHMENT_CACHE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/metadata/providers/v1",
+      "primary_declaration": {
+        "path": "src/metadata/metadataProviderStore.ts",
+        "line": 3,
+        "declaration": "METADATA_PROVIDER_STORAGE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/metadata/metadataProviderStore.ts",
+          "line": 3,
+          "declaration": "METADATA_PROVIDER_STORAGE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/appearance/v1",
+      "primary_declaration": {
+        "path": "src/settings/appearanceStore.ts",
+        "line": 5,
+        "declaration": "APPEARANCE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/appearanceStore.ts",
+          "line": 5,
+          "declaration": "APPEARANCE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/home-modules/v1",
+      "primary_declaration": {
+        "path": "src/homepage/homeModulePreferences.ts",
+        "line": 5,
+        "declaration": "HOME_MODULES_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/homepage/homeModulePreferences.ts",
+          "line": 5,
+          "declaration": "HOME_MODULES_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/library-sort/v1",
+      "primary_declaration": {
+        "path": "src/settings/librarySortPreferenceStore.ts",
+        "line": 15,
+        "declaration": "LIBRARY_SORT_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/librarySortPreferenceStore.ts",
+          "line": 15,
+          "declaration": "LIBRARY_SORT_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/mini-player/v1",
+      "primary_declaration": {
+        "path": "src/settings/miniPlayerPreferenceStore.ts",
+        "line": 2,
+        "declaration": "KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/miniPlayerPreferenceStore.ts",
+          "line": 2,
+          "declaration": "KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/player-controls/v1",
+      "primary_declaration": {
+        "path": "src/settings/playerPreferenceStore.ts",
+        "line": 23,
+        "declaration": "PLAYER_PREFERENCES_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/playerPreferenceStore.ts",
+          "line": 23,
+          "declaration": "PLAYER_PREFERENCES_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/reduce-transparency/v1",
+      "primary_declaration": {
+        "path": "src/settings/transparencyPreferenceStore.ts",
+        "line": 3,
+        "declaration": "REDUCE_TRANSPARENCY_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/transparencyPreferenceStore.ts",
+          "line": 3,
+          "declaration": "REDUCE_TRANSPARENCY_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/show-continue/v1",
+      "primary_declaration": {
+        "path": "src/settings/homePreferenceStore.ts",
+        "line": 3,
+        "declaration": "SHOW_CONTINUE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/homePreferenceStore.ts",
+          "line": 3,
+          "declaration": "SHOW_CONTINUE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/settings/subtitle-delay/v1",
+      "primary_declaration": {
+        "path": "src/settings/subtitleDelayPreferenceStore.ts",
+        "line": 6,
+        "declaration": "SUBTITLE_DELAY_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/settings/subtitleDelayPreferenceStore.ts",
+          "line": 6,
+          "declaration": "SUBTITLE_DELAY_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/subtitle-directory-trust/pending-v1",
+      "primary_declaration": {
+        "path": "src/subtitles/subtitleDirectoryTrustStore.ts",
+        "line": 5,
+        "declaration": "PENDING"
+      },
+      "locations": [
+        {
+          "path": "src/subtitles/subtitleDirectoryTrustStore.ts",
+          "line": 5,
+          "declaration": "PENDING"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/subtitle-directory-trust/v1",
+      "primary_declaration": {
+        "path": "src/subtitles/subtitleDirectoryTrustStore.ts",
+        "line": 4,
+        "declaration": "KEY"
+      },
+      "locations": [
+        {
+          "path": "src/subtitles/subtitleDirectoryTrustStore.ts",
+          "line": 4,
+          "declaration": "KEY"
+        }
+      ],
+      "duplicate_references": false
+    }
+  ],
+  "dynamic_or_partial": []
+}

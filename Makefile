@@ -7,7 +7,7 @@ IOS_SCHEME := OrvexRN
 BUNDLE_ID := dev.orvex.orvex.rn
 DERIVED_DATA := build/DerivedData
 
-.PHONY: help install-deps vlckit whisper llama mobilevlc ios-deps lint typecheck test check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release
+.PHONY: help install-deps vlckit whisper llama mobilevlc ios-deps lint typecheck test knowledge-build knowledge-check check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release
 
 help:
 	@printf '%s\n' \
@@ -20,7 +20,9 @@ help:
 	  'make lint                  Run ESLint' \
 	  'make typecheck             Run the TypeScript compiler' \
 	  'make test                  Run full Jest suite (--runInBand --forceExit)' \
-	  'make check                 Run typecheck, lint, full Jest suite, and git diff --check' \
+	  'make knowledge-build       Generate docs/INDEX.md and deterministic JSON fact inventories' \
+	  'make knowledge-check       Verify knowledge manifest, references, and generated artifacts (read-only)' \
+	  'make check                 Run typecheck, lint, full Jest suite, knowledge-check, and git diff --check' \
 	  'make disk-check            Check free disk space against BUILD_ARTIFACTS.md thresholds (45G warn / 35G block)' \
 	  'make build-ios-simulator   Build Test configuration for the installed iOS Simulator SDK' \
 	  'make build-ios-production Build Production configuration for the installed iOS Simulator SDK' \
@@ -56,7 +58,13 @@ typecheck:
 test:
 	npm test -- --runInBand --forceExit
 
-check: typecheck lint test
+knowledge-build:
+	npm run knowledge:build
+
+knowledge-check:
+	npm run knowledge:check
+
+check: typecheck lint test knowledge-check
 	git diff --check
 
 disk-check:

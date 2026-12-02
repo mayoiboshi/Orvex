@@ -1,0 +1,678 @@
+{
+  "format_version": 1,
+  "scope": "specs/*.ts (TypeScript AST) 与 ios/OrvexRN/**/*.{h,m,mm,swift} (去注释平衡括号文本提取)",
+  "exclusions": [
+    "prototypes/**",
+    "ios/Pods/**",
+    "build/**",
+    "local_pods/**",
+    "测试文件与生成构建产物"
+  ],
+  "limitations": [
+    "静态扫描发现声明不等于 Xcode target 已编译注册，compile_status 一律标记 unknown，不推导为 active",
+    "外部类型别名、动态组件/事件名及跨文件 Swift 扩展放入 unsupported 并保留位置限制"
+  ],
+  "codegen_components": [
+    {
+      "component_name": "OrvexEdgeBackView",
+      "path": "specs/OrvexEdgeBackViewNativeComponent.ts",
+      "line": 17,
+      "props": [
+        {
+          "name": "edgeBackdropNativeId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "excludedBottomInset",
+          "type": "CodegenTypes.Double",
+          "optional": true
+        },
+        {
+          "name": "glassVisible",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "playerClose",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "routeToken",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "events": [
+        {
+          "name": "onBackRequest",
+          "handler_type": "CodegenTypes.DirectEventHandler<Readonly<{\n    routeToken: string;\n    gestureId: CodegenTypes.Int32;\n  }>>",
+          "payload_type": "Readonly<{ routeToken: string; gestureId: CodegenTypes.Int32; }>"
+        }
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "component_name": "OrvexGlassSurface",
+      "path": "specs/OrvexGlassSurfaceNativeComponent.ts",
+      "line": 10,
+      "props": [
+        {
+          "name": "dark",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "opaqueColor",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "reduceTransparency",
+          "type": "boolean",
+          "optional": true
+        }
+      ],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "component_name": "OrvexSettings",
+      "path": "specs/OrvexSettingsNativeComponent.ts",
+      "line": 16,
+      "props": [
+        {
+          "name": "bottomInset",
+          "type": "CodegenTypes.Double",
+          "optional": true
+        },
+        {
+          "name": "dark",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "detailBottomInset",
+          "type": "CodegenTypes.Double",
+          "optional": true
+        },
+        {
+          "name": "modelJson",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "reduceTransparency",
+          "type": "boolean",
+          "optional": true
+        }
+      ],
+      "events": [
+        {
+          "name": "onSettingsEvent",
+          "handler_type": "CodegenTypes.DirectEventHandler<Readonly<{\n    type: string;\n    id: string;\n    value: boolean;\n    depth: CodegenTypes.Int32;\n  }>>",
+          "payload_type": "Readonly<{ type: string; id: string; value: boolean; depth: CodegenTypes.Int32; }>"
+        }
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "component_name": "OrvexSymbol",
+      "path": "specs/OrvexSymbolNativeComponent.ts",
+      "line": 12,
+      "props": [
+        {
+          "name": "glyphCodePoint",
+          "type": "CodegenTypes.Int32",
+          "optional": false
+        },
+        {
+          "name": "pointSize",
+          "type": "CodegenTypes.Int32",
+          "optional": false
+        },
+        {
+          "name": "tintHex",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "weight",
+          "type": "CodegenTypes.Int32",
+          "optional": false
+        }
+      ],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "component_name": "OrvexSystemTabs",
+      "path": "specs/OrvexSystemTabsNativeComponent.ts",
+      "line": 16,
+      "props": [
+        {
+          "name": "barHidden",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "dark",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "itemsJson",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "selectedIndex",
+          "type": "CodegenTypes.Int32",
+          "optional": true
+        },
+        {
+          "name": "tintHex",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "events": [
+        {
+          "name": "onTabEvent",
+          "handler_type": "CodegenTypes.DirectEventHandler<Readonly<{\n    type: string;\n    index: CodegenTypes.Int32;\n    bottomInset: CodegenTypes.Double;\n  }>>",
+          "payload_type": "Readonly<{ type: string; index: CodegenTypes.Int32; bottomInset: CodegenTypes.Double; }>"
+        }
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "component_name": "OrvexThumbnail",
+      "path": "specs/OrvexThumbnailNativeComponent.ts",
+      "line": 18,
+      "props": [
+        {
+          "name": "fileGrant",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "fileIdentity",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "folderGrant",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "folderPath",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "mediaId",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "relativePath",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "optional": false
+        }
+      ],
+      "events": [
+        {
+          "name": "onThumbnailReady",
+          "handler_type": "CodegenTypes.DirectEventHandler<ThumbnailEvent>",
+          "payload_type": "ThumbnailEvent"
+        }
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "component_name": "OrvexVLCPlayer",
+      "path": "specs/OrvexVLCPlayerNativeComponent.ts",
+      "line": 49,
+      "props": [
+        {
+          "name": "controlCommand",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "displayTitle",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "episodeAccentColor",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "episodeQueueJson",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "opaqueColor",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "playerVisible",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "portraitChrome",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "portraitSettingsOpen",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "preferredFit",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "preferredRate",
+          "type": "CodegenTypes.Double",
+          "optional": true
+        },
+        {
+          "name": "reduceTransparency",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "sessionId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceFileGrant",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceFileIdentity",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceFolderEntryId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceFolderGrant",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceFolderPath",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceFolderRootId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceMediaId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourcePath",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "startPositionMs",
+          "type": "CodegenTypes.Int32",
+          "optional": true
+        },
+        {
+          "name": "touchGestures",
+          "type": "boolean",
+          "optional": true
+        }
+      ],
+      "events": [
+        {
+          "name": "onPlaybackEvent",
+          "handler_type": "CodegenTypes.DirectEventHandler<PlaybackEvent>",
+          "payload_type": "PlaybackEvent"
+        }
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    }
+  ],
+  "native_modules": [
+    {
+      "module_name": "OrvexAISubtitles",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/AISubtitles/OrvexAISubtitlesModule.m",
+      "line": 111,
+      "methods": [
+        {
+          "name": "getState",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 170
+        },
+        {
+          "name": "setPreferences",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 176
+        },
+        {
+          "name": "downloadModel",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 194
+        },
+        {
+          "name": "cancelDownload",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 211
+        },
+        {
+          "name": "deleteModel",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 222
+        },
+        {
+          "name": "clearAllModels",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 233
+        },
+        {
+          "name": "clearCachedSubtitles",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 240
+        },
+        {
+          "name": "cancelGeneration",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 251
+        }
+      ],
+      "events": [
+        "OrvexAISubtitlesStateChanged"
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexDanmaku",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Danmaku/OrvexDanmakuBridge.mm",
+      "line": 7,
+      "methods": [
+        {
+          "name": "getState",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 26
+        },
+        {
+          "name": "updatePreferences",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 32
+        },
+        {
+          "name": "testConnection",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 42
+        },
+        {
+          "name": "clearCache",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 62
+        }
+      ],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexDLNACast",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Cast/OrvexDLNACastBridge.mm",
+      "line": 8,
+      "methods": [
+        {
+          "name": "getState",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 51
+        },
+        {
+          "name": "startDiscovery",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 59
+        },
+        {
+          "name": "stopDiscovery",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 68
+        },
+        {
+          "name": "probeManualHost",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 77
+        },
+        {
+          "name": "disconnect",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 92
+        },
+        {
+          "name": "togglePlayPause",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 102
+        },
+        {
+          "name": "seekToMs",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 111
+        },
+        {
+          "name": "setVolume",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 121
+        },
+        {
+          "name": "clearRecentDevices",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 131
+        }
+      ],
+      "events": [
+        "orvexDLNACastStateChanged"
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexDownloadBridge",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Downloads/OrvexDownloadBridge.mm",
+      "line": 13,
+      "methods": [
+        {
+          "name": "getStateSnapshot",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 77
+        },
+        {
+          "name": "addMagnet",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 84
+        },
+        {
+          "name": "addTorrentFile",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 101
+        },
+        {
+          "name": "parseTorrentFile",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 118
+        },
+        {
+          "name": "downloadRemoteTorrentFile",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 129
+        },
+        {
+          "name": "pickTorrentFile",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 173
+        },
+        {
+          "name": "addHttpDownload",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 231
+        },
+        {
+          "name": "addHlsDownload",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 248
+        },
+        {
+          "name": "relinkHttpDownload",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 265
+        },
+        {
+          "name": "pauseTask",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 280
+        },
+        {
+          "name": "resumeTask",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 287
+        },
+        {
+          "name": "removeTask",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 295
+        },
+        {
+          "name": "setFilePriorities",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 302
+        },
+        {
+          "name": "setSequential",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 309
+        },
+        {
+          "name": "setConfig",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 316
+        },
+        {
+          "name": "getManagedDownloadsPath",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 331
+        },
+        {
+          "name": "ensureManagedDownloadsBookmark",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 337
+        }
+      ],
+      "events": [
+        "onDownloadCompleted",
+        "onDownloadStateChange"
+      ],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexFolderAccess",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
+      "line": 195,
+      "methods": [
+        {
+          "name": "pickFolder",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 332
+        },
+        {
+          "name": "pickFileReference",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 356
+        },
+        {
+          "name": "inspectFileReference",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 370
+        },
+        {
+          "name": "acquireFolder",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 530
+        },
+        {
+          "name": "listFolder",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 544
+        },
+        {
+          "name": "releaseFolder",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 606
+        }
+      ],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexTestDiagnostics",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Native/OrvexNativeCommon.mm",
+      "line": 127,
+      "methods": [
+        {
+          "name": "logEvent",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 128
+        }
+      ],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    }
+  ],
+  "unsupported": []
+}

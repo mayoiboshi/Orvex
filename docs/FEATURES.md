@@ -1,33 +1,20 @@
-# Orvex RN 功能规格基线
+# Orvex RN 功能概览与规格导航
 
-更新日期：2026-11-26。本文件对照已合入 `main` 的当前代码与 [ROADMAP.md](ROADMAP.md)，梳理现行有效产品能力。原型、待设计任务及实验开关状态见 [tasks/README.md](tasks/README.md)。
+更新日期：2026-12-02。本文件提供现行产品能力的高层概览与规格导航；**完整、具有约束力的行为要求与验证场景以 [OpenSpec 行为规格](../openspec/specs/) 为准**，本文件不重复复制全文。统一知识索引见 [docs/INDEX.md](INDEX.md)，已核实技术演进见 [ROADMAP.md](ROADMAP.md)。
 
-## 1. 首页（Home）
-- **V2 页首与快捷操作**：统一采用 `PageHeaderV2` + `TopActionCapsule`（`src/ui/V2Chrome.tsx`），右侧集成搜索入口与原生导入菜单（单文件导入 / 授权文件夹 / 清理选项）。
-- **继续观看横向轨（开关可控）**：读取未播完有效进度记录（由 `@orvex/settings/show-continue/v1` 控制显隐），支持直接续播、长按海报查看/修订 Bangumi 资料，并在底部受限宽度自动配合原生系统 Tab 栏与迷你播放条让位。
-- **自定义智能模块**：默认展示最近添加、最近观看、最近未观看、最受好评（基于已确认 Bangumi 评分），支持新建/编辑/排序/显隐最多 12 个自定义筛选模块（来源、类型、观看状态）。
+## 现行 OpenSpec 能力规格目录（10 项）
 
-## 2. 媒体库与文件访问（Library & Storage Access）
-- **原地单文件引用（无拷贝导入）**：通过 iOS 系统文档选择器建立原地 security-scoped bookmark，不复制/移动用户原视频；同步兼容早期 `Imports/<uuid>/<filename>` 本地副本。
-- **文件夹授权、目录浏览与重授权**：支持挂载多个本地文件夹根书签、按同名路径消歧（展示父级/卷标特征，避免仅显示模糊“本地文件”）、面包屑层层进入子目录、手势边缘返回（`OrvexEdgeBackView`），以及单个目录重新授权或移除。
-- **磁盘删除同步清理与断源提示**：当授权目录可完整扫描且确认某文件已在磁盘删除时，同步清除目录条目、无其余存活来源支持的媒体行与孤立历史；对临时不可用的断开引用给予显式错误提示并允许保留历史后重授权或手动清理。
-- **基于核验身份的查重与排序**：对带有系统级持久身份（`v1:document:<vol>:<inode>`）的来源执行自动关联并保留续播记录；列表支持按添加时间或自然文件名排序（含升降序持久化）。
+| 能力域 | 行为规格入口 | 能力概要 |
+| --- | --- | --- |
+| 首页与历史记录 | [home-and-history](../openspec/specs/home-and-history/spec.md) | `PageHeaderV2` + `TopActionCapsule`、继续观看横向轨（`isContinuingPlayback`）、最多 12 个自定义智能筛选模块、外部 Store 节流与 5s 检查点历史（上限 100 条）、重开续播策略（`resume`/`ask`/`restart`） |
+| 媒体库与文件访问 | [media-library](../openspec/specs/media-library/spec.md) | 原地单文件安全书签引用（兼容旧 `Imports/`）、多文件夹根目录书签与同名消歧、完整重扫磁盘删除清理、`v1:document:<vol>:<inode>` 持久身份查重、中断可恢复清空（`catalogReset`）、受管目录 `Documents/OrvexDownloads` 接入与清空保护 |
+| 作品详情与元数据 | [metadata-and-work-detail](../openspec/specs/metadata-and-work-detail/spec.md) | `animeFilename` 保守片名解析、Bangumi 串行限流检索与人工确认/忽略（`@orvex/metadata/anime/v1`）、可选 TMDB v3 与多平台评分聚合（`@orvex/metadata/{providers,enrichment}/v1`）、作品聚合详情页 `WorkDetailScreen` |
+| 视频播放与系统画中画 | [video-playback](../openspec/specs/video-playback/spec.md) | `VLCKit 4.x` 会话与代次隔离、iPhone 竖屏 V1 / 横屏 V2 全屏同宿主选集 / iPad 双栏、原生触控手势与亮度恢复、底部胶囊迷你播放器、`OrvexNativePiPDrawable` 系统画中画，以及投屏期间状态交接 |
+| 字幕系统 V2 | [subtitle-system](../openspec/specs/subtitle-system/spec.md) | 扁平双槽位 `主字幕 \| 副字幕` 并发渲染（解除内嵌与外挂互斥）、同目录推荐与作品级显式信任、迅雷直链/可选 ASSRT 在线搜字、SHA-256 字幕记忆、零重开实时样式覆盖与自定义字体 |
+| 端侧离线 AI 字幕 | [ai-subtitles](../openspec/specs/ai-subtitles/spec.md) | 本机音频提取（`AVAssetReader` / 离屏 `:sout` WAV）→ `WhisperCpp`（Metal + Silero VAD）→ 动态符号隔离 `LlamaCpp` / Apple `TranslationSession` 离线翻译、`hf-mirror`/`huggingface` 断点模型管理、按视频指纹缓存与取消 |
+| 原生弹幕系统 | [danmaku-system](../openspec/specs/danmaku-system/spec.md) | `OrvexDanmakuOverlayView` 120Hz `CADisplayLink` + `CALayer` 复用池 + 位图预热、`OrvexDanmakuHeatmapView` 热度曲线、同目录边车与弹弹play API v2 / HTTPS 反代 7 天缓存、关键词与正则实时过滤、投屏/画中画/迷你窗自动隐藏暂停 |
+| DLNA 局域网投屏 | [dlna-casting](../openspec/specs/dlna-casting/spec.md) | `OrvexLocalMediaServer` 本地安全 HTTP `206 Range` 供流与独立安全书签租约、免组播单播三件套发现、UPnP SOAP 控屏与字幕头传递、1 秒轮询及自然播完推进、原生遥控态覆层 |
+| 资源探索与多协议下载 | [resource-search-and-downloader](../openspec/specs/resource-search-and-downloader/spec.md) | 第 5 标签页「探索（资源搜索 / 下载队列）」、RSS/Atom/Torznab/无 `eval` JSON 搜片、原生 `LibTorrent`（BEP-9 / `Revive`）+ 多线程动态窃取 HTTP（`.orvexpart` / `Relink`）+ AES-128 HLS 下载引擎、无 `eval` 幂等提取自愈、远端 aria2 / qBittorrent / OpenList RPC 与网盘拉取、完成后自动入库 |
+| 设置与视觉系统 V2 | [settings-and-design-system](../openspec/specs/settings-and-design-system/spec.md) | 原生 `OrvexSettings` 七大分类导航、Orvex Glass V2 视觉令牌（`designTokens.ts`）、Apple Liquid Glass 分层边界与降低透明度实色退火、`OrvexSystemTabs` 5 标签栏及 `App.tsx < 1200` 行架构护栏 |
 
-## 3. 播放器与字幕（Player & Subtitles）
-- **双端排版约束（既定冻结布局，非批准不改）**：
-  - iPhone 竖屏 V1：上方 16:9 沉浸舞台，下方直接衔接入库/同目录分集队列、目录浏览与筛选控件。
-  - iPhone 横屏 V2：全屏舞台 + 无独立玻璃边框的纯平控件栏（避免 iOS 26 闪烁）+ 底部紧凑横向选集缩略图栏（切换分集保留在同一全屏宿主内）+ 暗色卡片质感统一样式的多功能二级浮层（字幕、倍速、音轨、设置）。
-  - iPad 宽屏：左右双栏分屏视图（舞台与分集/详情并发可视）+ 全局横屏状态栏。
-- **解码、手势与系统反馈**：基于定制 `VLCKit 4.x`（集成 ASS 字体回退、选择性样式覆盖、实时热修改与 seek/切轨字幕热加载、系统画中画合成补丁）；左右侧滑调节屏幕亮度与 `MPVolumeView` / `AVAudioSession` 输出音量（居中百分比 HUD + 自动恢复原亮度），双指双击快退/播放暂停/快进独立 0.9s 短提示与防误触保护区，长按临时加速 HUD（动态交替箭头动画 + 下拉锁定），支持 `0.25×`–`4.0×` 倍速、画面比例与边缘手势开关，修复连续 seek/变速音画失步。
-- **字幕系统 V2（双字幕 / 在线搜字 / 实时样式）**：扁平化一级菜单直达 `关闭字幕`、内嵌字幕轨、`本地字幕`、`搜索字幕`、`AI 字幕`、`字幕设置`；顶部支持 `主字幕 | 副字幕` 任意双路叠加；解除内置字幕对外挂/网络字幕的互斥限制；支持迅雷公开直链 + 可选 ASSRT Token 在线搜字与挂载；支持字号、0–100%（顶部）位置、透明度、粗体、阴影（默认不勾选）、描边、背景框、内联调色板与自定义字体（`.ttf/.otf/.ttc`），在 ASS 与 SRT 上均支持零重开实时生效，并在跳转与退出重进时即时热加载。
-- **端侧离线 AI 字幕**：本机音频提取（`AVAssetReader` / `VLCMediaPlayer` `:sout`）+ `whisper.cpp` Metal GPU 识别 + Silero VAD + 动态符号隔离 `llama.cpp`（HY-MT1.5 1.8B / Qwen2.5 3B）或 iOS 26 `TranslationSession` 离线翻译，生成原文/简体中文/双语 `.srt` 并写入 `OrvexSubtitleMemory` 自动挂载与恢复。
-- **退出最小化（Mini Player）与系统画中画**：退出全屏/详情页时可选保留 VLC 原生宿主至底部胶囊迷你播放器；同时正式集成 `OrvexNativePiPDrawable` 系统画中画，支持字幕合成并在退出画中画时返回原播放会话。
-
-## 4. 作品详情与 Bangumi 元数据（Metadata & Work Detail）
-- **文件名本地整理与检索队列**：使用 `animeFilename` 提取展示标题、季数/集数与年份（绝不改写原文件名或 UUID）；通过 `MetadataController` 串行限流调用 Bangumi API，提供人工匹配、候选切换、忽略标注与 7 天查询缓存。
-- **作品聚合详情（WorkDetailPage）**：将同一已确认 Bangumi 条目或同目录单集聚合为单部作品，展示海报、评分、简介与多来源分集，可在目录文件视图与 Bangumi 分集映射视图间切换。
-
-## 5. 历史记录、设置与视觉系统（History, Settings & Design Language V2）
-- **历史记录**：按最近播放时间展示 100 条以内的历史条目，标记断点位置或自然播完状态，支持直接续播、删除单条及二次确认重置库记录。
-- **设置页（`OrvexSettings`）**：iPhone 采用原生 UIKit 分组列表 + Navigation Stack 沉浸推进；iPad 使用宽屏适配卡片与原生控件。涵盖外观模式（跟随系统/浅色/深色）、减弱透明（对比度回退）、首页模块、媒体库排序、播放默认偏好、`AI 字幕` 多级模型与缓存管理，以及隐私与开源许可。
-- **Orvex Glass V2**：遵循 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)，iOS 26+ 使用原生 `UIGlassEffect` / `UIGlassContainerEffect` 承载工具栏与浮层，实体卡片与排版复用统一 tokens 并在减弱透明环境下优雅退火为可辨实色衬底。
+> 注：未包含的行为细节、异常边界与验收标准请直接查阅上表对应的 `spec.md` 与 [docs/INDEX.md](INDEX.md)。

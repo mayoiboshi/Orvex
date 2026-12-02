@@ -1,8 +1,14 @@
 # Orvex RN 验证状态
 
-本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。
+本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。统一知识索引与各验证层级边界见 [docs/INDEX.md](../INDEX.md) 与 [TESTING.md](../TESTING.md)。
 
-## 2026-11-26：当前主线基线与近期合入汇总（`main` @ `59fafa1`）
+## 2026-12-02：当前主线验证导航（`main` @ `93b2b02`）
+
+- 自 2026-11-26 历史汇总之后，主线已通过 OpenSpec 归档合入 `danmaku-system`、`dlna-casting`（[归档记录](../../openspec/changes/archive/2026-12-01-add-dlna-casting/tasks.md)）、`add-resource-search-and-downloader`（[归档记录](../../openspec/changes/archive/2026-12-01-add-resource-search-and-downloader/tasks.md)）与 `upgrade-downloader-engine-parity`（[归档记录](../../openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md)）。
+- 近期 `upgrade-downloader-engine-parity` 合入（`93b2b02`）对应的**该记录记载**验证范围包括：`make check`（104 suites / 556 tests）、`npx eslint . --max-warnings=0`、`openspec validate --all --strict --no-interactive`（10/10）、`OrvexRN-Production` Release 真机构建与 iPhone/iPad 覆盖安装及用户确认；`add-dlna-casting` 记载了海信电视局域网发现/投屏起播局部实测与全量 `make check`。**上述历史记录不代表本知识索引维护轮次重新执行了真机构建或端到端播放验收**；未覆盖的多品牌设备、长时弱网与编码兼容矩阵仍属未验证范围。
+- 以下历史章节保留原提交时的时间快照与结论，仅作历史背景与基线对照，不对其版本、范围或结果做事后改写。
+
+## 2026-11-26：历史汇总快照（`main` @ `59fafa1`）
 
 - **引擎与构建基线**：主线已全面采用 `VLCKit 4.x`（`local_pods/VLCKit`，启用 `ORVEX_MODERN_PRODUCTION_MEDIA_PARSE=1` 与 `ORVEX_NATIVE_PIP_DRAWABLE=1`）、静态 `WhisperCpp` 与动态符号隔离 `LlamaCpp`；支持 iOS 26+ `arm64` 真机目标 `OrvexRN-Test`（Bundle ID `dev.orvex.orvex.rn`）。
 - **近期已合入真机验收功能**：
