@@ -405,6 +405,7 @@ using namespace facebook::react;
         _player.time = [VLCTime timeWithInt:(int)_gesturePendingTimeMs];
 #endif
         _resumeManualSubmittedAt=CACurrentMediaTime();
+        [self notifyPerfGuardDiscontinuity];
         [self emitEvent:@"progress" error:@""];
 #if ORVEX_CANONICAL_ASS_SEEK
         }

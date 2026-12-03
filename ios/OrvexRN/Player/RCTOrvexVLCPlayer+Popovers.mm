@@ -14,6 +14,7 @@ using namespace facebook::react;
 
 - (void)closeControlPopover
 {
+  [self endCompareOriginalVideo];
   [self settleAppliedManualSubtitleBeforeDismiss];
   [self invalidateSubtitleDirectoryContext:YES];
   _subtitleDirectoryToken = nil;
@@ -135,6 +136,10 @@ using namespace facebook::react;
     title = @"播放速度";
     anchorView = _speedGlass;
     symbolName = @"speedometer";
+  } else if ([kind isEqualToString:@"videoAdjust"]) {
+    title = @"画面色彩与对比";
+    anchorView = _settingsGlass;
+    symbolName = @"slider.horizontal.3";
   } else if ([kind isEqualToString:@"chapters"]) {
     title = @"章节导航";
     anchorView = _settingsGlass;
@@ -248,7 +253,8 @@ using namespace facebook::react;
     }
   }
 
-  BOOL isCardRich = ([kind isEqualToString:@"rate"] || [kind isEqualToString:@"audio"] || [kind isEqualToString:@"settings"]);
+  BOOL isCardRich = ([kind isEqualToString:@"rate"] || [kind isEqualToString:@"audio"] ||
+                     [kind isEqualToString:@"settings"] || [kind isEqualToString:@"videoAdjust"]);
   CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets), 10, 10);
   CGFloat width = MIN(isCardRich ? 316.0 : 286.0, CGRectGetWidth(safe));
   CGFloat contentHeight = 0.0;
@@ -257,7 +263,9 @@ using namespace facebook::react;
   } else if ([kind isEqualToString:@"audio"]) {
     contentHeight = 84.0 + (CGFloat)rows.count * 52.0;
   } else if ([kind isEqualToString:@"settings"]) {
-    contentHeight = 534.0;
+    contentHeight = 642.0;
+  } else if ([kind isEqualToString:@"videoAdjust"]) {
+    contentHeight = 424.0;
   } else {
     contentHeight = (CGFloat)rows.count * 52.0 + 4.0;
   }
@@ -722,6 +730,31 @@ using namespace facebook::react;
       [strongSelf showControlPopover:@"settings" animated:NO toggleIfSame:NO];
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:autoMiniBtn];
+
+    OrvexVideoAdjustConfig *adjustCfg = [OrvexVideoAdjustConfig loadFromDefaults];
+    UIButton *colorRowBtn = makeSettingRowBtn(530, @"slider.horizontal.3", @"画面色彩与对比", [adjustCfg displayPresetName], ![adjustCfg isNeutral]);
+    [colorRowBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      [strongSelf showControlPopover:@"videoAdjust"];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:colorRowBtn];
+
+    BOOL hudOn = OrvexPlaybackStatsHudEnabled();
+    UIButton *hudRowBtn = makeSettingRowBtn(582, @"gauge.with.dots.needle.33percent", @"播放信息 HUD", hudOn ? @"已开启" : @"已关闭", hudOn);
+    [hudRowBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      RCTOrvexVLCPlayer *strongSelf = weakSelf;
+      if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
+      BOOL nextHud = !OrvexPlaybackStatsHudEnabled();
+      OrvexSetPlaybackStatsHudEnabled(nextHud);
+      [strongSelf updateStatsHUDVisibilityAndTimer];
+      strongSelf->_activeControlType = @"statsHud";
+      [strongSelf emitControlEvent:@"controlApplied" requestId:@"" value:(nextHud ? @"true" : @"false") error:nil];
+      [strongSelf showControlPopover:@"settings" animated:NO toggleIfSame:NO];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [scroll addSubview:hudRowBtn];
+  } else if ([kind isEqualToString:@"videoAdjust"]) {
+    [self renderVideoAdjustPopoverInScroll:scroll innerWidth:innerW];
   } else {
     [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
       BOOL selectedRow = [row[@"selected"] boolValue];

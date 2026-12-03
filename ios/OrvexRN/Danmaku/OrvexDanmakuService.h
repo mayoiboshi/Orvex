@@ -66,6 +66,8 @@ FOUNDATION_EXPORT void OrvexDanmakuClearCache(void);
                 completion:(void (^)(OrvexDanmakuLoadResult * _Nullable result,
                                      NSString * _Nullable errorMessage))completion;
 
+- (void)cancelActiveRequests;
+
 @end
 
 NS_ASSUME_NONNULL_END

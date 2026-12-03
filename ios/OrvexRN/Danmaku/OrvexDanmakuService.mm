@@ -181,6 +181,9 @@ void OrvexDanmakuClearCache(void)
 @interface OrvexDanmakuService ()
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) dispatch_queue_t workQueue;
+@property (nonatomic, strong) NSMutableSet<NSURLSessionDataTask *> *activeTasks;
+@property (nonatomic, strong) NSLock *tasksLock;
+@property (nonatomic, assign) NSUInteger requestEpoch;
 @end
 
 @implementation OrvexDanmakuService
@@ -203,8 +206,37 @@ void OrvexDanmakuClearCache(void)
     cfg.timeoutIntervalForResource = 25.0;
     _session = [NSURLSession sessionWithConfiguration:cfg];
     _workQueue = dispatch_queue_create("dev.orvex.danmaku.service", DISPATCH_QUEUE_CONCURRENT);
+    _activeTasks = [NSMutableSet new];
+    _tasksLock = [NSLock new];
   }
   return self;
+}
+
+- (void)cancelActiveRequests
+{
+  [_tasksLock lock];
+  _requestEpoch += 1;
+  NSArray<NSURLSessionDataTask *> *tasks = _activeTasks.allObjects;
+  [_activeTasks removeAllObjects];
+  [_tasksLock unlock];
+  for (NSURLSessionDataTask *task in tasks) {
+    [task cancel];
+  }
+}
+
+- (BOOL)isTransientNetworkError:(NSError *)error
+{
+  if (error == nil) return NO;
+  if (![error.domain isEqualToString:NSURLErrorDomain]) return NO;
+  return error.code == NSURLErrorTimedOut ||
+      error.code == NSURLErrorNetworkConnectionLost ||
+      error.code == NSURLErrorCannotConnectToHost ||
+      error.code == NSURLErrorCannotFindHost;
+}
+
+- (BOOL)isTransientHTTPStatus:(NSInteger)statusCode
+{
+  return statusCode == 502 || statusCode == 503 || statusCode == 504;
 }
 
 - (BOOL)requiresOfficialCredentialsForBaseUrl:(NSString *)baseUrl
@@ -260,18 +292,57 @@ void OrvexDanmakuClearCache(void)
 - (void)performJsonRequest:(NSURLRequest *)request
                 completion:(void (^)(id _Nullable json, NSData * _Nullable rawData, NSString * _Nullable error))completion
 {
+  [self performJsonRequest:request
+         canRetryTransient:YES
+                completion:completion];
+}
+
+- (void)performJsonRequest:(NSURLRequest *)request
+         canRetryTransient:(BOOL)canRetryTransient
+                completion:(void (^)(id _Nullable json, NSData * _Nullable rawData, NSString * _Nullable error))completion
+{
   if (!request) {
     completion(nil, nil, @"无效的弹幕接口地址");
     return;
   }
-  NSURLSessionDataTask *task = [_session dataTaskWithRequest:request
-                                         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+  [_tasksLock lock];
+  NSUInteger capturedEpoch = _requestEpoch;
+  [_tasksLock unlock];
+  __weak OrvexDanmakuService *weakSelf = self;
+  __block NSURLSessionDataTask *task = nil;
+  task = [_session dataTaskWithRequest:request
+                     completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    OrvexDanmakuService *strongSelf = weakSelf;
+    BOOL epochStale = NO;
+    if (strongSelf != nil) {
+      [strongSelf->_tasksLock lock];
+      if (task != nil) [strongSelf->_activeTasks removeObject:task];
+      epochStale = (strongSelf->_requestEpoch != capturedEpoch);
+      [strongSelf->_tasksLock unlock];
+    }
     if (error != nil) {
-      if ([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) {
+      if (([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) || epochStale) {
         completion(nil, nil, @"请求已取消");
-      } else {
-        completion(nil, nil, @"无法连接弹幕服务器，请检查网络或反代地址");
+        return;
       }
+      if (canRetryTransient && strongSelf != nil && [strongSelf isTransientNetworkError:error]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), strongSelf->_workQueue, ^{
+          [strongSelf->_tasksLock lock];
+          BOOL cancelledWhileWaiting = (strongSelf->_requestEpoch != capturedEpoch);
+          [strongSelf->_tasksLock unlock];
+          if (cancelledWhileWaiting) {
+            completion(nil, nil, @"请求已取消");
+            return;
+          }
+          [strongSelf performJsonRequest:request canRetryTransient:NO completion:completion];
+        });
+        return;
+      }
+      completion(nil, nil, @"无法连接弹幕服务器，请检查网络或反代地址");
+      return;
+    }
+    if (epochStale) {
+      completion(nil, nil, @"请求已取消");
       return;
     }
     NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
@@ -287,6 +358,19 @@ void OrvexDanmakuClearCache(void)
       completion(nil, nil, @"未找到对应弹幕资源（404）");
       return;
     }
+    if (canRetryTransient && strongSelf != nil && [strongSelf isTransientHTTPStatus:http.statusCode]) {
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), strongSelf->_workQueue, ^{
+        [strongSelf->_tasksLock lock];
+        BOOL cancelledWhileWaiting = (strongSelf->_requestEpoch != capturedEpoch);
+        [strongSelf->_tasksLock unlock];
+        if (cancelledWhileWaiting) {
+          completion(nil, nil, @"请求已取消");
+          return;
+        }
+        [strongSelf performJsonRequest:request canRetryTransient:NO completion:completion];
+      });
+      return;
+    }
     if (http.statusCode < 200 || http.statusCode >= 300) {
       completion(nil, nil, [NSString stringWithFormat:@"弹幕服务返回错误（%ld）", (long)http.statusCode]);
       return;
@@ -298,7 +382,12 @@ void OrvexDanmakuClearCache(void)
     }
     completion(json, data, nil);
   }];
-  [task resume];
+  if (task != nil) {
+    [_tasksLock lock];
+    [_activeTasks addObject:task];
+    [_tasksLock unlock];
+    [task resume];
+  }
 }
 
 - (void)verifyConnectionWithAppId:(NSString *)appId

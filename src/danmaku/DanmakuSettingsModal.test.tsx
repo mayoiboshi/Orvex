@@ -71,6 +71,11 @@ describe('DanmakuSettingsModal', () => {
         await new Promise<void>(resolve => setImmediate(resolve));
       });
       expect(collectText(tree)).toContain('参数格式校验通过');
+      const btsSwitch = tree.root.findByProps({accessibilityLabel: '底部弹幕转滚动'});
+      expect(btsSwitch.props.value).toBe(true);
+      act(() => {
+        btsSwitch.props.onValueChange(false);
+      });
       await act(async () => {
         await tree.root.findByProps({accessibilityLabel: '保存弹幕设置'}).props.onPress();
         await new Promise<void>(resolve => setImmediate(resolve));
@@ -78,6 +83,7 @@ describe('DanmakuSettingsModal', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
       const saved = await getDanmakuState();
       expect(saved.blockRules).toEqual(['旧屏蔽词', '新屏蔽词']);
+      expect(saved.bottomToScroll).toBe(false);
     } finally {
       if (tree) act(() => tree.unmount());
     }

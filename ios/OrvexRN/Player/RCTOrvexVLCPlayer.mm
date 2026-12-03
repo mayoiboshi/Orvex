@@ -52,6 +52,7 @@ using namespace facebook::react;
     _videoView.userInteractionEnabled = YES;
     [self addSubview:_videoView];
     [self setupDanmakuViews];
+    [self setupStatsHUDView];
     [self setupCastViews];
 
     _inlineTapRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleInlineVideoTap:)];
@@ -133,7 +134,11 @@ using namespace facebook::react;
       newProps.startPositionMs != previousProps.startPositionMs;
   if(sourceChanged) _sourceOpenRequest += 1;
   if(sourceChanged) [self invalidateSubtitleDirectoryContext:YES];
-  if(sourceChanged) [self teardownDanmaku];
+  if(sourceChanged) {
+    [self teardownDanmaku];
+    [self notifyPerfGuardDiscontinuity];
+    [self updateStatsHUDVisibilityAndTimer];
+  }
   _reduceTransparency = newProps.reduceTransparency;
   BOOL wasPlayerVisible = _playerVisible;
   _playerVisible = newProps.playerVisible;
@@ -157,6 +162,7 @@ using namespace facebook::react;
     [self resetTapTransportFeedback];
     [self restoreBrightness];
     [self updateDanmakuVisibilityAndChrome];
+    [self updateStatsHUDVisibilityAndTimer];
     [self cancelActiveGestureRestoringRate:YES];
     [self stopSystemVolumeObservation];
     [self hideVolumeFeedback];
@@ -165,6 +171,7 @@ using namespace facebook::react;
     [self startSystemVolumeObservation];
     [self emitDisplayLevels];
     [self updateDanmakuVisibilityAndChrome];
+    [self updateStatsHUDVisibilityAndTimer];
     [self syncDanmakuPlaybackForceSeek:NO];
   }
   _preferredRate = newProps.preferredRate > 0 ? newProps.preferredRate : 1.0f;
@@ -272,6 +279,7 @@ using namespace facebook::react;
   @synchronized(self) {
     _player = player;
   }
+  [self applySavedVideoAdjustToPlayer];
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   VLCMediaPlayer *source = _player;
   __weak VLCMediaPlayer *weakSource = source;
@@ -486,6 +494,11 @@ using namespace facebook::react;
   NSUInteger generation=_viewGeneration;
   NSString *previousSession=[_sessionId copy];
   if(fileGrant.length || folderGrant.length) {
+    _sourceOpeningPending = YES;
+    if (_player.media == nil) {
+      _titleLabel.text = @"正在打开视频…";
+      [self setNeedsLayout];
+    }
     BOOL useAuthorizedReference = fileGrant.length || (folderGrant.length && fileIdentity.length);
     __weak RCTOrvexVLCPlayer *weakSelf=self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
@@ -519,6 +532,7 @@ using namespace facebook::react;
        startPositionMs:(int)startPositionMs externalSource:(BOOL)externalSource memoryScope:(NSDictionary *)memoryScope
 {
   [self resetTapTransportFeedback];
+  _sourceOpeningPending = NO;
   OrvexTestDiagnostic(@"media_open_requested");
   _phonePauseRequested = NO;
   if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
@@ -529,6 +543,7 @@ using namespace facebook::react;
   [self cancelActiveGestureRestoringRate:YES];
   [self restoreBrightness];
   [self teardownDanmaku];
+  [self notifyPerfGuardDiscontinuity];
   [self closeEpisodePickerOverlay];
   [self cancelPendingExternalSubtitlePicker];
   // Rescue the old live surface before changing the session/generation guard.
@@ -558,6 +573,7 @@ using namespace facebook::react;
       _sessionId = sessionId;
     }
     _titleLabel.text = externalSource ? @"文件授权不可用，请重新授权" : @"媒体文件已不可用，请重新导入";
+    [self setNeedsLayout];
     _playButton.enabled = NO;
     _timeline.value = 0;
     if ([self usesPortraitChrome]) [self showInlineControlsAndScheduleHide];
@@ -674,6 +690,8 @@ using namespace facebook::react;
   [self updateNowPlayingInfo];
   [self requestSubtitleInventoryParseIfNeeded];
   [self loadDanmakuForCurrentMediaForceRefresh:NO];
+  [self applySavedVideoAdjustToPlayer];
+  [self updateStatsHUDVisibilityAndTimer];
   [self emitEvent:@"opened" error:@""];
   [self updateTouchGestureAvailability];
   if (_playerVisible) [self startSystemVolumeObservation];
@@ -1009,6 +1027,7 @@ using namespace facebook::react;
     }
     if ([self handleDanmakuControlCommand:type value:value requestId:requestId]) return;
     if ([self handleCastControlCommand:type value:value requestId:requestId]) return;
+    if ([self handleDiagnosticsAndColorControlCommand:type value:value requestId:requestId]) return;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
     BOOL subtitleWrite = [type isEqualToString:@"subtitleTrack"] || [type isEqualToString:@"subtitleAuto"] ||
         [type isEqualToString:@"externalSubtitlePick"];
@@ -1493,6 +1512,7 @@ using namespace facebook::react;
     _player.position = slider.value;
 #endif
     _resumeManualSubmittedAt=CACurrentMediaTime();
+    [self notifyPerfGuardDiscontinuity];
     [self syncDanmakuPlaybackForceSeek:YES];
     [self emitEvent:@"progress" error:@""];
   }
@@ -1627,8 +1647,10 @@ using namespace facebook::react;
 #endif
       [self applyFit:self->_preferredFit requestId:nil];
       [self updatePlaybackIcon];
+      [self applySavedVideoAdjustToPlayer];
       [self syncDanmakuPlaybackForceSeek:NO];
       [self updateDanmakuVisibilityAndChrome];
+      [self updateStatsHUDVisibilityAndTimer];
       if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
         if (self->_isFullscreen) [self showFullscreenControlsAndScheduleHide];
         else [self showInlineControlsAndScheduleHide];
@@ -1638,8 +1660,10 @@ using namespace facebook::react;
       break;
     case VLCMediaPlayerStatePaused:
       [self advanceResumeRestoreObservedAt:0 position:0];
+      [self notifyPerfGuardDiscontinuity];
       [self updatePlaybackIcon];
       [self syncDanmakuPlaybackForceSeek:NO];
+      [self updateStatsHUDVisibilityAndTimer];
       if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
         if (self->_isFullscreen) [self showFullscreenControlsAndScheduleHide];
         else [self showInlineControlsAndScheduleHide];
@@ -1652,7 +1676,11 @@ using namespace facebook::react;
       [self completeNaturalPlaybackEnd];
       break;
 #endif
+    case VLCMediaPlayerStateOpening:
+      [self notifyPerfGuardDiscontinuity];
+      break;
     case VLCMediaPlayerStateStopped:
+      [self notifyPerfGuardDiscontinuity];
       break;
     case VLCMediaPlayerStateError:
       self->_resumeRestoreFailed=!self->_startPositionApplied;
@@ -1751,8 +1779,10 @@ using namespace facebook::react;
 #endif
   [self discardPortraitReturnProjection];
   [self teardownDanmaku];
+  [self teardownStatsHUD];
   [self invalidateSubtitleDirectoryContext:NO];
   _sourceOpenRequest += 1;
+  _sourceOpeningPending = NO;
   _naturalEndReached = NO; _playbackErrorObserved = NO; _endedReplayPositionMs = 0;
   _startPositionApplied=YES; _startPositionMs=0; _resumeRestoreFailed=NO;
   _resumeManualAwaitingTime=NO; _resumeManualSubmittedAt=0;
@@ -1845,8 +1875,18 @@ using namespace facebook::react;
   _displayTitle = nil;
   [self resetTapTransportFeedback];
   [super prepareForRecycle];
+  static const auto defaultProps = std::make_shared<const OrvexVLCPlayerProps>();
+  _props = defaultProps;
+  _lastControlCommand = nil;
+  _episodeQueueJSON = nil;
+  _portraitChrome = NO;
+  _portraitSettingsOpen = NO;
+  _playerVisible = YES;
+  _reduceTransparency = NO;
+  _sourceOpeningPending = NO;
   [self restoreBrightness];
   [self teardownDanmaku];
+  [self teardownStatsHUD];
   [self stopSystemVolumeObservation];
   [self hideVolumeFeedback];
   [self cancelActiveGestureRestoringRate:YES];
@@ -1915,6 +1955,7 @@ using namespace facebook::react;
     [_portraitReturnProjection.snapshot removeFromSuperview];
     [self restoreBrightness];
   [self teardownDanmaku];
+  [self teardownStatsHUD];
     if (_castActive) [[OrvexDLNACastManager sharedManager] stopCastingSendingRemoteStop:YES completion:nil];
     [_systemVolumeView removeFromSuperview];
     [_fullscreenConstraints enumerateObjectsUsingBlock:^(NSLayoutConstraint *constraint, NSUInteger index, BOOL *stop) {

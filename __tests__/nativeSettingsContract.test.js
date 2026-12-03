@@ -4,7 +4,7 @@ const path = require('path');
 const native = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/NativeSettings.inc'), 'utf8');
 const app = fs.readFileSync(path.join(__dirname, '../App.tsx'), 'utf8');
 test('settings uses a local actual UIKit stack and opaque grouped content, not a fake glass row', () => {
-  for (const token of ['UITableViewStyleInsetGrouped', 'UIColor.systemGroupedBackgroundColor', 'UIColor.secondarySystemGroupedBackgroundColor', 'UINavigationController', 'pushViewController:detail', 'addChildViewController:_navigation', 'removeFromParentViewController', 'UIFontTextStyleBody', 'adjustsFontForContentSizeCategory = YES']) expect(native).toContain(token);
+  for (const token of ['UITableViewStyleInsetGrouped', 'OrvexSettingsCanvasColor', 'OrvexSettingsSurfaceColor', 'OrvexSettingsAccentColor', '#07090E', '#13161D', '#F2F4F8', '#FFFFFF', 'UINavigationController', 'pushViewController:detail', 'addChildViewController:_navigation', 'removeFromParentViewController', 'UIFontTextStyleBody', 'adjustsFontForContentSizeCategory = YES']) expect(native).toContain(token);
   expect(native).not.toMatch(/UIBlurEffect|UIVisualEffectView|GlassCard|setDelegate:.*interactivePop/);
   expect(native).toContain('configureWithOpaqueBackground');
   expect(native).toContain('UIAccessibilityIsReduceTransparencyEnabled');

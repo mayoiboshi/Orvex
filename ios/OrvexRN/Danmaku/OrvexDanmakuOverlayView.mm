@@ -3,9 +3,67 @@
 #include <cmath>
 #include <vector>
 
+namespace {
+
+struct OrvexDanmakuScheduledSlot {
+  NSUInteger commentIndex;
+  double startTime;
+  double endTime;
+  double maxEndTimeSoFar;
+  double duration;
+  double velocity;
+  CGFloat estimatedWidth;
+  CGFloat height;
+  CGFloat yOrigin;
+  NSInteger trackIndex;
+  OrvexDanmakuMode effectiveMode;
+};
+
+struct OrvexDanmakuLayoutKey {
+  NSUInteger revision = 0;
+  CGFloat width = 0;
+  CGFloat height = 0;
+  CGFloat fontSize = 0;
+  double areaRatio = 0;
+  double speedScale = 0;
+  BOOL bottomToScroll = YES;
+  BOOL compactInline = NO;
+
+  bool operator==(const OrvexDanmakuLayoutKey &other) const {
+    return revision == other.revision &&
+        fabs(width - other.width) < 0.5 &&
+        fabs(height - other.height) < 0.5 &&
+        fabs(fontSize - other.fontSize) < 0.1 &&
+        fabs(areaRatio - other.areaRatio) < 0.005 &&
+        fabs(speedScale - other.speedScale) < 0.005 &&
+        bottomToScroll == other.bottomToScroll &&
+        compactInline == other.compactInline;
+  }
+};
+
+CGFloat EstimateDanmakuTextWidth(NSString *text, CGFloat fontSize)
+{
+  if (text.length == 0 || fontSize <= 0) return 0.0;
+  double units = 0.0;
+  const NSUInteger len = text.length;
+  for (NSUInteger i = 0; i < len; i++) {
+    unichar ch = [text characterAtIndex:i];
+    if (ch <= 0x007F) {
+      units += (ch >= 'A' && ch <= 'Z') ? 0.68 : 0.58;
+    } else {
+      units += 1.04;
+    }
+  }
+  return ceil((CGFloat)units * fontSize) + 10.0;
+}
+
+} // namespace
+
 @interface OrvexDanmakuActiveLayer : NSObject
 @property (nonatomic, strong) CALayer *layer;
 @property (nonatomic, strong) OrvexDanmakuComment *comment;
+@property (nonatomic, assign) NSUInteger slotIndex;
+@property (nonatomic, assign) OrvexDanmakuMode effectiveMode;
 @property (nonatomic, assign) double spawnTimeSec;
 @property (nonatomic, assign) double durationSec;
 @property (nonatomic, assign) CGFloat width;
@@ -21,6 +79,7 @@
 @implementation OrvexDanmakuOverlayView {
   NSArray<OrvexDanmakuComment *> *_rawComments;
   NSArray<OrvexDanmakuComment *> *_filteredComments;
+  NSUInteger _filteredRevision;
   OrvexDanmakuPreferences *_prefs;
   BOOL _compactInline;
   double _timeOffsetSec;
@@ -30,14 +89,15 @@
   double _anchorMediaTimeSec;
   CFTimeInterval _anchorHostTime;
   double _lastEvaluatedTimeSec;
-  NSUInteger _nextEmitIndex;
 
   CADisplayLink *_displayLink;
+  std::vector<OrvexDanmakuScheduledSlot> _scheduledSlots;
+  OrvexDanmakuLayoutKey _layoutKey;
+  BOOL _layoutValid;
+
   NSMutableArray<OrvexDanmakuActiveLayer *> *_activeItems;
+  NSMutableDictionary<NSNumber *, OrvexDanmakuActiveLayer *> *_activeBySlot;
   NSMutableArray<CALayer *> *_layerPool;
-  NSMutableDictionary<NSNumber *, OrvexDanmakuActiveLayer *> *_scrollTrackTails;
-  NSMutableDictionary<NSNumber *, OrvexDanmakuActiveLayer *> *_topTrackSlots;
-  NSMutableDictionary<NSNumber *, OrvexDanmakuActiveLayer *> *_bottomTrackSlots;
 
   NSCache<NSString *, UIImage *> *_bitmapCache;
   dispatch_queue_t _renderQueue;
@@ -53,18 +113,18 @@
     self.clipsToBounds = YES;
     _rawComments = @[];
     _filteredComments = @[];
+    _filteredRevision = 1;
     _prefs = [OrvexDanmakuPreferences loadFromDefaults];
     _playbackRate = 1.0;
     _activeItems = [NSMutableArray new];
+    _activeBySlot = [NSMutableDictionary new];
     _layerPool = [NSMutableArray new];
-    _scrollTrackTails = [NSMutableDictionary new];
-    _topTrackSlots = [NSMutableDictionary new];
-    _bottomTrackSlots = [NSMutableDictionary new];
     _bitmapCache = [NSCache new];
     _bitmapCache.countLimit = 320;
     _renderQueue = dispatch_queue_create("dev.orvex.danmaku.raster", DISPATCH_QUEUE_SERIAL);
     _warmingKeys = [NSMutableSet new];
     _lastLayoutSize = CGSizeZero;
+    _layoutValid = NO;
   }
   return self;
 }
@@ -97,6 +157,7 @@
   if (_compactInline == compactInline) return;
   _compactInline = compactInline;
   [_bitmapCache removeAllObjects];
+  _layoutValid = NO;
   [self resetAndResyncAtCurrentTime];
 }
 
@@ -118,13 +179,17 @@
 {
   _prefs = preferences ?: [OrvexDanmakuPreferences loadFromDefaults];
   [_bitmapCache removeAllObjects];
+  _layoutValid = NO;
   [self rebuildFilteredComments];
 }
 
 - (void)rebuildFilteredComments
 {
   _filteredComments = OrvexDanmakuFilterComments(_rawComments, _prefs);
+  _filteredRevision += 1;
+  _layoutValid = NO;
   if (!_prefs.enabled || _filteredComments.count == 0) {
+    _scheduledSlots.clear();
     [self clearActiveLayers];
     [self updateDisplayLinkState];
     return;
@@ -178,9 +243,11 @@
 {
   _rawComments = @[];
   _filteredComments = @[];
+  _filteredRevision += 1;
+  _scheduledSlots.clear();
+  _layoutValid = NO;
   _anchorMediaTimeSec = 0;
   _anchorHostTime = 0;
-  _nextEmitIndex = 0;
   [self clearActiveLayers];
   [self updateDisplayLinkState];
 }
@@ -200,35 +267,17 @@
   for (OrvexDanmakuActiveLayer *item in _activeItems) {
     [item.layer removeFromSuperlayer];
     item.layer.contents = nil;
-    if (_layerPool.count < 110) [_layerPool addObject:item.layer];
+    if (_layerPool.count < 140) [_layerPool addObject:item.layer];
   }
   [CATransaction commit];
   [_activeItems removeAllObjects];
-  [_scrollTrackTails removeAllObjects];
-  [_topTrackSlots removeAllObjects];
-  [_bottomTrackSlots removeAllObjects];
-}
-
-- (NSUInteger)binarySearchIndexForTime:(double)timeSec
-{
-  NSUInteger lo = 0;
-  NSUInteger hi = _filteredComments.count;
-  while (lo < hi) {
-    NSUInteger mid = lo + (hi - lo) / 2;
-    if (_filteredComments[mid].timeSec < timeSec) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo;
+  [_activeBySlot removeAllObjects];
 }
 
 - (void)resetScanToTime:(double)effectiveTimeSec
 {
   [self clearActiveLayers];
   _lastEvaluatedTimeSec = effectiveTimeSec;
-  _nextEmitIndex = [self binarySearchIndexForTime:MAX(0.0, effectiveTimeSec - 0.15)];
 }
 
 - (void)updateDisplayLinkState
@@ -297,14 +346,16 @@
   }];
 }
 
-- (void)prewarmUpcomingFromIndex:(NSUInteger)startIdx effectiveTime:(double)t fontSize:(CGFloat)fontSize
+- (void)prewarmUpcomingFromSlotIndex:(NSUInteger)startIdx effectiveTime:(double)t fontSize:(CGFloat)fontSize
 {
-  if (_filteredComments.count == 0) return;
+  if (_scheduledSlots.empty()) return;
   NSMutableArray<OrvexDanmakuComment *> *toWarm = [NSMutableArray new];
-  NSUInteger limit = MIN(_filteredComments.count, startIdx + 24);
+  NSUInteger limit = MIN((NSUInteger)_scheduledSlots.size(), startIdx + 24);
   for (NSUInteger i = startIdx; i < limit; i++) {
-    OrvexDanmakuComment *c = _filteredComments[i];
-    if (c.timeSec > t + 2.0) break;
+    const OrvexDanmakuScheduledSlot &slot = _scheduledSlots[i];
+    if (slot.startTime > t + 2.0) break;
+    if (slot.commentIndex >= _filteredComments.count) continue;
+    OrvexDanmakuComment *c = _filteredComments[slot.commentIndex];
     NSString *key = [self bitmapKeyForComment:c fontSize:fontSize];
     if ([_bitmapCache objectForKey:key] != nil || [_warmingKeys containsObject:key]) continue;
     [_warmingKeys addObject:key];
@@ -351,49 +402,137 @@
   OrvexDanmakuActiveLayer *item = _activeItems[idx];
   [item.layer removeFromSuperlayer];
   item.layer.contents = nil;
-  if (_layerPool.count < 110) [_layerPool addObject:item.layer];
-  NSNumber *key = @(item.trackIndex);
-  if (item.comment.mode == OrvexDanmakuModeScroll && _scrollTrackTails[key] == item) {
-    [_scrollTrackTails removeObjectForKey:key];
-  } else if (item.comment.mode == OrvexDanmakuModeTop && _topTrackSlots[key] == item) {
-    [_topTrackSlots removeObjectForKey:key];
-  } else if (item.comment.mode == OrvexDanmakuModeBottom && _bottomTrackSlots[key] == item) {
-    [_bottomTrackSlots removeObjectForKey:key];
-  }
+  if (_layerPool.count < 140) [_layerPool addObject:item.layer];
+  [_activeBySlot removeObjectForKey:@(item.slotIndex)];
   [_activeItems removeObjectAtIndex:idx];
 }
 
-- (NSInteger)findScrollTrackForWidth:(CGFloat)itemWidth
-                           duration:(double)duration
-                          viewportW:(CGFloat)viewportW
-                         trackCount:(NSInteger)trackCount
-                      effectiveTime:(double)t
+- (void)ensureStaticLayoutForWidth:(CGFloat)w height:(CGFloat)h fontSize:(CGFloat)fontSize
 {
-  const CGFloat minGap = 24.0;
-  const double vNew = (viewportW + itemWidth) / MAX(0.5, duration);
-  for (NSInteger lane = 0; lane < trackCount; lane++) {
-    OrvexDanmakuActiveLayer *tail = _scrollTrackTails[@(lane)];
-    if (tail == nil) return lane;
-    double elapsedTail = MAX(0.0, t - tail.spawnTimeSec);
-    CGFloat tailLeft = viewportW - (CGFloat)(tail.velocity * elapsedTail);
-    CGFloat tailRight = tailLeft + tail.width;
-    if (tailRight > viewportW - minGap) continue;
-    double tailExitTime = tailRight / MAX(1.0, tail.velocity);
-    double newReachLeftTime = viewportW / MAX(1.0, vNew);
-    if (vNew <= tail.velocity || newReachLeftTime >= tailExitTime) {
-      return lane;
-    }
-  }
-  return -1;
-}
+  OrvexDanmakuLayoutKey nextKey;
+  nextKey.revision = _filteredRevision;
+  nextKey.width = w;
+  nextKey.height = h;
+  nextKey.fontSize = fontSize;
+  nextKey.areaRatio = _prefs.areaRatio;
+  nextKey.speedScale = _prefs.speedScale;
+  nextKey.bottomToScroll = _prefs.bottomToScroll;
+  nextKey.compactInline = _compactInline;
 
-- (NSInteger)findStaticTrackInMap:(NSMutableDictionary<NSNumber *, OrvexDanmakuActiveLayer *> *)map
-                       trackCount:(NSInteger)trackCount
-{
-  for (NSInteger lane = 0; lane < trackCount; lane++) {
-    if (map[@(lane)] == nil) return lane;
+  if (_layoutValid && nextKey == _layoutKey) {
+    return;
   }
-  return -1;
+  _layoutKey = nextKey;
+  _layoutValid = YES;
+  _scheduledSlots.clear();
+  [self clearActiveLayers];
+
+  if (_filteredComments.count == 0 || w <= 20 || h <= 20) return;
+
+  CGFloat lineHeight = ceil(fontSize * 1.38);
+  CGFloat usableTop = _compactInline ? 8.0 : 12.0;
+  CGFloat bottomMargin = _compactInline ? MAX(22.0, h * 0.14) : MAX(44.0, h * 0.14);
+  CGFloat areaHeight = MAX(lineHeight, (h - usableTop) * (CGFloat)_prefs.areaRatio);
+  NSInteger scrollTracks = MAX(1, (NSInteger)floor(areaHeight / lineHeight));
+  NSInteger staticTracks = MAX(1, MIN(8, (NSInteger)floor((h - usableTop - bottomMargin) / lineHeight)));
+
+  double scrollBaseDuration = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 9.0 : 7.6) / MAX(0.3, _prefs.speedScale);
+  const double staticHoldDuration = 4.0;
+  const CGFloat minScrollGap = 20.0;
+
+  std::vector<NSInteger> lastScrollSlot(scrollTracks, -1);
+  std::vector<NSInteger> lastTopSlot(staticTracks, -1);
+  std::vector<NSInteger> lastBottomSlot(staticTracks, -1);
+
+  _scheduledSlots.reserve(_filteredComments.count);
+  double runningMaxEnd = 0.0;
+
+  for (NSUInteger idx = 0; idx < _filteredComments.count; idx++) {
+    OrvexDanmakuComment *c = _filteredComments[idx];
+    OrvexDanmakuMode effectiveMode = c.mode;
+    if (effectiveMode == OrvexDanmakuModeBottom && _prefs.bottomToScroll) {
+      effectiveMode = OrvexDanmakuModeScroll;
+    }
+
+    CGFloat estWidth = EstimateDanmakuTextWidth(c.text, fontSize);
+    if (estWidth <= 4.0) continue;
+
+    double startTime = MAX(0.0, c.timeSec);
+    double dur = effectiveMode == OrvexDanmakuModeScroll
+        ? (scrollBaseDuration * ((w + estWidth) / MAX(1.0, w)))
+        : staticHoldDuration;
+    double velocity = effectiveMode == OrvexDanmakuModeScroll
+        ? ((w + estWidth) / MAX(0.5, dur))
+        : 0.0;
+
+    NSInteger assignedLane = -1;
+    CGFloat yOrigin = usableTop;
+
+    if (effectiveMode == OrvexDanmakuModeScroll) {
+      for (NSInteger lane = 0; lane < scrollTracks; lane++) {
+        NSInteger prevIdx = lastScrollSlot[lane];
+        if (prevIdx < 0) {
+          assignedLane = lane;
+          break;
+        }
+        const OrvexDanmakuScheduledSlot &prev = _scheduledSlots[(size_t)prevIdx];
+        double dt = startTime - prev.startTime;
+        // 1) Head-tail clearance on entry
+        if (dt * prev.velocity < prev.estimatedWidth + minScrollGap) {
+          continue;
+        }
+        // 2) Catch-up clearance before previous comment exits viewport left
+        if (velocity > prev.velocity) {
+          double remainingPrev = prev.endTime - startTime;
+          if (remainingPrev > 0.0 && remainingPrev * velocity > w - minScrollGap) {
+            continue;
+          }
+        }
+        assignedLane = lane;
+        break;
+      }
+      if (assignedLane < 0) continue;
+      yOrigin = usableTop + assignedLane * lineHeight;
+      lastScrollSlot[assignedLane] = (NSInteger)_scheduledSlots.size();
+    } else if (effectiveMode == OrvexDanmakuModeTop) {
+      for (NSInteger lane = 0; lane < staticTracks; lane++) {
+        NSInteger prevIdx = lastTopSlot[lane];
+        if (prevIdx < 0 || startTime >= _scheduledSlots[(size_t)prevIdx].endTime) {
+          assignedLane = lane;
+          break;
+        }
+      }
+      if (assignedLane < 0) continue;
+      yOrigin = usableTop + assignedLane * lineHeight;
+      lastTopSlot[assignedLane] = (NSInteger)_scheduledSlots.size();
+    } else {
+      for (NSInteger lane = 0; lane < staticTracks; lane++) {
+        NSInteger prevIdx = lastBottomSlot[lane];
+        if (prevIdx < 0 || startTime >= _scheduledSlots[(size_t)prevIdx].endTime) {
+          assignedLane = lane;
+          break;
+        }
+      }
+      if (assignedLane < 0) continue;
+      yOrigin = MAX(usableTop, h - bottomMargin - (assignedLane + 1) * lineHeight);
+      lastBottomSlot[assignedLane] = (NSInteger)_scheduledSlots.size();
+    }
+
+    OrvexDanmakuScheduledSlot slot;
+    slot.commentIndex = idx;
+    slot.startTime = startTime;
+    slot.duration = dur;
+    slot.endTime = startTime + dur;
+    runningMaxEnd = std::max(runningMaxEnd, slot.endTime);
+    slot.maxEndTimeSoFar = runningMaxEnd;
+    slot.velocity = velocity;
+    slot.estimatedWidth = estWidth;
+    slot.height = lineHeight;
+    slot.yOrigin = yOrigin;
+    slot.trackIndex = assignedLane;
+    slot.effectiveMode = effectiveMode;
+    _scheduledSlots.push_back(slot);
+  }
 }
 
 - (void)displayLinkTick:(__unused CADisplayLink *)link
@@ -415,29 +554,21 @@
 
   _lastEvaluatedTimeSec = t;
   CGFloat fontSize = [self effectiveFontSize];
-  CGFloat lineHeight = ceil(fontSize * 1.38);
-  CGFloat usableTop = _compactInline ? 8.0 : 12.0;
-  CGFloat bottomMargin = _compactInline ? MAX(22.0, h * 0.14) : MAX(44.0, h * 0.14);
-  CGFloat areaHeight = MAX(lineHeight, (h - usableTop) * (CGFloat)_prefs.areaRatio);
-  NSInteger scrollTracks = MAX(1, (NSInteger)floor(areaHeight / lineHeight));
-  NSInteger staticTracks = MAX(1, MIN(8, (NSInteger)floor((h - usableTop - bottomMargin) / lineHeight)));
-
-  double scrollBaseDuration = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 9.0 : 7.6) / MAX(0.3, _prefs.speedScale);
-  double staticHoldDuration = 4.0;
+  [self ensureStaticLayoutForWidth:w height:h fontSize:fontSize];
 
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
 
-  // 1. Advance and recycle active layers.
+  // 1. Recycle expired or out-of-window layers and update positions for still-visible active layers.
   for (NSInteger i = (NSInteger)_activeItems.count - 1; i >= 0; i--) {
     OrvexDanmakuActiveLayer *item = _activeItems[(NSUInteger)i];
     double elapsed = t - item.spawnTimeSec;
-    if (elapsed < -0.2 || elapsed >= item.durationSec) {
+    if (elapsed < -0.05 || elapsed >= item.durationSec) {
       [self recycleActiveItemAtIndex:(NSUInteger)i];
       continue;
     }
     item.layer.opacity = (float)_prefs.opacity;
-    if (item.comment.mode == OrvexDanmakuModeScroll) {
+    if (item.effectiveMode == OrvexDanmakuModeScroll) {
       CGFloat x = w - (CGFloat)(item.velocity * elapsed);
       item.layer.frame = CGRectMake(x, item.yOrigin, item.width, item.height);
     } else {
@@ -446,14 +577,33 @@
     }
   }
 
-  // 2. Spawn comments scheduled up to current time `t`.
-  if (_prefs.enabled && !self.hidden) {
-    while (_nextEmitIndex < _filteredComments.count) {
-      OrvexDanmakuComment *c = _filteredComments[_nextEmitIndex];
-      if (c.timeSec > t) break;
-      _nextEmitIndex += 1;
-      if (t - c.timeSec > 1.2) continue;
-      if ((NSInteger)_activeItems.count >= _prefs.maxOnScreen) continue;
+  // 2. Binary search static schedule for slots covering `t` (`startTime <= t < endTime`).
+  if (_prefs.enabled && !self.hidden && !_scheduledSlots.empty()) {
+    auto upperIt = std::upper_bound(
+        _scheduledSlots.begin(),
+        _scheduledSlots.end(),
+        t,
+        [](double timeVal, const OrvexDanmakuScheduledSlot &slot) {
+          return timeVal < slot.startTime;
+        });
+    NSUInteger upperIdx = (NSUInteger)std::distance(_scheduledSlots.begin(), upperIt);
+
+    std::vector<NSUInteger> candidates;
+    for (NSInteger i = (NSInteger)upperIdx - 1; i >= 0; i--) {
+      const OrvexDanmakuScheduledSlot &slot = _scheduledSlots[(size_t)i];
+      if (slot.maxEndTimeSoFar <= t) break;
+      if (t >= slot.startTime && t < slot.endTime) {
+        candidates.push_back((NSUInteger)i);
+      }
+    }
+
+    for (auto it = candidates.rbegin(); it != candidates.rend(); ++it) {
+      if ((NSInteger)_activeItems.count >= _prefs.maxOnScreen) break;
+      NSUInteger slotIdx = *it;
+      if (_activeBySlot[@(slotIdx)] != nil) continue;
+      const OrvexDanmakuScheduledSlot &slot = _scheduledSlots[slotIdx];
+      if (slot.commentIndex >= _filteredComments.count) continue;
+      OrvexDanmakuComment *c = _filteredComments[slot.commentIndex];
 
       NSString *key = [self bitmapKeyForComment:c fontSize:fontSize];
       UIImage *img = [_bitmapCache objectForKey:key];
@@ -464,60 +614,34 @@
       if (img == nil) continue;
 
       CGSize imgSize = img.size;
-      double dur = c.mode == OrvexDanmakuModeScroll
-          ? (scrollBaseDuration * ((w + imgSize.width) / MAX(1.0, w)))
-          : staticHoldDuration;
-      NSInteger lane = -1;
-      CGFloat y = usableTop;
-      if (c.mode == OrvexDanmakuModeScroll) {
-        lane = [self findScrollTrackForWidth:imgSize.width
-                                    duration:dur
-                                   viewportW:w
-                                  trackCount:scrollTracks
-                               effectiveTime:t];
-        if (lane < 0) continue;
-        y = usableTop + lane * lineHeight;
-      } else if (c.mode == OrvexDanmakuModeTop) {
-        lane = [self findStaticTrackInMap:_topTrackSlots trackCount:staticTracks];
-        if (lane < 0) continue;
-        y = usableTop + lane * lineHeight;
-      } else {
-        lane = [self findStaticTrackInMap:_bottomTrackSlots trackCount:staticTracks];
-        if (lane < 0) continue;
-        y = MAX(usableTop, h - bottomMargin - (lane + 1) * lineHeight);
-      }
-
       CALayer *layer = [self dequeueLayer];
       layer.contents = (__bridge id)img.CGImage;
       layer.contentsScale = img.scale;
       layer.opacity = (float)_prefs.opacity;
-      double velocity = c.mode == OrvexDanmakuModeScroll ? ((w + imgSize.width) / MAX(0.5, dur)) : 0.0;
-      double spawnTime = c.timeSec;
-      double elapsed = MAX(0.0, t - spawnTime);
-      CGFloat x = c.mode == OrvexDanmakuModeScroll
-          ? (w - (CGFloat)(velocity * elapsed))
+      double elapsed = MAX(0.0, t - slot.startTime);
+      CGFloat x = slot.effectiveMode == OrvexDanmakuModeScroll
+          ? (w - (CGFloat)(slot.velocity * elapsed))
           : round((w - imgSize.width) * 0.5);
-      layer.frame = CGRectMake(x, y, imgSize.width, imgSize.height);
+      layer.frame = CGRectMake(x, slot.yOrigin, imgSize.width, imgSize.height);
       [self.layer addSublayer:layer];
 
       OrvexDanmakuActiveLayer *active = [OrvexDanmakuActiveLayer new];
       active.layer = layer;
       active.comment = c;
-      active.spawnTimeSec = spawnTime;
-      active.durationSec = dur;
+      active.slotIndex = slotIdx;
+      active.effectiveMode = slot.effectiveMode;
+      active.spawnTimeSec = slot.startTime;
+      active.durationSec = slot.duration;
       active.width = imgSize.width;
       active.height = imgSize.height;
-      active.yOrigin = y;
-      active.trackIndex = lane;
-      active.velocity = velocity;
+      active.yOrigin = slot.yOrigin;
+      active.trackIndex = slot.trackIndex;
+      active.velocity = slot.velocity;
       [_activeItems addObject:active];
-
-      if (c.mode == OrvexDanmakuModeScroll) _scrollTrackTails[@(lane)] = active;
-      else if (c.mode == OrvexDanmakuModeTop) _topTrackSlots[@(lane)] = active;
-      else _bottomTrackSlots[@(lane)] = active;
+      _activeBySlot[@(slotIdx)] = active;
     }
 
-    [self prewarmUpcomingFromIndex:_nextEmitIndex effectiveTime:t fontSize:fontSize];
+    [self prewarmUpcomingFromSlotIndex:upperIdx effectiveTime:t fontSize:fontSize];
   }
 
   [CATransaction commit];
@@ -528,6 +652,7 @@
   [super layoutSubviews];
   if (!CGSizeEqualToSize(_lastLayoutSize, self.bounds.size)) {
     _lastLayoutSize = self.bounds.size;
+    _layoutValid = NO;
     if (_filteredComments.count > 0 && _prefs.enabled) {
       [self resetAndResyncAtCurrentTime];
     }

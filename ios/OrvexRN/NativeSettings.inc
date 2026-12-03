@@ -123,14 +123,91 @@ static NSDictionary *OrvexSettingsResolveNode(NSArray<NSDictionary *> *categorie
   return current;
 }
 
-static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
+// Aligned with src/ui/designTokens.ts:
+// Light: #F2F4F8 canvas / #FFFFFF surface / #F6F7FA highlight / #2F6BFF accent
+// Dark:  #07090E canvas / #13161D surface / #1E222C highlight / #6E9BFF accent
+static UIColor *OrvexSettingsDynamicColor(UIColor *lightColor, UIColor *darkColor)
+{
+  return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+    return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? darkColor : lightColor;
+  }];
+}
+
+static UIColor *OrvexSettingsCanvasColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:242.0 / 255.0 green:244.0 / 255.0 blue:248.0 / 255.0 alpha:1.0],
+      [UIColor colorWithRed:7.0 / 255.0 green:9.0 / 255.0 blue:14.0 / 255.0 alpha:1.0]);
+}
+
+static UIColor *OrvexSettingsSurfaceColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      UIColor.whiteColor,
+      [UIColor colorWithRed:19.0 / 255.0 green:22.0 / 255.0 blue:29.0 / 255.0 alpha:1.0]);
+}
+
+static UIColor *OrvexSettingsSurfaceHighlightColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:246.0 / 255.0 green:247.0 / 255.0 blue:250.0 / 255.0 alpha:1.0],
+      [UIColor colorWithRed:30.0 / 255.0 green:34.0 / 255.0 blue:44.0 / 255.0 alpha:1.0]);
+}
+
+static UIColor *OrvexSettingsLabelColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:13.0 / 255.0 green:18.0 / 255.0 blue:32.0 / 255.0 alpha:1.0],
+      [UIColor colorWithRed:243.0 / 255.0 green:245.0 / 255.0 blue:250.0 / 255.0 alpha:1.0]);
+}
+
+static UIColor *OrvexSettingsSecondaryLabelColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:40.0 / 255.0 green:48.0 / 255.0 blue:66.0 / 255.0 alpha:0.68],
+      [UIColor colorWithRed:225.0 / 255.0 green:232.0 / 255.0 blue:245.0 / 255.0 alpha:0.62]);
+}
+
+static UIColor *OrvexSettingsTertiaryLabelColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:40.0 / 255.0 green:48.0 / 255.0 blue:66.0 / 255.0 alpha:0.42],
+      [UIColor colorWithRed:225.0 / 255.0 green:232.0 / 255.0 blue:245.0 / 255.0 alpha:0.36]);
+}
+
+static UIColor *OrvexSettingsSeparatorColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:30.0 / 255.0 green:40.0 / 255.0 blue:60.0 / 255.0 alpha:0.10],
+      [UIColor colorWithWhite:1.0 alpha:0.09]);
+}
+
+static UIColor *OrvexSettingsAccentColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:47.0 / 255.0 green:107.0 / 255.0 blue:255.0 / 255.0 alpha:1.0],
+      [UIColor colorWithRed:110.0 / 255.0 green:155.0 / 255.0 blue:255.0 / 255.0 alpha:1.0]);
+}
+
+static UIColor *OrvexSettingsDangerColor(void)
+{
+  return OrvexSettingsDynamicColor(
+      [UIColor colorWithRed:229.0 / 255.0 green:72.0 / 255.0 blue:77.0 / 255.0 alpha:1.0],
+      [UIColor colorWithRed:255.0 / 255.0 green:99.0 / 255.0 blue:105.0 / 255.0 alpha:1.0]);
+}
+
+static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive, BOOL dark)
 {
   if (symbolName.length == 0) return nil;
   UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightMedium];
   UIImage *symbol = [UIImage systemImageNamed:symbolName withConfiguration:config];
   if (symbol == nil) return nil;
-  UIColor *tintColor = destructive ? UIColor.systemRedColor : UIColor.systemBlueColor;
-  UIColor *badgeColor = [tintColor colorWithAlphaComponent:0.15];
+  UIColor *tintColor = destructive
+      ? (dark ? [UIColor colorWithRed:255.0 / 255.0 green:99.0 / 255.0 blue:105.0 / 255.0 alpha:1.0]
+              : [UIColor colorWithRed:229.0 / 255.0 green:72.0 / 255.0 blue:77.0 / 255.0 alpha:1.0])
+      : (dark ? [UIColor colorWithRed:110.0 / 255.0 green:155.0 / 255.0 blue:255.0 / 255.0 alpha:1.0]
+              : [UIColor colorWithRed:47.0 / 255.0 green:107.0 / 255.0 blue:255.0 / 255.0 alpha:1.0]);
+  UIColor *badgeColor = [tintColor colorWithAlphaComponent:(dark ? 0.16 : 0.12)];
   CGSize size = CGSizeMake(30, 30);
   UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
   return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
@@ -159,7 +236,10 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad {
   [super viewDidLoad];
-  self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+  self.view.backgroundColor = OrvexSettingsCanvasColor();
+  self.tableView.backgroundColor = OrvexSettingsCanvasColor();
+  self.tableView.separatorColor = OrvexSettingsSeparatorColor();
+  self.tableView.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 20, 0, 20);
   self.tableView.rowHeight = UITableViewAutomaticDimension;
   self.tableView.estimatedRowHeight = 60;
   self.tableView.cellLayoutMarginsFollowReadableWidth = NO;
@@ -172,7 +252,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 10, MAX(0, CGRectGetWidth(header.bounds) - 40), 41)];
     titleLabel.text = @"设置";
     titleLabel.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
-    titleLabel.textColor = UIColor.labelColor;
+    titleLabel.textColor = OrvexSettingsLabelColor();
     titleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     titleLabel.accessibilityTraits = UIAccessibilityTraitHeader;
     [header addSubview:titleLabel];
@@ -255,13 +335,32 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   }
   return nil;
 }
+- (void)tableView:(UITableView *)tableView willDisplayHeaderView:(UIView *)view forSection:(NSInteger)section {
+  if ([view isKindOfClass:UITableViewHeaderFooterView.class]) {
+    UITableViewHeaderFooterView *headerFooter = (UITableViewHeaderFooterView *)view;
+    headerFooter.textLabel.textColor = OrvexSettingsSecondaryLabelColor();
+  }
+}
+- (void)tableView:(UITableView *)tableView willDisplayFooterView:(UIView *)view forSection:(NSInteger)section {
+  if ([view isKindOfClass:UITableViewHeaderFooterView.class]) {
+    UITableViewHeaderFooterView *headerFooter = (UITableViewHeaderFooterView *)view;
+    headerFooter.textLabel.textColor = OrvexSettingsSecondaryLabelColor();
+  }
+}
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
   NSArray<NSDictionary *> *sectionRows = [self rows:indexPath.section];
   NSDictionary *row = (indexPath.row >= 0 && indexPath.row < (NSInteger)sectionRows.count && [sectionRows[indexPath.row] isKindOfClass:NSDictionary.class])
       ? sectionRows[indexPath.row] : @{};
   UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"OrvexSettingsRow"]
       ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"OrvexSettingsRow"];
-  cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+  cell.backgroundColor = OrvexSettingsSurfaceColor();
+  cell.configurationUpdateHandler = ^(UITableViewCell *c, UICellConfigurationState *state) {
+    UIBackgroundConfiguration *bg = [UIBackgroundConfiguration listGroupedCellConfiguration];
+    bg.backgroundColor = (state.highlighted || state.selected)
+        ? OrvexSettingsSurfaceHighlightColor()
+        : OrvexSettingsSurfaceColor();
+    c.backgroundConfiguration = bg;
+  };
   UIListContentConfiguration *content = [cell defaultContentConfiguration];
   NSString *title = OrvexSettingsString(row[@"title"]);
   content.text = title;
@@ -281,11 +380,12 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   content.secondaryTextProperties.numberOfLines = 0;
   content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
   content.secondaryTextProperties.adjustsFontForContentSizeCategory = YES;
-  content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+  content.secondaryTextProperties.color = OrvexSettingsSecondaryLabelColor();
   BOOL enabled = !OrvexSettingsBool(row[@"disabled"]);
   BOOL destructive = OrvexSettingsBool(row[@"destructive"]);
-  content.textProperties.color = !enabled ? UIColor.tertiaryLabelColor : destructive ? UIColor.systemRedColor : UIColor.labelColor;
-  UIImage *iconImage = OrvexSettingsIconImage(OrvexSettingsString(row[@"icon"]), destructive || [identifier isEqual:@"records"]);
+  content.textProperties.color = !enabled ? OrvexSettingsTertiaryLabelColor() : destructive ? OrvexSettingsDangerColor() : OrvexSettingsLabelColor();
+  BOOL isDark = (tableView.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+  UIImage *iconImage = OrvexSettingsIconImage(OrvexSettingsString(row[@"icon"]), destructive || [identifier isEqual:@"records"], isDark);
   if (iconImage != nil) {
     content.image = iconImage;
   }
@@ -297,6 +397,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   if (toggle) {
     UISwitch *control = [UISwitch new];
     control.on = OrvexSettingsBool(row[@"on"]);
+    control.onTintColor = OrvexSettingsAccentColor();
     control.enabled = enabled;
     control.accessibilityLabel = title;
     control.accessibilityHint = detail;
@@ -341,7 +442,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     }
     UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
     config.title = value.length ? value : @"选择";
-    config.baseForegroundColor = enabled ? UIColor.secondaryLabelColor : UIColor.tertiaryLabelColor;
+    config.baseForegroundColor = enabled ? OrvexSettingsSecondaryLabelColor() : OrvexSettingsTertiaryLabelColor();
     config.image = [UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightMedium]];
     config.imagePlacement = NSDirectionalRectEdgeTrailing;
     config.imagePadding = 4;
@@ -390,6 +491,8 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
   NSString *_modelJSON;
   CGFloat _bottomInset;
   CGFloat _detailBottomInset;
+  BOOL _hasTheme;
+  BOOL _lastDark;
 }
 - (instancetype)init {
   if (self = [super init]) {
@@ -397,10 +500,12 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     _root = [OrvexSettingsTable new]; _root.title = @"设置";
     _navigation = [[UINavigationController alloc] initWithRootViewController:_root];
     _navigation.delegate = self; _navigation.navigationBar.prefersLargeTitles = NO;
+    _navigation.view.backgroundColor = OrvexSettingsCanvasColor();
+    _navigation.navigationBar.tintColor = OrvexSettingsAccentColor();
     [_navigation setNavigationBarHidden:YES animated:NO];
     __weak RCTOrvexSettings *weakSelf = self;
     _root.onOpen = ^(NSArray<NSString *> *path) { [weakSelf openPath:path]; };
-    self.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.backgroundColor = OrvexSettingsCanvasColor();
   }
   return self;
 }
@@ -466,6 +571,11 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps {
   [super updateProps:props oldProps:oldProps];
   const auto &p = static_cast<const OrvexSettingsProps &>(*props);
+  BOOL themeChanged = !_hasTheme || _lastDark != (BOOL)p.dark;
+  _hasTheme = YES;
+  _lastDark = (BOOL)p.dark;
+  _navigation.overrideUserInterfaceStyle = p.dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+  BOOL reloadedForModel = NO;
   NSString *json = [NSString stringWithUTF8String:p.modelJson.c_str()];
   if (![_modelJSON isEqual:json]) {
     NSData *jsonData = [json dataUsingEncoding:NSUTF8StringEncoding];
@@ -473,6 +583,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
     if (OrvexValidSettingsCategories(categories)) {
       BOOL hadModel = _modelJSON != nil;
       _modelJSON = json;
+      reloadedForModel = YES;
       // Update existing controllers in place: preserve stack, scroll, and interactive pop state.
       for (OrvexSettingsTable *controller in _navigation.viewControllers) {
         NSString *priorAnnouncement = OrvexSettingsString([controller category][@"announcement"]);
@@ -488,11 +599,24 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive)
       }
     }
   }
-  _navigation.overrideUserInterfaceStyle = p.dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+  if (themeChanged && !reloadedForModel && _modelJSON != nil) {
+    for (OrvexSettingsTable *controller in _navigation.viewControllers) {
+      CGPoint offset = controller.tableView.contentOffset;
+      [controller.tableView reloadData]; [controller.tableView layoutIfNeeded];
+      CGFloat maxY = MAX(-controller.tableView.adjustedContentInset.top, controller.tableView.contentSize.height - controller.tableView.bounds.size.height + controller.tableView.adjustedContentInset.bottom);
+      offset.y = MIN(MAX(offset.y, -controller.tableView.adjustedContentInset.top), maxY);
+      [controller.tableView setContentOffset:offset animated:NO];
+    }
+  }
   UINavigationBarAppearance *appearance = [UINavigationBarAppearance new];
+  appearance.titleTextAttributes = @{NSForegroundColorAttributeName: OrvexSettingsLabelColor()};
   if (p.reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled()) {
-    [appearance configureWithOpaqueBackground]; appearance.backgroundColor = UIColor.systemGroupedBackgroundColor;
-  } else [appearance configureWithDefaultBackground];
+    [appearance configureWithOpaqueBackground]; appearance.backgroundColor = OrvexSettingsCanvasColor();
+  } else {
+    [appearance configureWithDefaultBackground];
+    appearance.backgroundColor = [OrvexSettingsCanvasColor() colorWithAlphaComponent:0.84];
+  }
+  _navigation.navigationBar.tintColor = OrvexSettingsAccentColor();
   _navigation.navigationBar.standardAppearance = appearance;
   _navigation.navigationBar.scrollEdgeAppearance = appearance;
   _navigation.navigationBar.compactAppearance = appearance;

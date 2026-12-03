@@ -16,6 +16,7 @@ export type DanmakuPreferences = {
   allowScroll: boolean;
   allowTop: boolean;
   allowBottom: boolean;
+  bottomToScroll: boolean;
   allowColor: boolean;
   chConvert: DanmakuChConvertMode;
   blockRules: string[];
@@ -45,6 +46,7 @@ export const defaultDanmakuPreferences = (): DanmakuPreferences => ({
   allowScroll: true,
   allowTop: true,
   allowBottom: true,
+  bottomToScroll: true,
   allowColor: true,
   chConvert: 1,
   blockRules: [],
@@ -151,6 +153,8 @@ export function normalizeDanmakuState(value: unknown): DanmakuState {
     allowScroll: typeof raw.allowScroll === 'boolean' ? raw.allowScroll : base.allowScroll,
     allowTop: typeof raw.allowTop === 'boolean' ? raw.allowTop : base.allowTop,
     allowBottom: typeof raw.allowBottom === 'boolean' ? raw.allowBottom : base.allowBottom,
+    bottomToScroll:
+      typeof raw.bottomToScroll === 'boolean' ? raw.bottomToScroll : base.bottomToScroll,
     allowColor: typeof raw.allowColor === 'boolean' ? raw.allowColor : base.allowColor,
     chConvert: ch,
     blockRules: rules,

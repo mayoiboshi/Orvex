@@ -7,6 +7,7 @@
 #import "../Native/OrvexFolderAccess.h"
 #import "../Native/OrvexThumbnailCache.h"
 #import "OrvexPlayerSupportingViews.h"
+#import "OrvexPlayerDiagnosticsAndColor.h"
 #if ORVEX_CANONICAL_ASS_SEEK
 #import "../OrvexCanonicalASSSeek.h"
 #endif
@@ -349,6 +350,21 @@
   NSTimeInterval _castLastEventEmitAt;
   NSURL *_castCurrentMediaURL;
   NSURL *_castActiveSubtitleURL;
+  OrvexPlaybackStatsHUDView *_statsHUDView;
+  NSTimer *_statsHUDTimer;
+  OrvexPlaybackPerfGuard *_perfGuard;
+  uint64_t _statsPrevDisplayed;
+  uint64_t _statsPrevDecoded;
+  uint64_t _statsPrevLate;
+  uint64_t _statsPrevLost;
+  uint64_t _statsPrevDemuxBytes;
+  uint64_t _statsPrevReadBytes;
+  NSTimeInterval _statsPrevSampleAt;
+  double _statsLastMeasuredFps;
+  double _statsLastBitrateBps;
+  BOOL _statsHasMeasuredFps;
+  BOOL _videoAdjustComparingOriginal;
+  BOOL _sourceOpeningPending;
 }
 
 @property (nonatomic, assign) BOOL portraitEdgeTransitionActive;
@@ -653,4 +669,19 @@
 - (void)loadDirectorySubtitle:(NSString *)candidate automatic:(BOOL)automatic;
 - (void)settleAppliedManualSubtitleBeforeDismiss;
 - (void)confirmDirectorySubtitle:(NSString *)requestId candidate:(NSString *)candidate previous:(int)previous baseline:(NSArray *)baseline attempts:(NSInteger)attempts;
+@end
+
+@interface RCTOrvexVLCPlayer (DiagnosticsAndColor)
+- (void)setupStatsHUDView;
+- (void)teardownStatsHUD;
+- (void)notifyPerfGuardDiscontinuity;
+- (void)applySavedVideoAdjustToPlayer;
+- (void)beginCompareOriginalVideo;
+- (void)endCompareOriginalVideo;
+- (void)updateStatsHUDVisibilityAndTimer;
+- (void)refreshStatsHUDTick;
+- (void)renderVideoAdjustPopoverInScroll:(UIScrollView *)scroll innerWidth:(CGFloat)innerW;
+- (BOOL)handleDiagnosticsAndColorControlCommand:(NSString *)type
+                                          value:(id)value
+                                      requestId:(NSString *)requestId;
 @end
