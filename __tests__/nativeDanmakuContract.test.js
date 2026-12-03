@@ -62,5 +62,40 @@ describe('native Danmaku module contracts', () => {
     expect(danmakuPlayer).toContain('pipActive');
     expect(danmakuPlayer).toContain('pauseRendering');
     expect(danmakuPlayer).toContain('OrvexDanmakuComputeDensityBuckets');
+    expect(danmakuPlayer).toContain('bottomToScroll');
+  });
+
+  test('Danmaku engine uses static lane pre-allocation, bottom-to-scroll protection, and cancellable single-retry networking', () => {
+    const typesHeader = read('ios/OrvexRN/Danmaku/OrvexDanmakuTypes.h');
+    const typesImpl = read('ios/OrvexRN/Danmaku/OrvexDanmakuTypes.mm');
+    const overlayImpl = read('ios/OrvexRN/Danmaku/OrvexDanmakuOverlayView.mm');
+    const serviceHeader = read('ios/OrvexRN/Danmaku/OrvexDanmakuService.h');
+    const serviceImpl = read('ios/OrvexRN/Danmaku/OrvexDanmakuService.mm');
+
+    expect(typesHeader).toContain('bottomToScroll');
+    expect(typesImpl).toContain('orvex.danmaku.bottomToScroll');
+    expect(overlayImpl).toContain('OrvexDanmakuScheduledSlot');
+    expect(overlayImpl).toContain('ensureStaticLayoutForWidth');
+    expect(overlayImpl).toContain('std::upper_bound');
+    expect(overlayImpl).toContain('_prefs.bottomToScroll');
+
+    expect(serviceHeader).toContain('cancelActiveRequests');
+    expect(serviceImpl).toContain('cancelActiveRequests');
+    expect(serviceImpl).toContain('canRetryTransient');
+    expect(serviceImpl).toContain('NSURLErrorTimedOut');
+    expect(serviceImpl).toContain('1.0 * NSEC_PER_SEC');
+
+    const danmakuPlayer = read('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm');
+    const searchSlice = danmakuPlayer.slice(
+      danmakuPlayer.indexOf('searchEpisodesWithQuery:'),
+      danmakuPlayer.indexOf('promptAddDanmakuBlockRule'),
+    );
+    expect(searchSlice).toContain('_danmakuLoadToken != token');
+    expect(searchSlice).toContain('_viewGeneration != generation');
+    const fetchSlice = danmakuPlayer.slice(
+      danmakuPlayer.indexOf('fetchCommentsForEpisodeId:'),
+    );
+    expect(fetchSlice).toContain('_danmakuLoadToken != token');
+    expect(fetchSlice).toContain('_viewGeneration != generation');
   });
 });

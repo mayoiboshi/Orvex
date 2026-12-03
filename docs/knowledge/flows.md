@@ -25,11 +25,11 @@
 - **触发动作**：点击续播卡/剧集/历史进入播放器、点击全屏或旋转、退出播放页收起至迷你播放条或发起系统画中画。
 - **入口与顺序**：
   1. `App.tsx` 生成单调 `sessionId` 打开 `src/player/PlayerScreen.tsx`，渲染单一 `OrvexVLCPlayer`（`src/native/OrvexVLCPlayer.tsx` ↔ `specs/OrvexVLCPlayerNativeComponent.ts` ↔ `ios/OrvexRN/Player/RCTOrvexVLCPlayer.mm`）。
-  2. 原生打开来源后递增 `_viewGeneration`，创建绑定当前会话的 `VLCMediaPlayer`，并挂载 `_videoView`、`OrvexDanmakuOverlayView`（位于画面之上、控件之下）、`_controlsContainer` 与 `OrvexNativePiPDrawable`。
-  3. 切换横屏全屏由 `RCTOrvexVLCPlayer+ControlsAndPresentation.mm`（`attachFullscreenContent` / `restoreContentToHost`）在同一宿主内迁移 `_videoView`、`_danmakuOverlayView` 与 `_controlsContainer` 到 `OrvexFullscreenViewController`；切集保持全屏宿主。
+  2. 原生打开来源后递增 `_viewGeneration`，创建绑定当前会话的 `VLCMediaPlayer`，挂载 `_videoView`、`OrvexDanmakuOverlayView`（位于画面之上、控件之下）、`_controlsContainer`、`OrvexPlaybackStatsHUDView`（非交互式悬浮 HUD，仅在开启且非画中画/投屏/选集时按 1 Hz 采样）与 `OrvexNativePiPDrawable`，并应用已保存的 `VLCAdjustFilter` 画面色彩配置（标准中性档关闭滤镜）。
+  3. 切换横屏全屏由 `RCTOrvexVLCPlayer+ControlsAndPresentation.mm`（`attachFullscreenContent` / `restoreContentToHost`）在同一宿主内迁移 `_videoView`、`_danmakuOverlayView`、`_controlsContainer` 与 `_statsHUDView` 到 `OrvexFullscreenViewController`；切集保持全屏宿主。
   4. 启用 `@orvex/settings/mini-player/v1` 时退出详情页将同一 `OrvexVLCPlayer` 宿主移至隐藏覆盖层并显示底部 `MiniPlayerCard`（订阅 `miniPlaybackStore`）；进入系统 PiP 由 `OrvexNativePiPDrawable`（`vlckit4-pip-subtitle-compositor.patch`）合成画面与字幕。
-- **状态与资源所有者**：会话态由 `sessionId` + `_viewGeneration` + `requestId` 守卫；屏幕原始亮度由原生 `RCTOrvexVLCPlayer` 保存与恢复；文件安全书签 scope 由当前原生播放会话持有。
-- **失败与取消**：过期会话/代次事件被原生和 JS 双向丢弃；进入迷你窗、PiP、选集或退后台时暂停手势与弹幕渲染并恢复亮度/临时倍速；显式关闭触发立即进度保存与释放播放器。
+- **状态与资源所有者**：会话态由 `sessionId` + `_viewGeneration` + `requestId` 守卫；屏幕原始亮度与按住对比原画态由原生 `RCTOrvexVLCPlayer` 保存与恢复；文件安全书签 scope 由当前原生播放会话持有。
+- **失败与取消**：过期会话/代次事件被原生和 JS 双向丢弃；进入迷你窗、PiP、选集或退后台时暂停手势、弹幕渲染与 HUD 采样计时器并恢复亮度/临时倍速；关闭设置弹层自动退出原画对比并恢复当前调色；Seek/暂停/缓冲/停播自动清零双窗口性能退化守卫；显式关闭触发立即进度保存与释放播放器。
 - **关联契约**：`contract.playback-session`、`contract.media-identity`、`contract.native-build`。
 - **现有验证**：`__tests__/nativePlaybackEnhancementsContract.test.js`、`__tests__/nativeSystemTabs` / `scripts/test-player-eof.py` / `scripts/test-system-pip-boundary.py` / `scripts/test-display-host.py`；多窗分屏与全格式真机旋转边界仍需持续验证。
 - **尚未确定的关系**：PGS/HDR 扩展字幕在小窗下的系统合成边界以现有声明范围为准。

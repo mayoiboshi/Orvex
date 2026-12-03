@@ -27,6 +27,8 @@ export function PlayerAdvancedSheet({
   danmakuAreaRatio,
   castActive,
   castDeviceName,
+  statsHudEnabled,
+  videoAdjustPreset,
   onQueueSelect,
   onOpenChildSheet,
   onOpenDanmakuSettings,
@@ -52,6 +54,8 @@ export function PlayerAdvancedSheet({
   danmakuAreaRatio?: number;
   castActive?: boolean;
   castDeviceName?: string;
+  statsHudEnabled?: boolean;
+  videoAdjustPreset?: string;
   onQueueSelect: (index: number) => void;
   onOpenChildSheet: (target: 'subtitles' | 'queue') => void;
   onOpenDanmakuSettings?: () => void;
@@ -339,6 +343,43 @@ export function PlayerAdvancedSheet({
             onPress={onOpenDanmakuSettings}
           />
         ) : null}
+      </View>
+      <Text style={[styles.settingLabel, {color: secondary}]}>画面色彩与诊断</Text>
+      <View testID="player-color-diagnostics-controls" style={styles.playerOptionRow}>
+        {(
+          [
+            {id: 'standard', label: '标准'},
+            {id: 'anime', label: '清透动漫'},
+            {id: 'cinema', label: '影院浓郁'},
+            {id: 'soft', label: '护眼柔光'},
+          ] as const
+        ).map(preset => (
+          <PlayerOption
+            key={preset.id}
+            label={preset.label}
+            selected={(videoAdjustPreset ?? 'standard') === preset.id}
+            disabled={!nativeGeneration}
+            foreground={foreground}
+            accent={accent}
+            onPress={() => onSendCommand('videoAdjustPreset', preset.id)}
+          />
+        ))}
+        <PlayerOption
+          label="精细调节 / 对比…"
+          selected={false}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('openVideoAdjust', '')}
+        />
+        <PlayerOption
+          label={statsHudEnabled ? '关闭信息 HUD' : '开启信息 HUD'}
+          selected={Boolean(statsHudEnabled)}
+          disabled={!nativeGeneration}
+          foreground={foreground}
+          accent={accent}
+          onPress={() => onSendCommand('statsHud', !statsHudEnabled)}
+        />
       </View>
       <Text style={[styles.settingLabel, {color: secondary}]}>DLNA 投屏</Text>
       <View testID="player-cast-controls" style={styles.playerOptionRow}>

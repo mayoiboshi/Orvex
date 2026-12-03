@@ -492,6 +492,7 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   _castLastRemoteDurationMs = MAX(0, _player.media.length.intValue);
   [self updateCastUIState];
   [self updateDanmakuVisibilityAndChrome];
+  [self updateStatsHUDVisibilityAndTimer];
 #if ORVEX_NATIVE_PIP_DRAWABLE
   [self refreshNativePiPButton];
 #endif
@@ -517,6 +518,7 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
         owner->_castActiveSubtitleURL = nil;
         [owner updateCastUIState];
         [owner updateDanmakuVisibilityAndChrome];
+        [owner updateStatsHUDVisibilityAndTimer];
 #if ORVEX_NATIVE_PIP_DRAWABLE
         [owner refreshNativePiPButton];
 #endif
@@ -541,6 +543,7 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   _castLastRemoteDurationMs = 0;
   [self updateCastUIState];
   [self updateDanmakuVisibilityAndChrome];
+  [self updateStatsHUDVisibilityAndTimer];
 #if ORVEX_NATIVE_PIP_DRAWABLE
   [self refreshNativePiPButton];
 #endif
@@ -621,6 +624,7 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
     }
   }
   [self updateDanmakuVisibilityAndChrome];
+  [self updateStatsHUDVisibilityAndTimer];
   [self syncDanmakuPlaybackForceSeek:YES];
 #if ORVEX_NATIVE_PIP_DRAWABLE
   [self refreshNativePiPButton];

@@ -137,6 +137,7 @@ using namespace facebook::react;
   if (durationMs <= 0) return;
   NSInteger clampedMs = MAX(0, MIN(durationMs - 500, targetMs));
   [self cancelPendingResumeForManualSeek];
+  [self notifyPerfGuardDiscontinuity];
 #if ORVEX_CANONICAL_ASS_SEEK
   if ([_canonicalASSSeek seekToMilliseconds:clampedMs allowOrdinaryFallback:YES] != OrvexCanonicalASSSeekRejected) {
     _resumeManualSubmittedAt = CACurrentMediaTime();

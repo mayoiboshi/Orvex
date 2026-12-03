@@ -46,6 +46,7 @@ describe('danmakuBridge', () => {
   it('updates fallback preferences, validates official vs proxy test rules, and clears cache', async () => {
     const initial = await getDanmakuState();
     expect(initial.enabled).toBe(true);
+    expect(initial.bottomToScroll).toBe(true);
     expect(summarizeDanmakuSettings(defaultDanmakuPreferences())).toBe('已开启 · 本地 XML');
 
     const failOfficial = await testDanmakuConnection({
@@ -67,12 +68,15 @@ describe('danmakuBridge', () => {
       appSecret: 'my_secret',
       blockRules: ['剧透'],
       chConvert: 1,
+      bottomToScroll: false,
     });
+    expect(updated.bottomToScroll).toBe(false);
     expect(summarizeDanmakuSettings(updated)).toBe('已开启 · 弹弹play · 1 屏蔽词');
 
     const cleared = await clearDanmakuCache();
     expect(cleared.cachedCount).toBe(0);
 
     expect(normalizeDanmakuState(null).apiBaseUrl).toBe(DEFAULT_DANMAKU_API_BASE_URL);
+    expect(normalizeDanmakuState(null).bottomToScroll).toBe(true);
   });
 });

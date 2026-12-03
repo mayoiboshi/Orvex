@@ -56,6 +56,7 @@ export function DanmakuSettingsModal({
 }: Props) {
   const [enabled, setEnabled] = useState(true);
   const [autoLoad, setAutoLoad] = useState(true);
+  const [bottomToScroll, setBottomToScroll] = useState(true);
   const [appId, setAppId] = useState('');
   const [appSecret, setAppSecret] = useState('');
   const [apiBaseUrl, setApiBaseUrl] = useState(DEFAULT_DANMAKU_API_BASE_URL);
@@ -80,6 +81,7 @@ export function DanmakuSettingsModal({
         if (!active) return;
         setEnabled(loaded.enabled);
         setAutoLoad(loaded.autoLoad);
+        setBottomToScroll(loaded.bottomToScroll);
         setAppId(loaded.appId);
         setAppSecret(loaded.appSecret);
         setApiBaseUrl(loaded.apiBaseUrl);
@@ -158,6 +160,7 @@ export function DanmakuSettingsModal({
       await updateDanmakuPreferences({
         enabled,
         autoLoad,
+        bottomToScroll,
         appId: appId.trim(),
         appSecret: appSecret.trim(),
         apiBaseUrl: validateDanmakuApiBaseUrl(apiBaseUrl),
@@ -226,6 +229,21 @@ export function DanmakuSettingsModal({
                   accessibilityLabel="开播自动匹配弹幕"
                   value={autoLoad}
                   onValueChange={setAutoLoad}
+                  trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
+                />
+              </View>
+              <View style={[styles.divider, {backgroundColor: borderColor}]} />
+              <View style={styles.switchRow}>
+                <View style={styles.switchCopy}>
+                  <Text style={[styles.fieldLabel, {color: foreground}]}>底部弹幕转滚动</Text>
+                  <Text style={[styles.caption, {color: secondary}]}>
+                    将底部固定弹幕转为滚动轨道，避免遮挡双语或外挂字幕
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="底部弹幕转滚动"
+                  value={bottomToScroll}
+                  onValueChange={setBottomToScroll}
                   trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
                 />
               </View>

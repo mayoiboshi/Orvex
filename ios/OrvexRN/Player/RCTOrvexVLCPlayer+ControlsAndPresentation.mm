@@ -389,8 +389,12 @@ using namespace facebook::react;
       // Keep the real document-picker action reachable, including after cancellation.
       _titleLabel.hidden = NO;
       _titleLabel.frame = CGRectMake(16, MAX(56, h / 2 - 32), MAX(0, w - 32), 28);
-      _pickGlass.hidden = NO;
-      _pickGlass.frame = CGRectMake(MAX(8, w / 2 - 22), MAX(88, h / 2 + 4), 44, 44);
+      if (_sourceOpeningPending) {
+        _pickGlass.hidden = YES;
+      } else {
+        _pickGlass.hidden = NO;
+        _pickGlass.frame = CGRectMake(MAX(8, w / 2 - 22), MAX(88, h / 2 + 4), 44, 44);
+      }
       for (UIView *view in @[_playGlass, _timeLabel, _timeline, _durationLabel, _fullscreenGlass, _portraitMoreGlass, _bottomScrimView]) view.hidden = YES;
     }
   }
@@ -401,6 +405,7 @@ using namespace facebook::react;
         _topScrimView, _bottomScrimView]) view.hidden = YES;
   }
   [self updateDanmakuVisibilityAndChrome];
+  [self updateStatsHUDVisibilityAndTimer];
   [self layoutSkipIntroButton];
   if (_isSeeking && !_controlsLocked && _episodePickerOverlay == nil) {
     [_controlsContainer bringSubviewToFront:_scrubPreviewView];
@@ -454,6 +459,7 @@ using namespace facebook::react;
   _nativePiPWasActive = active;
   [self refreshNativePiPButton];
   [self updateDanmakuVisibilityAndChrome];
+  [self updateStatsHUDVisibilityAndTimer];
   if (wasActive && !active) {
     [self resetTapTransportFeedback];
     [self cancelActiveGestureRestoringRate:NO];
@@ -708,6 +714,12 @@ using namespace facebook::react;
       _castRemoteOverlayView.frame = self.bounds;
       [self bringSubviewToFront:_castRemoteOverlayView];
     }
+    if (_statsHUDView != nil && !_statsHUDView.hidden) {
+      CGFloat hudW = MIN(308.0, MAX(230.0, CGRectGetWidth(self.bounds) - 24.0));
+      CGFloat hudY = MAX(60.0, self.safeAreaInsets.top + 60.0);
+      _statsHUDView.frame = CGRectMake(12.0, hudY, hudW, 92.0);
+      [self bringSubviewToFront:_statsHUDView];
+    }
     [self bringSubviewToFront:_controlsContainer];
     [self bringSubviewToFront:_portraitProgressTrack];
     if (_controlPopover != nil) [self bringSubviewToFront:_controlPopover];
@@ -850,13 +862,16 @@ using namespace facebook::react;
   [_danmakuOverlayView removeFromSuperview];
   [_castRemoteOverlayView removeFromSuperview];
   [_controlsContainer removeFromSuperview];
+  [_statsHUDView removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = NO;
   _danmakuOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
   _castRemoteOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = NO;
+  _statsHUDView.translatesAutoresizingMaskIntoConstraints = NO;
   [host addSubview:_videoView];
   if (_danmakuOverlayView != nil) [host addSubview:_danmakuOverlayView];
   if (_castRemoteOverlayView != nil) [host addSubview:_castRemoteOverlayView];
+  if (_statsHUDView != nil) [host addSubview:_statsHUDView];
   [host addSubview:_controlsContainer];
   UILayoutGuide *safeArea = host.safeAreaLayoutGuide;
   NSMutableArray<NSLayoutConstraint *> *constraints = [@[
@@ -885,10 +900,18 @@ using namespace facebook::react;
       [_castRemoteOverlayView.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
     ]];
   }
+  if (_statsHUDView != nil) {
+    [constraints addObjectsFromArray:@[
+      [_statsHUDView.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
+      [_statsHUDView.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:80.0],
+      [_statsHUDView.widthAnchor constraintEqualToConstant:308.0],
+    ]];
+  }
   _fullscreenConstraints = constraints;
   [NSLayoutConstraint activateConstraints:_fullscreenConstraints];
   [host bringSubviewToFront:_controlsContainer];
   [self syncDanmakuPlaybackForceSeek:NO];
+  [self updateStatsHUDVisibilityAndTimer];
   [host layoutIfNeeded];
   _videoView.transform = CGAffineTransformIdentity;
   [_videoView setNeedsLayout];
@@ -931,20 +954,26 @@ using namespace facebook::react;
   [_danmakuOverlayView removeFromSuperview];
   [_castRemoteOverlayView removeFromSuperview];
   [_controlsContainer removeFromSuperview];
+  [_statsHUDView removeFromSuperview];
   _videoView.translatesAutoresizingMaskIntoConstraints = YES;
   _danmakuOverlayView.translatesAutoresizingMaskIntoConstraints = YES;
   _castRemoteOverlayView.translatesAutoresizingMaskIntoConstraints = YES;
   _controlsContainer.translatesAutoresizingMaskIntoConstraints = YES;
+  _statsHUDView.translatesAutoresizingMaskIntoConstraints = YES;
   _videoView.transform = CGAffineTransformIdentity;
   _videoView.frame = self.bounds;
   _danmakuOverlayView.frame = self.bounds;
   _castRemoteOverlayView.frame = self.bounds;
   _controlsContainer.frame = self.bounds;
+  _statsHUDView.frame = CGRectMake(12.0, MAX(60.0, self.safeAreaInsets.top + 60.0),
+                                   MIN(308.0, MAX(230.0, CGRectGetWidth(self.bounds) - 24.0)), 92.0);
   [self addSubview:_videoView];
   if (_danmakuOverlayView != nil) [self addSubview:_danmakuOverlayView];
   if (_castRemoteOverlayView != nil) [self addSubview:_castRemoteOverlayView];
+  if (_statsHUDView != nil) [self addSubview:_statsHUDView];
   [self addSubview:_controlsContainer];
   [self syncDanmakuPlaybackForceSeek:NO];
+  [self updateStatsHUDVisibilityAndTimer];
   [self layoutVolumeFeedback];
   [self layoutSkipIntroButton];
   _videoView.userInteractionEnabled = YES;

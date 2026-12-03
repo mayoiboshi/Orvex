@@ -2,6 +2,13 @@
 
 本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。统一知识索引与各验证层级边界见 [docs/INDEX.md](../INDEX.md) 与 [TESTING.md](../TESTING.md)。
 
+## 2026-12-03：播放器 HUD、实时色彩、弹幕增强与原生设置视觉对齐（`feature/player-hud-color-danmaku-polish`）
+
+- **OpenSpec 归档**：已完成 `add-player-hud-color-danmaku-polish` 主规范同步与归档（[归档记录](../../openspec/changes/archive/2026-12-03-add-player-hud-color-danmaku-polish/tasks.md)），同步覆盖播放信息 HUD（1 Hz 脱敏采样与双窗口性能退化守卫）、`VLCAdjustFilter` 实时色彩预设/原画对比、弹幕静态预分轨防跳行、底部转滚动避让字幕、切集取消与瞬时重试、`OrvexSettings` Orvex Glass V2 视觉配色对齐，以及 `prepareForRecycle` 复用状态重置与异步打开占位修复。
+- **自动化验证**：`make check`（`tsc --noEmit` 0 错误、`eslint` 0 错误、Jest `106/106` 套件 / `567/567` 测项通过、`knowledge:check` 通过、`git diff --check` 通过）、`npx eslint . --max-warnings=0` 与 `openspec validate --all --strict --no-interactive` 全部通过。
+- **真机构建、签名与实测验收**：`OrvexRN-Production` Release 增量构建成功（`** BUILD SUCCEEDED **`）并通过 `codesign --verify --deep --strict` 校验；已无损覆盖安装至物理 `iPhone 17 Pro Max`（`00008150-001A1C441E38401C`）与 `iPad Pro 2022`（`00008112-001E68A9112A201E`），并于 2026-12-03 获用户真机实测验收确认通过。
+- **未验证边界**：HDR 10-bit 峰值亮度（EDR headroom）动态切换矩阵、长时播放高热状态节流退化样本，以及多第三方弹幕反代服务兼容矩阵仍属未验证范围（`Not Tested`）。
+
 ## 2026-12-02：当前主线验证导航（`main` @ `93b2b02`）
 
 - 自 2026-11-26 历史汇总之后，主线已通过 OpenSpec 归档合入 `danmaku-system`、`dlna-casting`（[归档记录](../../openspec/changes/archive/2026-12-01-add-dlna-casting/tasks.md)）、`add-resource-search-and-downloader`（[归档记录](../../openspec/changes/archive/2026-12-01-add-resource-search-and-downloader/tasks.md)）与 `upgrade-downloader-engine-parity`（[归档记录](../../openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md)）。

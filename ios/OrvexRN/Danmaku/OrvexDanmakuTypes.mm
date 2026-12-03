@@ -17,6 +17,7 @@ static NSString *const OrvexDanmakuKeyMaxOnScreen = @"orvex.danmaku.maxOnScreen"
 static NSString *const OrvexDanmakuKeyAllowScroll = @"orvex.danmaku.allowScroll";
 static NSString *const OrvexDanmakuKeyAllowTop = @"orvex.danmaku.allowTop";
 static NSString *const OrvexDanmakuKeyAllowBottom = @"orvex.danmaku.allowBottom";
+static NSString *const OrvexDanmakuKeyBottomToScroll = @"orvex.danmaku.bottomToScroll";
 static NSString *const OrvexDanmakuKeyAllowColor = @"orvex.danmaku.allowColor";
 static NSString *const OrvexDanmakuKeyChConvert = @"orvex.danmaku.chConvert";
 static NSString *const OrvexDanmakuKeyBlockRules = @"orvex.danmaku.blockRules";
@@ -95,6 +96,7 @@ NSString *OrvexDanmakuValidateHttpsBaseUrl(NSString *raw, NSString *fallback)
   prefs.allowScroll = YES;
   prefs.allowTop = YES;
   prefs.allowBottom = YES;
+  prefs.bottomToScroll = YES;
   prefs.allowColor = YES;
   prefs.chConvert = 1;
   prefs.blockRules = @[];
@@ -139,6 +141,9 @@ NSString *OrvexDanmakuValidateHttpsBaseUrl(NSString *raw, NSString *fallback)
   if ([defaults objectForKey:OrvexDanmakuKeyAllowBottom] != nil) {
     prefs.allowBottom = [defaults boolForKey:OrvexDanmakuKeyAllowBottom];
   }
+  if ([defaults objectForKey:OrvexDanmakuKeyBottomToScroll] != nil) {
+    prefs.bottomToScroll = [defaults boolForKey:OrvexDanmakuKeyBottomToScroll];
+  }
   if ([defaults objectForKey:OrvexDanmakuKeyAllowColor] != nil) {
     prefs.allowColor = [defaults boolForKey:OrvexDanmakuKeyAllowColor];
   }
@@ -177,6 +182,7 @@ NSString *OrvexDanmakuValidateHttpsBaseUrl(NSString *raw, NSString *fallback)
   if ([patch[@"allowScroll"] isKindOfClass:NSNumber.class]) self.allowScroll = [patch[@"allowScroll"] boolValue];
   if ([patch[@"allowTop"] isKindOfClass:NSNumber.class]) self.allowTop = [patch[@"allowTop"] boolValue];
   if ([patch[@"allowBottom"] isKindOfClass:NSNumber.class]) self.allowBottom = [patch[@"allowBottom"] boolValue];
+  if ([patch[@"bottomToScroll"] isKindOfClass:NSNumber.class]) self.bottomToScroll = [patch[@"bottomToScroll"] boolValue];
   if ([patch[@"allowColor"] isKindOfClass:NSNumber.class]) self.allowColor = [patch[@"allowColor"] boolValue];
   if ([patch[@"chConvert"] isKindOfClass:NSNumber.class]) {
     NSInteger c = [patch[@"chConvert"] integerValue];
@@ -209,6 +215,7 @@ NSString *OrvexDanmakuValidateHttpsBaseUrl(NSString *raw, NSString *fallback)
   [defaults setBool:self.allowScroll forKey:OrvexDanmakuKeyAllowScroll];
   [defaults setBool:self.allowTop forKey:OrvexDanmakuKeyAllowTop];
   [defaults setBool:self.allowBottom forKey:OrvexDanmakuKeyAllowBottom];
+  [defaults setBool:self.bottomToScroll forKey:OrvexDanmakuKeyBottomToScroll];
   [defaults setBool:self.allowColor forKey:OrvexDanmakuKeyAllowColor];
   [defaults setInteger:(self.chConvert == 0 || self.chConvert == 1 || self.chConvert == 2) ? self.chConvert : 1
                forKey:OrvexDanmakuKeyChConvert];
@@ -238,6 +245,7 @@ NSString *OrvexDanmakuValidateHttpsBaseUrl(NSString *raw, NSString *fallback)
     @"allowScroll": @(self.allowScroll),
     @"allowTop": @(self.allowTop),
     @"allowBottom": @(self.allowBottom),
+    @"bottomToScroll": @(self.bottomToScroll),
     @"allowColor": @(self.allowColor),
     @"chConvert": @(self.chConvert),
     @"blockRules": self.blockRules ?: @[],

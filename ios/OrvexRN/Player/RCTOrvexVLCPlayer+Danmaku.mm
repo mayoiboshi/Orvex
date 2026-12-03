@@ -57,6 +57,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
 
 - (void)teardownDanmaku
 {
+  [[OrvexDanmakuService sharedService] cancelActiveRequests];
   _danmakuLoadToken += 1;
   _danmakuLoading = NO;
   _danmakuTimeOffsetSec = 0;
@@ -109,6 +110,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
     return;
   }
 
+  [[OrvexDanmakuService sharedService] cancelActiveRequests];
   _danmakuLoadToken += 1;
   NSUInteger token = _danmakuLoadToken;
   NSUInteger generation = _viewGeneration;
@@ -277,6 +279,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
 - (void)importLocalDanmakuAtURL:(NSURL *)url
 {
   if (!url) return;
+  [[OrvexDanmakuService sharedService] cancelActiveRequests];
   _danmakuLoadToken += 1;
   NSUInteger token = _danmakuLoadToken;
   NSUInteger generation = _viewGeneration;
@@ -322,13 +325,21 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
     RCTOrvexVLCPlayer *owner = weakSelf;
     NSString *query = alert.textFields.firstObject.text ?: @"";
     if (!owner || query.length == 0) return;
+    [[OrvexDanmakuService sharedService] cancelActiveRequests];
+    owner->_danmakuLoadToken += 1;
+    NSUInteger token = owner->_danmakuLoadToken;
+    NSUInteger generation = owner->_viewGeneration;
+    NSString *session = [owner->_sessionId copy];
     owner->_danmakuLoading = YES;
     owner->_danmakuSourceSummary = @"正在搜索弹幕剧集…";
     if ([owner->_controlPopoverKind isEqualToString:@"danmakuPanel"]) [owner renderDanmakuPanel];
     [[OrvexDanmakuService sharedService] searchEpisodesWithQuery:query
                                                       completion:^(NSArray<OrvexDanmakuEpisodeCandidate *> *cands, NSString *err) {
       RCTOrvexVLCPlayer *strongOwner = weakSelf;
-      if (!strongOwner) return;
+      if (!strongOwner || strongOwner->_danmakuLoadToken != token ||
+          strongOwner->_viewGeneration != generation || ![strongOwner->_sessionId isEqualToString:session]) {
+        return;
+      }
       strongOwner->_danmakuLoading = NO;
       strongOwner->_danmakuCandidates = cands ?: @[];
       if (err != nil) strongOwner->_danmakuSourceSummary = err;
@@ -668,6 +679,26 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
     [scroll addSubview:offsetCard];
     y += 54.0;
 
+    // 7.5 Bottom-to-scroll subtitle protection card
+    UIView *btsCard = [[UIView alloc] initWithFrame:CGRectMake(12, y, innerW, 46)];
+    ApplyDanmakuCardStyle(btsCard, prefs.bottomToScroll, NO);
+    UILabel *btsLbl = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, innerW - 76, 46)];
+    btsLbl.text = @"底部转滚动（避让字幕）";
+    btsLbl.textColor = OrvexDanmakuPanelForeground(NO);
+    btsLbl.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightMedium];
+    [btsCard addSubview:btsLbl];
+    UISwitch *btsSw = [UISwitch new];
+    btsSw.on = prefs.bottomToScroll;
+    btsSw.center = CGPointMake(innerW - 36, 23);
+    [btsSw addAction:[UIAction actionWithHandler:^(__kindof UIAction *act) {
+      OrvexDanmakuPreferences *next = [OrvexDanmakuPreferences loadFromDefaults];
+      next.bottomToScroll = ((UISwitch *)act.sender).isOn;
+      [next saveToDefaultsAndNotify:YES];
+    }] forControlEvents:UIControlEventValueChanged];
+    [btsCard addSubview:btsSw];
+    [scroll addSubview:btsCard];
+    y += 54.0;
+
     // 8. Filter & Blocklist navigation card
     UIButton *fltBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     fltBtn.frame = CGRectMake(12, y, innerW, 46);
@@ -856,6 +887,11 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
         [cb addAction:[UIAction actionWithHandler:^(__kindof UIAction * __unused a) {
           RCTOrvexVLCPlayer *owner = weakSelf;
           if (!owner) return;
+          [[OrvexDanmakuService sharedService] cancelActiveRequests];
+          owner->_danmakuLoadToken += 1;
+          NSUInteger token = owner->_danmakuLoadToken;
+          NSUInteger generation = owner->_viewGeneration;
+          NSString *session = [owner->_sessionId copy];
           owner->_danmakuLoading = YES;
           owner->_danmakuSourceSummary = @"正在切换剧集弹幕…";
           [owner renderDanmakuPanel];
@@ -864,7 +900,10 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
                                                                cacheKey:nil
                                                              completion:^(OrvexDanmakuLoadResult *res, NSString *err) {
             RCTOrvexVLCPlayer *strongOwner = weakSelf;
-            if (!strongOwner) return;
+            if (!strongOwner || strongOwner->_danmakuLoadToken != token ||
+                strongOwner->_viewGeneration != generation || ![strongOwner->_sessionId isEqualToString:session]) {
+              return;
+            }
             strongOwner->_danmakuLoading = NO;
             if (res != nil) [strongOwner applyDanmakuLoadResult:res];
             else {

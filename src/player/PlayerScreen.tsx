@@ -129,6 +129,8 @@ export function PlayerPage({
   const [tracks, setTracks] = useState<PlayerTracksSnapshot | null>(null);
   const [controlCommand, setControlCommand] = useState('');
   const [controlStatus, setControlStatus] = useState('');
+  const [statsHudEnabled, setStatsHudEnabled] = useState(false);
+  const [videoAdjustPreset, setVideoAdjustPreset] = useState('standard');
   const aiSubtitles = useAISubtitleSettings();
   const subtitleScanSequence = useRef(0);
   const subtitleScanContext = useRef({sessionId: request?.sessionId, generation: nativeGeneration, visible: playerVisible});
@@ -809,6 +811,19 @@ export function PlayerPage({
         setControlStatus('正在打开 DLNA 设备选择列表');
       } else if (event.controlType === 'castDisconnect') {
         setControlStatus('已结束投屏并恢复本地播放');
+      } else if (event.controlType === 'statsHud') {
+        const nextHud = event.controlValue === 'true';
+        setStatsHudEnabled(nextHud);
+        setControlStatus(nextHud ? '已开启播放信息 HUD' : '已关闭播放信息 HUD');
+      } else if (event.controlType === 'videoAdjustPreset') {
+        const nextPreset = event.controlValue || 'standard';
+        setVideoAdjustPreset(nextPreset);
+        setControlStatus('已应用画面色彩预设');
+      } else if (event.controlType === 'videoAdjustReset') {
+        setVideoAdjustPreset('standard');
+        setControlStatus('已还原标准画面色彩');
+      } else if (event.controlType === 'openVideoAdjust') {
+        setControlStatus('已打开画面色彩与原画对比面板');
       } else {
         setControlStatus('VLC 已应用');
       }
@@ -909,10 +924,18 @@ export function PlayerPage({
                 danmakuAreaRatio={danmakuAreaRatio}
                 castActive={castState.active}
                 castDeviceName={castState.deviceName}
+                statsHudEnabled={statsHudEnabled}
+                videoAdjustPreset={videoAdjustPreset}
                 onQueueSelect={onQueueSelect}
                 onOpenChildSheet={openChildSheet}
                 onOpenDanmakuSettings={onOpenDanmakuSettings}
-                onSendCommand={sendCommand}
+                onSendCommand={(type, value) => {
+                  const ok = sendCommand(type, value);
+                  if (ok && type === 'openVideoAdjust' && portraitChrome) {
+                    setAdvancedControlsVisible(false);
+                  }
+                  return ok;
+                }}
                 onOutputVolumeChange={setOutputVolume}
                 onDisplayBrightnessChange={setDisplayBrightness}
                 onQueueDisplayLevelPreview={queueDisplayLevelPreview}

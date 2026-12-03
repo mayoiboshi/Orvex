@@ -29,7 +29,7 @@
 ### `capability.danmaku-system` — 120Hz 原生弹幕与热度曲线系统
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：定义基于 CADisplayLink 120Hz 渲染的原生弹幕覆盖层与时间轴密度热度曲线、同目录边车及弹弹play v2 / HTTPS 反代 7 天缓存、实时屏蔽过滤及跨态联动隐藏。
+- **用途与边界**：定义基于 CADisplayLink 120Hz 渲染的原生弹幕覆盖层与静态预分轨、底部转滚动避让字幕、热度曲线、同目录边车及弹弹play v2 / HTTPS 反代 7 天缓存与切集取消重试、实时屏蔽过滤及跨态联动隐藏。
 - **主说明入口**：[openspec/specs/danmaku-system/spec.md](../openspec/specs/danmaku-system/spec.md)
 - **关联条目**：`capability.video-playback`、`contract.playback-session`、`flow.playback-presentation`、`flow.cast-and-return`
 - **推荐阅读顺序**：
@@ -155,7 +155,7 @@
 ### `capability.video-playback` — 视频播放与系统画中画
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：定义基于定制 VLCKit 4.x 的会话隔离播放、双端横竖屏布局、原生触控手势、底部迷你播放器及 OrvexNativePiPDrawable 系统画中画，并与 DLNA 投屏交接进度。
+- **用途与边界**：定义基于定制 VLCKit 4.x 的会话隔离播放、双端横竖屏布局、原生触控手势、底部迷你播放器、OrvexNativePiPDrawable 系统画中画、脱敏播放统计 HUD（含双窗口性能守卫）与画面色彩对比调节，并与 DLNA 投屏交接进度。
 - **主说明入口**：[openspec/specs/video-playback/spec.md](../openspec/specs/video-playback/spec.md)
 - **关联条目**：`contract.playback-session`、`contract.native-build`、`contract.media-identity`、`flow.playback-presentation`、`flow.cast-and-return`
 - **推荐阅读顺序**：
@@ -165,9 +165,12 @@
   4. [specs/OrvexVLCPlayerNativeComponent.ts](../specs/OrvexVLCPlayerNativeComponent.ts)（`codegen` · literal:`OrvexVLCPlayer`）— 核对 Fabric 原生播放器组件 Props 与 PlaybackEvent 契约
   5. [ios/OrvexRN/Player/RCTOrvexVLCPlayer.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer.mm)（`code` · literal:`applyControlCommand:`）— 定位原生 VLC 会话创建、props 同步与控制命令分发
   6. [ios/OrvexRN/OrvexNativePiPDrawable.mm](../ios/OrvexRN/OrvexNativePiPDrawable.mm)（`code` · literal:`@implementation OrvexNativePiPDrawable`）— 定位正式系统画中画与画面字幕合成实现
-  7. [__tests__/nativePlaybackEnhancementsContract.test.js](../__tests__/nativePlaybackEnhancementsContract.test.js)（`test` · level=`source-contract`）— 校验播放器增强能力源码结构与工程注册
-  8. [scripts/test-player-eof.py](../scripts/test-player-eof.py)（`test` · level=`native-host`）— 在 macOS host 上编译并验证生产 EOF 与续播恢复控制流
-  9. [docs/verification/STATUS.md](./verification/STATUS.md)（`verification` · evidence=`recorded`）— 引用主线 VLCKit 4.x 与 PiP 集成验证记载
+  7. [ios/OrvexRN/Player/OrvexPlayerDiagnosticsAndColor.mm](../ios/OrvexRN/Player/OrvexPlayerDiagnosticsAndColor.mm)（`code` · literal:`OrvexApplyVideoAdjustToPlayer`）— 定位播放统计 HUD、双窗口性能退化守卫与 VLCAdjustFilter 色彩调节实现
+  8. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+DiagnosticsAndColor.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+DiagnosticsAndColor.mm)（`code` · literal:`renderVideoAdjustPopoverInScroll:`）— 定位 1 Hz HUD 采样调度与全屏调色/按住对比原画弹窗
+  9. [__tests__/nativePlaybackEnhancementsContract.test.js](../__tests__/nativePlaybackEnhancementsContract.test.js)（`test` · level=`source-contract`）— 校验播放器增强能力源码结构与工程注册
+  10. [__tests__/nativeDiagnosticsAndColorContract.test.js](../__tests__/nativeDiagnosticsAndColorContract.test.js)（`test` · level=`source-contract`）— 校验播放信息 HUD、双窗口守卫与按住对比原画源码契约
+  11. [scripts/test-player-eof.py](../scripts/test-player-eof.py)（`test` · level=`native-host`）— 在 macOS host 上编译并验证生产 EOF 与续播恢复控制流
+  12. [docs/verification/STATUS.md](./verification/STATUS.md)（`verification` · evidence=`recorded`）— 引用主线 VLCKit 4.x 与 PiP 集成验证记载
      - 验证范围：2026-11-26 主线集成、iPhone 17 Pro Max 局部真机验收记录；限制：多格式容器矩阵与 iPad 多窗旋转回归仍属持续验证范围
 
 ## 跨层契约（`contract.*`）

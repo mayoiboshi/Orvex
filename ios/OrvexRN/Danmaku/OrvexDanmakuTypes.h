@@ -31,6 +31,7 @@ extern NSString *const OrvexDanmakuDefaultApiBaseURL;
 @property (nonatomic, assign) BOOL allowScroll;
 @property (nonatomic, assign) BOOL allowTop;
 @property (nonatomic, assign) BOOL allowBottom;
+@property (nonatomic, assign) BOOL bottomToScroll;
 @property (nonatomic, assign) BOOL allowColor;
 @property (nonatomic, assign) NSInteger chConvert;
 @property (nonatomic, copy) NSArray<NSString *> *blockRules;
