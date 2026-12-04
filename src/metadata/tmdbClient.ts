@@ -141,6 +141,30 @@ function pickContentRating(ratingsRaw: unknown): string {
   return preferred?.rating ?? '';
 }
 
+function pickMovieContentRating(releaseDatesRaw: unknown): string {
+  const container = asObject(releaseDatesRaw);
+  if (!container || !Array.isArray(container.results)) return '';
+  const entries: Array<{country: string; rating: string}> = [];
+  for (const item of container.results) {
+    const row = asObject(item);
+    if (!row || !Array.isArray(row.release_dates)) continue;
+    const country = asString(row.iso_3166_1, 8).toUpperCase();
+    for (const rel of row.release_dates) {
+      const relObj = asObject(rel);
+      const cert = asString(relObj?.certification, 32);
+      if (cert) {
+        entries.push({country, rating: cert});
+        break;
+      }
+    }
+  }
+  const preferred =
+    entries.find(entry => entry.country === 'US') ??
+    entries.find(entry => entry.country === 'JP') ??
+    entries[0];
+  return preferred?.rating ?? '';
+}
+
 function extractCast(raw: Record<string, unknown>, imageBaseUrl: string): TmdbCastMember[] {
   const aggregate = asObject(raw.aggregate_credits);
   const regular = asObject(raw.credits);
@@ -312,6 +336,124 @@ export class TmdbClient {
       clearlogoUrl: pickClearlogoUrl(obj.images, this.imageBaseUrl),
       imdbId,
       seasons,
+      episodesBySeason: {},
+      cast: extractCast(obj, this.imageBaseUrl),
+      ratings: {
+        ...(score !== null ? {tmdb: {score, ...(voteCount !== undefined ? {voteCount} : {})}} : {}),
+        fetchedAtMs: nowMs,
+      },
+      fetchedAtMs: nowMs,
+    };
+  }
+
+  async searchMovie(
+    query: string,
+    options: RequestOptions & {year?: number} = {},
+  ): Promise<TmdbSearchResult[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    const params: Record<string, string> = {
+      query: trimmed,
+      language: options.language ?? 'zh-CN',
+      include_adult: 'false',
+    };
+    if (options.year !== undefined && Number.isSafeInteger(options.year) && options.year > 1900) {
+      params.primary_release_year = String(options.year);
+    }
+    const raw = await this.requestJson('/3/search/movie', params, options.signal);
+    const obj = asObject(raw);
+    if (!obj || !Array.isArray(obj.results)) {
+      throw new TmdbApiError('TMDB 电影搜索响应格式无效。', 'invalidResponse');
+    }
+    const items: TmdbSearchResult[] = [];
+    for (const rowRaw of obj.results) {
+      const row = asObject(rowRaw);
+      if (!row) continue;
+      const id = asPositiveInt(row.id);
+      const title = asString(row.title, 500);
+      if (id === null || !title) continue;
+      const originalLanguage = asString(row.original_language, 16).toLowerCase();
+      items.push({
+        id,
+        mediaType: 'movie',
+        name: title,
+        originalName: asString(row.original_title, 500),
+        firstAirDate: asString(row.release_date, 32),
+        overview: asString(row.overview, 2000),
+        posterUrl: buildTmdbImageUrl(row.poster_path, 'w500', this.imageBaseUrl),
+        backdropUrl: buildTmdbImageUrl(row.backdrop_path, 'w780', this.imageBaseUrl),
+        voteAverage: normalizeScore(row.vote_average),
+        originCountries: originalLanguage === 'ja' ? ['JP'] : [],
+      });
+    }
+    return items;
+  }
+
+  async getMovieDetail(
+    tmdbId: number,
+    options: RequestOptions = {},
+  ): Promise<TmdbWorkEnrichment> {
+    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) {
+      throw new TmdbApiError('TMDB 电影 ID 无效。', 'invalidResponse');
+    }
+    const raw = await this.requestJson(
+      `/3/movie/${tmdbId}`,
+      {
+        language: options.language ?? 'zh-CN',
+        append_to_response: 'images,release_dates,credits,external_ids',
+        include_image_language: 'zh,ja,en,null',
+      },
+      options.signal,
+    );
+    const obj = asObject(raw);
+    if (!obj || asPositiveInt(obj.id) !== tmdbId) {
+      throw new TmdbApiError('TMDB 返回的电影详情无效。', 'invalidResponse');
+    }
+    const title = asString(obj.title, 500) || asString(obj.original_title, 500);
+    if (!title) {
+      throw new TmdbApiError('TMDB 电影缺少标题字段。', 'invalidResponse');
+    }
+    const genres = Array.isArray(obj.genres)
+      ? obj.genres
+          .map(asObject)
+          .filter((row): row is Record<string, unknown> => row !== null)
+          .map(row => asString(row.name, 64))
+          .filter(Boolean)
+      : [];
+    const prodCountries = Array.isArray(obj.production_countries)
+      ? obj.production_countries
+          .map(asObject)
+          .filter((row): row is Record<string, unknown> => row !== null)
+          .map(row => asString(row.iso_3166_1, 8).toUpperCase())
+          .filter(Boolean)
+      : [];
+    const originCountries = Array.isArray(obj.origin_country)
+      ? obj.origin_country.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+      : prodCountries;
+    const externalIds = asObject(obj.external_ids);
+    const imdbRaw = asString(externalIds?.imdb_id, 32);
+    const imdbId = /^tt\d+$/.test(imdbRaw) ? imdbRaw : null;
+    const score = normalizeScore(obj.vote_average);
+    const voteCount = asNonNegativeInt(obj.vote_count) ?? undefined;
+    const nowMs = Date.now();
+
+    return {
+      tmdbId,
+      mediaType: 'movie',
+      title,
+      originalTitle: asString(obj.original_title, 500),
+      overview: asString(obj.overview, 5000),
+      firstAirDate: asString(obj.release_date, 32),
+      originCountries,
+      genres,
+      contentRating: pickMovieContentRating(obj.release_dates),
+      totalEpisodes: null,
+      episodeRuntimeMinutes: asPositiveInt(obj.runtime),
+      posterUrl: buildTmdbImageUrl(obj.poster_path, 'w500', this.imageBaseUrl),
+      backdropUrl: buildTmdbImageUrl(obj.backdrop_path, 'w1280', this.imageBaseUrl),
+      clearlogoUrl: pickClearlogoUrl(obj.images, this.imageBaseUrl),
+      imdbId,
+      seasons: [],
       episodesBySeason: {},
       cast: extractCast(obj, this.imageBaseUrl),
       ratings: {

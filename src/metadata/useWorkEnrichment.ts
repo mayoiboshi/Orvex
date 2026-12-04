@@ -21,6 +21,10 @@ import type {ExternalRatings, TmdbWorkEnrichment} from './tmdbModels';
 const BANGUMI_EPISODES_CACHE_LIMIT = 50;
 const bangumiEpisodesMemoryCache = new Map<number, AnimeEpisode[]>();
 
+function isMovieWork(episodeBased: boolean, subjectPlatform?: string): boolean {
+  return !episodeBased || /剧场版|电影|movie/i.test(subjectPlatform ?? '');
+}
+
 function extractSubjectYear(date: string | undefined): number | undefined {
   if (!date) return undefined;
   const match = /^(\d{4})/.exec(date.trim());
@@ -127,7 +131,7 @@ export function useWorkEnrichment(
 
       // Skip network if fresh cache exists and already has the requested season (unless refreshing).
       if (cached && !forceRefresh) {
-        if (cached.episodesBySeason[activeSeason]) {
+        if (cached.mediaType === 'movie' || cached.episodesBySeason[activeSeason]) {
           setLoading(false);
           setError('');
           return;
@@ -174,29 +178,45 @@ export function useWorkEnrichment(
         });
         const searchTitle = (work.subject?.nameCn || work.subject?.name || work.title).trim();
         const year = extractSubjectYear(work.subject?.date);
-        let candidates = await client.searchTv(searchTitle, {
-          year,
-          signal: controller.signal,
-        });
-        if (candidates.length === 0 && year !== undefined) {
-          candidates = await client.searchTv(searchTitle, {signal: controller.signal});
-        }
-        if (candidates.length === 0 && work.subject?.name && work.subject.name !== searchTitle) {
-          candidates = await client.searchTv(work.subject.name, {signal: controller.signal});
+        const preferMovie = isMovieWork(work.episodeBased, work.subject?.platform);
+
+        const searchByKind = async (kind: 'tv' | 'movie') => {
+          const runSearch = kind === 'movie'
+            ? client.searchMovie.bind(client)
+            : client.searchTv.bind(client);
+          let rows = await runSearch(searchTitle, {year, signal: controller.signal});
+          if (rows.length === 0 && year !== undefined) {
+            rows = await runSearch(searchTitle, {signal: controller.signal});
+          }
+          if (rows.length === 0 && work.subject?.name && work.subject.name !== searchTitle) {
+            rows = await runSearch(work.subject.name, {signal: controller.signal});
+          }
+          return rows;
+        };
+
+        let resolvedType: 'tv' | 'movie' = preferMovie ? 'movie' : 'tv';
+        let candidates = await searchByKind(resolvedType);
+        if (candidates.length === 0) {
+          resolvedType = preferMovie ? 'tv' : 'movie';
+          candidates = await searchByKind(resolvedType);
         }
         const match = pickBestTvMatch(searchTitle, candidates, year);
         if (!match) {
-          if (active) setError('TMDB 未找到匹配剧集。');
+          if (active) setError(preferMovie ? 'TMDB 未找到匹配电影。' : 'TMDB 未找到匹配剧集。');
           return;
         }
-        const detail = await client.getTvDetail(match.id, {signal: controller.signal});
-        const seasonEpisodes = await client
-          .getTvSeason(match.id, activeSeason, {signal: controller.signal})
-          .catch(() => []);
+        const detail = resolvedType === 'movie'
+          ? await client.getMovieDetail(match.id, {signal: controller.signal})
+          : await client.getTvDetail(match.id, {signal: controller.signal});
+        const seasonEpisodes = resolvedType === 'tv'
+          ? await client
+              .getTvSeason(match.id, activeSeason, {signal: controller.signal})
+              .catch(() => [])
+          : [];
         const ratings = await fetchExternalRatings({
           tmdbId: detail.tmdbId,
           imdbId: detail.imdbId,
-          mediaType: 'tv',
+          mediaType: resolvedType,
           tmdbScore: detail.ratings.tmdb?.score,
           tmdbVoteCount: detail.ratings.tmdb?.voteCount,
           bangumiScore: work.subject?.score,
@@ -206,14 +226,19 @@ export function useWorkEnrichment(
           signal: controller.signal,
         });
         if (!active) return;
-        const enriched: TmdbWorkEnrichment = {
-          ...detail,
-          episodesBySeason: {
-            ...detail.episodesBySeason,
-            [activeSeason]: seasonEpisodes,
-          },
-          ratings,
-        };
+        const enriched: TmdbWorkEnrichment = resolvedType === 'movie'
+          ? {
+              ...detail,
+              ratings,
+            }
+          : {
+              ...detail,
+              episodesBySeason: {
+                ...detail.episodesBySeason,
+                [activeSeason]: seasonEpisodes,
+              },
+              ratings,
+            };
         setEnrichment(enriched);
         await saveWorkEnrichmentCache(work.key, enriched);
       } catch (err) {
@@ -235,10 +260,12 @@ export function useWorkEnrichment(
     providerSettings,
     refreshNonce,
     settingsLoaded,
+    work.episodeBased,
     work.key,
     work.subject?.date,
     work.subject?.name,
     work.subject?.nameCn,
+    work.subject?.platform,
     work.subject?.rank,
     work.subject?.score,
     work.title,

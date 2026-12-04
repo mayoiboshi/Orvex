@@ -1,9 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {orvexDarkPalette, orvexLightPalette, orvexRadius} from '../ui/designTokens';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +33,20 @@ type Props = {
   onClose: () => void;
 };
 
+const PAGE_SIZE = 3;
+const METADATA_TOAST_MS = 3200;
+
+type MetadataToast = {id: number; title: string; detail: string};
+
+function buildCandidatePageCache(items: AnimeSubject[], startPage = 0): Record<number, AnimeSubject[]> {
+  if (items.length === 0) return {};
+  const cache: Record<number, AnimeSubject[]> = {};
+  for (let i = 0; i < items.length; i += PAGE_SIZE) {
+    cache[startPage + Math.floor(i / PAGE_SIZE)] = items.slice(i, i + PAGE_SIZE);
+  }
+  return cache;
+}
+
 export function AnimeMetadataSheet({visible, media, records, controller, dark, foreground, secondary, accent, onClose}: Props) {
   const insets = useSafeAreaInsets();
   const request = useRef<AbortController | null>(null);
@@ -45,16 +61,36 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   openContentRef.current = {query: initialQuery, candidates: existing?.candidates ?? []};
   const [query, setQuery] = useState(initialQuery);
   const [manualId, setManualId] = useState('');
-  const [results, setResults] = useState<AnimeSubject[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
-  const [nextOffset, setNextOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
+  const [pageCache, setPageCache] = useState<Record<number, AnimeSubject[]>>(() =>
+    buildCandidatePageCache(openContentRef.current.candidates),
+  );
+  const [pageIndex, setPageIndex] = useState(0);
+  const [total, setTotal] = useState<number | null>(() =>
+    openContentRef.current.candidates.length > 0 ? openContentRef.current.candidates.length : null,
+  );
+  const [exhaustedAtEnd, setExhaustedAtEnd] = useState(false);
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [toast, setToast] = useState<MetadataToast | null>(null);
+  const toastSeq = useRef(0);
   const [posterFailures, setPosterFailures] = useState<Record<number, boolean>>({});
+
+  function showToast(title: string, detail: string) {
+    toastSeq.current += 1;
+    setToast({id: toastSeq.current, title, detail});
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const announcement = toast.detail ? `${toast.title}。${toast.detail}` : toast.title;
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(announcement);
+    const timer = setTimeout(() => {
+      setToast(current => (current?.id === toast.id ? null : current));
+    }, METADATA_TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     sheetEpoch.current += 1;
@@ -62,16 +98,17 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     request.current?.abort();
     request.current = null;
     setBusy(false);
-    setLoadingMore(false);
+    setLoadingPage(false);
     queryRevision.current += 1;
+    const initialCandidates = openContentRef.current.candidates;
     setQuery(openContentRef.current.query);
-    setResults(openContentRef.current.candidates);
-    setTotal(null);
-    setNextOffset(0);
-    setHasMore(false);
+    setPageCache(buildCandidatePageCache(initialCandidates));
+    setPageIndex(0);
+    setTotal(initialCandidates.length > 0 ? initialCandidates.length : null);
+    setExhaustedAtEnd(false);
     setSearched(false);
     setError('');
-    setNotice('');
+    setToast(null);
     setManualId('');
     return () => {
       request.current?.abort();
@@ -89,11 +126,11 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   function changeQuery(value: string) {
     queryRevision.current += 1;
     setQuery(value);
-    setResults([]);
+    setPageCache({});
+    setPageIndex(0);
     setTotal(null);
-    setNextOffset(0);
-    setHasMore(false);
-    setLoadingMore(false);
+    setExhaustedAtEnd(false);
+    setLoadingPage(false);
     setSearched(false);
     setError('');
   }
@@ -103,22 +140,27 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     if (title.length < 2) { setError('请输入至少两个字符的作品标题。'); return; }
     const active = beginRequest();
     const revision = queryRevision.current;
-    setBusy(true); setLoadingMore(false); setError(''); setNotice('');
+    setBusy(true); setLoadingPage(false); setError(''); setToast(null);
+    setExhaustedAtEnd(false);
     setSearched(true);
     try {
       const hasPagedSearch = typeof controller.searchSubjectsPage === 'function';
-      const page = hasPagedSearch
-        ? await controller.searchSubjectsPage(title, {limit: 20, offset: 0}, active.signal)
-        : {total: null, limit: 20, offset: 0, data: await controller.searchSubjects(title, active.signal)};
-      if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) {
-        setResults(page.data);
-        setTotal(page.total);
-        setNextOffset(page.offset + page.data.length);
-        setHasMore(
-          hasPagedSearch &&
-          page.data.length > 0 &&
-          (page.total !== null ? page.offset + page.data.length < page.total : page.data.length >= page.limit),
-        );
+      if (hasPagedSearch) {
+        const page = await controller.searchSubjectsPage!(title, {limit: PAGE_SIZE, offset: 0}, active.signal);
+        if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) {
+          setPageCache(buildCandidatePageCache(page.data));
+          setPageIndex(0);
+          setTotal(page.total);
+          setExhaustedAtEnd(page.data.length < PAGE_SIZE || (page.data.length % PAGE_SIZE) !== 0);
+        }
+      } else {
+        const items = await controller.searchSubjects(title, active.signal);
+        if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) {
+          setPageCache(buildCandidatePageCache(items));
+          setPageIndex(0);
+          setTotal(items.length);
+          setExhaustedAtEnd(true);
+        }
       }
     } catch (value) {
       if (!active.signal.aborted && request.current === active && queryRevision.current === revision) setError(value instanceof Error ? value.message : '搜索失败，请重试。');
@@ -127,39 +169,48 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     }
   }
 
-  async function loadMore() {
+  async function goToPage(targetPage: number) {
+    if (targetPage < 0 || busy || loadingPage) return;
+    if (pageCache[targetPage]) {
+      setPageIndex(targetPage);
+      setError('');
+      return;
+    }
     const title = query.trim();
-    if (title.length < 2 || busy || loadingMore || !hasMore || typeof controller.searchSubjectsPage !== 'function') return;
+    if (title.length < 2 || typeof controller.searchSubjectsPage !== 'function') return;
     const active = beginRequest();
     const revision = queryRevision.current;
-    setLoadingMore(true); setError('');
+    setLoadingPage(true); setError('');
     try {
-      const page = await controller.searchSubjectsPage(title, {limit: 20, offset: nextOffset}, active.signal);
+      const page = await controller.searchSubjectsPage(
+        title,
+        {limit: PAGE_SIZE, offset: targetPage * PAGE_SIZE},
+        active.signal,
+      );
       if (!active.signal.aborted && request.current === active && queryRevision.current === revision && query.trim() === title) {
-        setResults(current => {
-          const seen = new Set(current.map(item => item.id));
-          return [...current, ...page.data.filter(item => !seen.has(item.id))];
-        });
-        setTotal(page.total);
-        setNextOffset(page.offset + page.data.length);
-        setHasMore(
-          page.data.length > 0 &&
-          (page.total !== null ? page.offset + page.data.length < page.total : page.data.length >= page.limit),
-        );
+        if (page.data.length === 0) {
+          setTotal(currentTotal => currentTotal ?? targetPage * PAGE_SIZE);
+          setExhaustedAtEnd(true);
+          return;
+        }
+        setPageCache(current => ({...current, ...buildCandidatePageCache(page.data, targetPage)}));
+        setPageIndex(targetPage);
+        if (page.total !== null) setTotal(page.total);
+        setExhaustedAtEnd(page.data.length < PAGE_SIZE || (page.data.length % PAGE_SIZE) !== 0);
       }
     } catch (value) {
       if (!active.signal.aborted && request.current === active && queryRevision.current === revision) {
-        setError(value instanceof Error ? value.message : '加载更多失败，请重试。');
+        setError(value instanceof Error ? value.message : '翻页加载失败，请重试。');
       }
     } finally {
-      if (request.current === active) { request.current = null; setLoadingMore(false); }
+      if (request.current === active) { request.current = null; setLoadingPage(false); }
     }
   }
 
   async function choose(subject: AnimeSubject) {
     const epoch = sheetEpoch.current;
     const active = beginRequest();
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true); setError(''); setToast(null);
     try {
       const full = await controller.getSubject(subject.id, active.signal);
       if (active.signal.aborted || epoch !== sheetEpoch.current) return;
@@ -174,9 +225,10 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   async function confirmSubject(subject: AnimeSubject, epoch = sheetEpoch.current) {
     const result = await controller.confirmMany(media.map(item => item.id), subject);
     if (epoch !== sheetEpoch.current) return;
-    setNotice(result.preservedManualCount > 0
+    const detail = result.preservedManualCount > 0
       ? `已关联 ${result.appliedCount} 个视频；${result.preservedManualCount} 个已有单独人工选择的视频保持原关联。`
-      : `已将 ${result.appliedCount} 个视频关联到此作品。`);
+      : `已将 ${result.appliedCount} 个视频关联到此作品。`;
+    showToast(`已关联：${subject.nameCn || subject.name}`, detail);
   }
 
   async function lookupManualId() {
@@ -204,9 +256,10 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     try {
       const result = await controller.ignoreMany(media.map(item => item.id));
       if (epoch !== sheetEpoch.current) return;
-      setNotice(result.preservedManualCount > 0
+      const detail = result.preservedManualCount > 0
         ? `已取消 ${result.appliedCount} 个视频的关联；${result.preservedManualCount} 个已有单独人工选择的视频保持不变。`
-        : `已取消 ${result.appliedCount} 个视频的作品关联。`);
+        : `已取消 ${result.appliedCount} 个视频的作品关联。`;
+      showToast('已取消关联', detail);
     } catch (value) {
       if (epoch === sheetEpoch.current) setError(value instanceof Error ? value.message : '保存失败，关联未更改。');
     } finally {
@@ -226,6 +279,16 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     queued: '等待自动匹配', matched: '已关联 Bangumi 作品', needsReview: '需要确认候选',
     notFound: '未找到精确匹配', failed: '上次读取失败', ignored: '已忽略自动匹配',
   };
+  const currentResults = pageCache[pageIndex] ?? [];
+  const matchedSubjectId = existing?.status === 'matched' ? existing.subject?.id ?? null : null;
+  const totalPages = total !== null && total > 0 ? Math.max(1, Math.ceil(total / PAGE_SIZE)) : null;
+  const hasPrev = pageIndex > 0;
+  const hasNext = Boolean(pageCache[pageIndex + 1]) || (
+    totalPages !== null
+      ? pageIndex + 1 < totalPages
+      : !exhaustedAtEnd && currentResults.length >= PAGE_SIZE
+  );
+  const showPagination = currentResults.length > 0 && (hasPrev || hasNext);
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" visible={visible} onRequestClose={onClose}>
@@ -248,77 +311,152 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
           {existing ? (
             <View style={styles.card}>
               <Text style={[styles.copyStrong, {color: foreground}]}>{statusText[existing.status]}</Text>
-              {existing.subject ? <Text style={[styles.copy, {color: secondary}]}>{existing.subject.nameCn || existing.subject.name} · Bangumi ID {existing.subject.id}</Text> : null}
+              {existing.subject ? <Text numberOfLines={2} style={[styles.copy, {color: secondary}]}>{existing.subject.nameCn || existing.subject.name} · Bangumi ID {existing.subject.id}</Text> : null}
               {existing.error ? <Text style={[styles.copy, {color: secondary}]}>{existing.error}</Text> : null}
-              {existing.status === 'matched' ? <Text style={[styles.copy, {color: secondary}]}>匹配有误？搜索其他作品可更换关联。</Text> : null}
+              {existing.status === 'matched' ? <Text style={[styles.caption, {color: secondary}]}>匹配有误？可在下方按标题搜索或直接输入 Bangumi ID 更换关联。</Text> : null}
               {(existing.status === 'failed' || existing.status === 'notFound') && media.length === 1 ? <Pressable accessibilityRole="button" accessibilityLabel="重试此视频的自动匹配" onPress={retryCurrent} style={styles.retry}><Text style={[styles.copyStrong, {color: accent}]}>重试匹配</Text></Pressable> : null}
             </View>
           ) : null}
-          <Text style={[styles.section, {color: foreground}]}>按整理后的标题搜索</Text>
-          <View style={styles.searchRow}>
-            <TextInput accessibilityLabel="Bangumi 作品标题" value={query} onChangeText={changeQuery} placeholder="中文名 / 原名 / 别名" placeholderTextColor={secondary} returnKeyType="search" onSubmitEditing={search} style={[styles.input, {color: foreground}, dark ? styles.inputDark : styles.inputLight]} />
-            <Pressable accessibilityRole="button" accessibilityLabel="搜索 Bangumi" disabled={busy} onPress={search} style={[styles.searchButton, {backgroundColor: accent}]}>
-              <Text style={styles.searchButtonText}>搜索</Text>
-            </Pressable>
+          <View style={styles.searchGroup}>
+            <Text style={[styles.section, {color: foreground}]}>标题搜索 / Bangumi ID</Text>
+            <View style={styles.searchRow}>
+              <TextInput
+                accessibilityLabel="Bangumi 作品标题"
+                value={query}
+                onChangeText={changeQuery}
+                placeholder="中文名 / 原名 / 别名"
+                placeholderTextColor={secondary}
+                returnKeyType="search"
+                onSubmitEditing={search}
+                style={[styles.input, {color: foreground}, dark ? styles.inputDark : styles.inputLight]}
+              />
+              <Pressable accessibilityRole="button" accessibilityLabel="搜索 Bangumi" disabled={busy || loadingPage} onPress={search} style={[styles.searchButton, {backgroundColor: accent}]}>
+                <Text style={styles.searchButtonText}>搜索</Text>
+              </Pressable>
+            </View>
+            <View style={styles.searchRow}>
+              <TextInput
+                accessibilityLabel="Bangumi subject ID"
+                value={manualId}
+                onChangeText={setManualId}
+                keyboardType="number-pad"
+                returnKeyType="go"
+                onSubmitEditing={lookupManualId}
+                placeholder="直接输入 Bangumi ID（例如 473832）"
+                placeholderTextColor={secondary}
+                style={[styles.input, {color: foreground}, dark ? styles.inputDark : styles.inputLight]}
+              />
+              <Pressable accessibilityRole="button" accessibilityLabel="读取 subject ID" disabled={busy || loadingPage} onPress={lookupManualId} style={[styles.searchButton, styles.secondarySearchButton, dark ? styles.inputDark : styles.inputLight]}>
+                <Text style={[styles.secondarySearchButtonText, {color: accent}]}>读取</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.caption, {color: secondary}]}>仅查询整理后的片名或 ID，不上传视频、字幕或文件路径。</Text>
           </View>
-          <Text style={[styles.copy, {color: secondary}]}>仅查询整理后的片名，不上传视频、字幕或文件路径。</Text>
           {busy ? <ActivityIndicator accessibilityLabel="正在读取 Bangumi 资料" color={accent} style={styles.spinner} /> : null}
           {error ? <Text accessibilityRole="alert" style={[styles.error, dark ? styles.errorDark : styles.errorLight]}>{error}</Text> : null}
-          {notice ? <Text style={[styles.copy, {color: secondary}]}>{notice}</Text> : null}
-          {results.map(subject => {
+          {currentResults.map(subject => {
             const posterUri = allowedBangumiPosterUrl(subject.posterUrl);
+            const isMatched = matchedSubjectId === subject.id;
             return (
-              <Pressable key={subject.id} accessibilityRole="button" accessibilityLabel={`选择 ${subject.nameCn || subject.name}`} disabled={busy} onPress={() => choose(subject)} style={[styles.candidate, dark ? styles.candidateDark : styles.candidateLight]}>
-                {posterUri && !posterFailures[subject.id] ? <Image source={{uri: posterUri}} onError={() => setPosterFailures(current => ({...current, [subject.id]: true}))} style={styles.posterImage} /> : <View style={[styles.posterFrame, styles.placeholder, dark ? styles.placeholderDark : styles.placeholderLight]}><Text style={{color: secondary}}>无海报</Text></View>}
+              <Pressable key={subject.id} accessibilityRole="button" accessibilityLabel={`选择 ${subject.nameCn || subject.name}`} accessibilityState={{selected: isMatched}} disabled={busy || loadingPage} onPress={() => choose(subject)} style={[styles.candidate, dark ? styles.candidateDark : styles.candidateLight, isMatched ? [styles.candidateMatched, {borderColor: accent}] : null]}>
+                {posterUri && !posterFailures[subject.id] ? <Image source={{uri: posterUri}} onError={() => setPosterFailures(current => ({...current, [subject.id]: true}))} style={styles.posterImage} /> : <View style={[styles.posterFrame, styles.placeholder, dark ? styles.placeholderDark : styles.placeholderLight]}><Text style={[styles.caption, {color: secondary}]}>无海报</Text></View>}
                 <View style={styles.candidateCopy}>
-                  <Text style={[styles.copyStrong, {color: foreground}]}>{subject.nameCn || subject.name}</Text>
-                  {subject.nameCn && subject.nameCn !== subject.name ? <Text style={[styles.copy, {color: secondary}]}>{subject.name}</Text> : null}
-                  <Text style={[styles.copy, {color: secondary}]}>{[subject.platform, subject.date, subject.totalEpisodes ? `${subject.totalEpisodes} 集` : '集数未知'].filter(Boolean).join(' · ')}</Text>
-                  <Text style={[styles.copy, {color: secondary}]}>Bangumi · ID {subject.id}</Text>
+                  <Text numberOfLines={1} style={[styles.copyStrong, {color: foreground}]}>{subject.nameCn || subject.name}</Text>
+                  {subject.nameCn && subject.nameCn !== subject.name ? <Text numberOfLines={1} style={[styles.caption, {color: secondary}]}>{subject.name}</Text> : null}
+                  <Text numberOfLines={1} style={[styles.caption, {color: secondary}]}>{[subject.platform, subject.date, subject.totalEpisodes ? `${subject.totalEpisodes} 集` : '集数未知'].filter(Boolean).join(' · ')}</Text>
+                  <Text numberOfLines={1} style={[styles.caption, {color: secondary}]}>Bangumi · ID {subject.id}</Text>
                 </View>
+                {isMatched ? (
+                  <View accessibilityLabel={`当前已关联 ${subject.nameCn || subject.name}`} style={[styles.matchedBadge, {backgroundColor: accent}]}>
+                    <Text style={styles.matchedBadgeText}>✓ 当前</Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}
-          {searched && results.length > 0 ? (
-            <Text style={[styles.copy, {color: secondary}]}>
-              已显示 {results.length} 条{total !== null ? ` / 共 ${total} 条` : ''}
+          {showPagination ? (
+            <View style={styles.paginationRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="上一页搜索结果"
+                disabled={busy || loadingPage || !hasPrev}
+                onPress={() => goToPage(pageIndex - 1)}
+                style={[styles.pageButton, dark ? styles.inputDark : styles.inputLight, (!hasPrev || busy || loadingPage) ? styles.pageButtonDisabled : null]}
+              >
+                <Text style={[styles.pageButtonText, {color: hasPrev ? accent : secondary}]}>上一页</Text>
+              </Pressable>
+              <View style={styles.pageMeta}>
+                {loadingPage ? (
+                  <ActivityIndicator accessibilityLabel="正在切换搜索结果页" color={accent} size="small" />
+                ) : (
+                  <Text style={[styles.caption, {color: secondary}]}>
+                    第 {pageIndex + 1}{totalPages !== null ? ` / ${totalPages}` : ''} 页{total !== null ? ` · 共 ${total} 条` : ''}
+                  </Text>
+                )}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="下一页搜索结果"
+                disabled={busy || loadingPage || !hasNext}
+                onPress={() => goToPage(pageIndex + 1)}
+                style={[styles.pageButton, dark ? styles.inputDark : styles.inputLight, (!hasNext || busy || loadingPage) ? styles.pageButtonDisabled : null]}
+              >
+                <Text style={[styles.pageButtonText, {color: hasNext ? accent : secondary}]}>下一页</Text>
+              </Pressable>
+            </View>
+          ) : searched && currentResults.length > 0 ? (
+            <Text style={[styles.caption, {color: secondary}]}>
+              共 {total ?? currentResults.length} 条结果
             </Text>
           ) : null}
-          {hasMore ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="加载更多搜索结果"
-              disabled={busy || loadingMore}
-              onPress={loadMore}
-              style={[styles.loadMore, dark ? styles.inputDark : styles.inputLight]}
-            >
-              {loadingMore ? (
-                <ActivityIndicator accessibilityLabel="正在加载更多搜索结果" color={accent} />
-              ) : (
-                <Text style={[styles.copyStrong, {color: accent}]}>加载更多</Text>
-              )}
-            </Pressable>
-          ) : null}
-          {searched && !busy && !loadingMore && !error && results.length === 0 ? <Text style={[styles.copy, {color: secondary}]}>没有找到候选，可以调整片名或输入 subject ID。</Text> : null}
-          <Text style={[styles.section, {color: foreground}]}>手动输入 subject ID</Text>
-          <View style={styles.searchRow}>
-            <TextInput accessibilityLabel="Bangumi subject ID" value={manualId} onChangeText={setManualId} keyboardType="number-pad" placeholder="例如 12345" placeholderTextColor={secondary} style={[styles.input, {color: foreground}, dark ? styles.inputDark : styles.inputLight]} />
-            <Pressable accessibilityRole="button" accessibilityLabel="读取 subject ID" disabled={busy} onPress={lookupManualId} style={[styles.searchButton, {backgroundColor: accent}]}><Text style={styles.searchButtonText}>读取</Text></Pressable>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="取消关联 / 忽略自动匹配" disabled={busy} onPress={ignore} style={[styles.ignore, dark ? styles.inputDark : styles.inputLight]}><Text style={[styles.copyStrong, {color: foreground}]}>取消关联 / 忽略自动匹配</Text></Pressable>
+          {searched && !busy && !loadingPage && !error && currentResults.length === 0 ? <Text style={[styles.copy, {color: secondary}]}>没有找到候选，可以调整片名或直接输入 Bangumi ID。</Text> : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="取消关联 / 忽略自动匹配" disabled={busy || loadingPage} onPress={ignore} style={[styles.ignore, dark ? styles.inputDark : styles.inputLight]}><Text style={[styles.copyStrong, {color: foreground}]}>取消关联 / 忽略自动匹配</Text></Pressable>
         </ScrollView>
+        {toast ? (
+          <View pointerEvents="none" style={[styles.toastPosition, {bottom: Math.max(insets.bottom, 16) + 8}]}>
+            <View
+              testID="metadata-action-toast"
+              accessible
+              accessibilityLabel={`${toast.title}。${toast.detail}`}
+              accessibilityLiveRegion="polite"
+              style={[styles.toastCard, dark ? styles.toastCardDark : styles.toastCardLight]}
+            >
+              <OrvexGlassSurface style={StyleSheet.absoluteFill} />
+              <View style={[styles.toastIcon, {backgroundColor: accent}]}>
+                <Text style={styles.toastIconText}>✓</Text>
+              </View>
+              <View style={styles.toastCopy}>
+                <Text numberOfLines={1} style={[styles.toastTitle, {color: foreground}]}>{toast.title}</Text>
+                <Text numberOfLines={2} style={[styles.toastDetail, {color: secondary}]}>{toast.detail}</Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1}, rootDark: {backgroundColor: orvexDarkPalette.canvas}, rootLight: {backgroundColor: orvexLightPalette.canvas}, header: {minHeight: 60, paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  title: {fontSize: 20, fontWeight: '700'}, done: {minWidth: 56, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center'}, doneText: {fontSize: 16, fontWeight: '600'},
-  content: {paddingHorizontal: 20, paddingBottom: 24, gap: 12}, scope: {fontSize: 17, fontWeight: '700'}, section: {fontSize: 16, fontWeight: '600', marginTop: 12},
-  copy: {fontSize: 14, lineHeight: 21}, copyStrong: {fontSize: 15, lineHeight: 21, fontWeight: '600'}, card: {padding: 14, borderRadius: orvexRadius.m, gap: 5, backgroundColor: 'rgba(128,140,160,0.10)'},
-  searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 46, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, paddingHorizontal: 12, fontSize: 16}, inputDark: {borderColor: orvexDarkPalette.separator}, inputLight: {borderColor: orvexLightPalette.separator},
-  searchButton: {minWidth: 68, minHeight: 44, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: '#FFFFFF', fontWeight: '600'},
-  spinner: {paddingVertical: 12}, error: {fontSize: 14, lineHeight: 20}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger}, candidate: {flexDirection: 'row', gap: 12, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.m, alignItems: 'center'}, candidateDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface}, candidateLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
-  posterFrame: {width: 66, height: 92, borderRadius: orvexRadius.xs}, posterImage: {width: 66, height: 92, borderRadius: orvexRadius.xs}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: orvexDarkPalette.artworkPlaceholder}, placeholderLight: {backgroundColor: orvexLightPalette.artworkPlaceholder}, candidateCopy: {flex: 1, gap: 3}, retry: {minHeight: 40, alignItems: 'flex-start', justifyContent: 'center'}, loadMore: {minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'}, ignore: {minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', marginTop: 6},
+  root: {flex: 1}, rootDark: {backgroundColor: orvexDarkPalette.canvas}, rootLight: {backgroundColor: orvexLightPalette.canvas}, header: {minHeight: 54, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  title: {fontSize: 20, fontWeight: '700'}, done: {minWidth: 56, minHeight: 40, alignItems: 'flex-end', justifyContent: 'center'}, doneText: {fontSize: 16, fontWeight: '600'},
+  content: {paddingHorizontal: 20, paddingBottom: 24, gap: 10}, scope: {fontSize: 16, fontWeight: '700'}, section: {fontSize: 15, fontWeight: '600'},
+  copy: {fontSize: 14, lineHeight: 20}, caption: {fontSize: 12, lineHeight: 17}, copyStrong: {fontSize: 15, lineHeight: 20, fontWeight: '600'}, card: {padding: 12, borderRadius: orvexRadius.m, gap: 4, backgroundColor: 'rgba(128,140,160,0.10)'},
+  searchGroup: {gap: 8}, searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 42, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, paddingHorizontal: 12, fontSize: 15}, inputDark: {borderColor: orvexDarkPalette.separator}, inputLight: {borderColor: orvexLightPalette.separator},
+  searchButton: {minWidth: 64, minHeight: 42, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: '#FFFFFF', fontWeight: '600'},
+  secondarySearchButton: {borderWidth: StyleSheet.hairlineWidth, backgroundColor: 'rgba(128,140,160,0.10)'}, secondarySearchButtonText: {fontWeight: '600'},
+  spinner: {paddingVertical: 10}, error: {fontSize: 14, lineHeight: 20}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger}, candidate: {flexDirection: 'row', gap: 10, padding: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.m, alignItems: 'center'}, candidateMatched: {borderWidth: 1.5}, candidateDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface}, candidateLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
+  matchedBadge: {height: 24, borderRadius: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center'}, matchedBadgeText: {color: '#FFFFFF', fontSize: 12, fontWeight: '700'},
+  posterFrame: {width: 52, height: 72, borderRadius: orvexRadius.xs}, posterImage: {width: 52, height: 72, borderRadius: orvexRadius.xs}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: orvexDarkPalette.artworkPlaceholder}, placeholderLight: {backgroundColor: orvexLightPalette.artworkPlaceholder}, candidateCopy: {flex: 1, gap: 2}, retry: {minHeight: 36, alignItems: 'flex-start', justifyContent: 'center'},
+  paginationRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8}, pageButton: {minWidth: 74, minHeight: 38, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'}, pageButtonDisabled: {opacity: 0.45}, pageButtonText: {fontSize: 14, fontWeight: '600'}, pageMeta: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  ignore: {minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', marginTop: 4},
+  toastPosition: {position: 'absolute', left: 20, right: 20, zIndex: 20, alignItems: 'center'},
+  toastCard: {maxWidth: 380, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, overflow: 'hidden', borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 11, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: {width: 0, height: 6}},
+  toastCardDark: {borderColor: orvexDarkPalette.separator, backgroundColor: 'rgba(28,32,38,0.88)'},
+  toastCardLight: {borderColor: orvexLightPalette.separator, backgroundColor: 'rgba(255,255,255,0.92)'},
+  toastIcon: {width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center'},
+  toastIconText: {color: '#FFFFFF', fontSize: 13, fontWeight: '700'},
+  toastCopy: {flex: 1, gap: 2},
+  toastTitle: {fontSize: 14, fontWeight: '700'},
+  toastDetail: {fontSize: 12, lineHeight: 16},
 });

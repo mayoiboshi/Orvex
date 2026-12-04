@@ -234,7 +234,7 @@ function HomePageContent({
                 {thumbnailVisible => (
                   <View style={styles.homeRecentItem}>
                     {(() => {
-                      const isGroupedWork = work.kind === 'bangumi' || work.kind === 'local';
+                      const isGroupedWork = work.kind === 'bangumi' || work.kind === 'local' || Boolean(work.subject);
                       const targetFiles = isGroupedWork ? work.files : [work.representative];
                       return (
                         <Pressable

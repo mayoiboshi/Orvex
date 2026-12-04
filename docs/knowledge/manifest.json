@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
         "reviewed_on": "2026-12-04",
-        "source_digest": "5cbba37e7731ec18f7a7421259ee0023f0d23c47c498487264f5184f3eb8f434",
+        "source_digest": "9054b534420b06b24fffb348c3880fe449a22b54ab402cc845c6d489a62ee10d",
         "content_digest": "36844034ce37e11597b53c4546fb516ac8abbd264d1afd5a3ef4e769d37b4563",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "App.tsx 仅修改首页 onOpenAnimeWork 作品 key 规范化映射，未改动播放会话、VLCKit 宿主或画中画契约"
       }
     },
     {
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
         "reviewed_on": "2026-12-04",
-        "source_digest": "ceb55e4177ba2ce6ce4e2a3b86a72044cdae0445ed028feb5a7bc1dc06aaa501",
+        "source_digest": "7545346b423043991841796c42214a81601f582d1b4eded7f0d65357a69f67a4",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
       }
     },
     {
@@ -535,11 +535,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "a64f83b69c16ef162b732f7055e084fcbb8dbf9a89a41e5b8fc8ad0e3398a217",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "1ff305eaf331a7437c5ed411a5a72fea2afa30bb48726ece243b89a9b4ed663b",
         "content_digest": "9c19f4ad0d0d0fa9f2b70dd89f27cca1e09f8322fe0c118ebb00f8a47536875b",
-        "note": "核对 home-and-history spec、HomePage、homeModules、HistoryScreen 与 miniPlaybackStore 检查点边界"
+        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
       }
     },
     {
@@ -611,11 +611,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "a86aaa47f3db14530467629f8241befc2c00eb66",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "d363cd45378c25749f3b07a7d013237ec78c9b5ab6e0b2987783786b8029788e",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "d7a20ab17acc4e083cef4ba253e3ef13f3ba0e897d828cd40475994356c7f4ee",
         "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
-        "note": "修正 WorkDetailScreen.test.tsx Fiber 节点数量断言并清理 secret store"
+        "note": "AnimeMetadataSheet.tsx 将匹配与取消关联反馈升级为 Liquid Glass 悬浮 Toast（testID=metadata-action-toast），并在 metadataUi.test.tsx 校验通过"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
         "reviewed_on": "2026-12-04",
-        "source_digest": "a7ea9e976e938f526601c4297c92cf212971b89e88c637b5b50826a8ec097525",
+        "source_digest": "9e0e3651e0c4519b2cd2736d6f864940e94cfee7b18d966a4dddbb828f4cdc65",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
         "reviewed_on": "2026-12-04",
-        "source_digest": "0ea98f0f40e732721acf1affa25ab877d7b19241edeec700ca446e342b6bab77",
+        "source_digest": "a7ccaac2d3f79c0fb74c042172f16ce5276da255db3114696814a20fdd605454",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "App.tsx 仅修改首页打开作品详情的 workKey 映射，未改动播放器多形态呈现与会话交接流程"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
         "reviewed_on": "2026-12-04",
-        "source_digest": "016c0300aeef0cc29a7bac0507bb23f24b5bd2f0c49d13a9c04d20a23eacd84c",
+        "source_digest": "52f7398c97c49cd6b585f553c736cff9398f846c838b651053241b898ee90ac7",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 eslint 未使用变量并核对源码"
+        "note": "App.tsx 仅修改首页打开作品详情的 workKey 映射，未改动下载完成自动入库流程"
       }
     },
     {

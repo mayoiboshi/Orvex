@@ -1684,7 +1684,7 @@ test('work view keeps trailing numeric titles in standalone card labels', async 
   await ReactTestRenderer.act(() => renderer.unmount());
 });
 
-test('confirmed nonseries work cards play their single source UUID directly', async () => {
+test('confirmed nonseries work cards open their dedicated detail page and play their single source UUID', async () => {
   const movie = {
     id: 'bd9a9fd9-0da7-4b51-8f23-24a54834afe7',
     relativePath: 'Imports/bd9a9fd9-0da7-4b51-8f23-24a54834afe7/Movie.mkv',
@@ -1718,8 +1718,44 @@ test('confirmed nonseries work cards play their single source UUID directly', as
   };
   await pressLabel('媒体库');
   await chooseLibraryMenu(renderer, ['浏览方式', '作品']);
-  await pressLabel('播放 Movie.mkv');
+  await pressLabel('打开作品 电影中文名');
+  expect(renderer.root.findAllByProps({testID: 'work-episode-detail'}).length).toBeGreaterThan(0);
+  await pressLabel('立即播放');
   expect(renderer.root.findByProps({testID: 'mock-orvex-vlc-player'}).props.sourceMediaId).toBe(movie.id);
+  await ReactTestRenderer.act(() => renderer.unmount());
+});
+
+test('tapping confirmed single-file movie card on Home opens its dedicated WorkDetailPage', async () => {
+  const movie = {
+    id: 'bd9a9fd9-0da7-4b51-8f23-24a54834afe7',
+    relativePath: 'Imports/bd9a9fd9-0da7-4b51-8f23-24a54834afe7/MyGOMovie.mkv',
+    name: 'MyGOMovie.mkv',
+    importedAtMs: 100,
+  };
+  await AsyncStorage.setItem('@orvex/library/v1', JSON.stringify({schemaVersion: 1, media: [movie], history: []}));
+  await AsyncStorage.setItem('@orvex/metadata/anime/v1', JSON.stringify({
+    schemaVersion: 1,
+    automatic: false,
+    queryCache: {},
+    records: {
+      [movie.id]: {
+        mediaId: movie.id, query: 'MyGO Movie', status: 'matched', updatedAtMs: 1, matcherVersion: 1,
+        subject: {id: 420, type: 2, name: 'BanG Dream! It’s MyGO!!!!! Movie', nameCn: '剧场版 MyGO', summary: '', date: '2024-09-27', platform: '剧场版', totalEpisodes: 1, score: 8.5, rank: null, aliases: [], posterUrl: 'https://lain.bgm.tv/pic/cover.jpg'},
+        candidates: [], manual: true,
+      },
+    },
+  }));
+
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(<App />);
+    await new Promise<void>(resolve => setImmediate(resolve));
+  });
+  const target = renderer.root.findAllByProps({accessibilityLabel: '打开作品 剧场版 MyGO'})
+    .find(item => typeof item.props.onPress === 'function');
+  if (!target) throw new Error('No pressable found for 打开作品 剧场版 MyGO on Home');
+  await ReactTestRenderer.act(() => target.props.onPress());
+  expect(renderer.root.findAllByProps({testID: 'work-episode-detail'}).length).toBeGreaterThan(0);
   await ReactTestRenderer.act(() => renderer.unmount());
 });
 

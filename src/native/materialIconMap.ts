@@ -53,6 +53,7 @@ export const ORVEX_MATERIAL_ICON_MAP = {
   'arrow.down.circle': {name: 'download_rounded', codePoint: 0xf6df},
   'arrow.clockwise': {name: 'refresh_rounded', codePoint: 0xf00e9},
   'link': {name: 'link_rounded', codePoint: 0xf85a},
+  'film': {name: 'video_library_rounded', codePoint: 0xf027a},
 } as const;
 
 export type OrvexMaterialSymbolName = keyof typeof ORVEX_MATERIAL_ICON_MAP;

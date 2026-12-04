@@ -35,6 +35,8 @@ describe('Bangumi metadata UI', () => {
     expect(controller.getSubject).toHaveBeenCalledWith(42, expect.any(AbortSignal));
     expect(controller.confirmMany).toHaveBeenCalledWith([first.id, second.id], candidate);
     expect(close).not.toHaveBeenCalled();
+    expect(tree.root.findByProps({testID: 'metadata-action-toast'})).toBeTruthy();
+    expect(tree.root.findAllByType(Text).some(node => String(node.props.children).includes('已关联：作品'))).toBe(true);
     expect(tree.root.findAllByType(Text).some(node => String(node.props.children).includes('已将 2 个视频关联到此作品'))).toBe(true);
     act(() => tree.unmount());
   });
@@ -111,17 +113,73 @@ describe('Bangumi metadata UI', () => {
     act(() => tree.unmount());
   });
 
-  it('supports loading more paginated Bangumi search results', async () => {
-    const secondPageItem: AnimeSubject = {...candidate, id: 43, name: 'Conan Movie', nameCn: '柯南剧场版'};
-    const thirdPageItem: AnimeSubject = {...candidate, id: 44, name: 'Conan Special', nameCn: '柯南特别篇'};
+  it('pages Bangumi search results at 3 items per page and keeps subject ID lookup in the top search area', async () => {
+    const item2: AnimeSubject = {...candidate, id: 43, name: 'Conan Movie 2', nameCn: '柯南剧场版 2'};
+    const item3: AnimeSubject = {...candidate, id: 44, name: 'Conan Movie 3', nameCn: '柯南剧场版 3'};
+    const item4: AnimeSubject = {...candidate, id: 45, name: 'Conan Special 4', nameCn: '柯南特别篇 4'};
     const controller = {
       searchSubjects: jest.fn(),
       searchSubjectsPage: jest.fn(async (_query: string, page: {limit?: number; offset?: number}) => (
         page.offset === 0
-          ? {total: 3, limit: 2, offset: 0, data: [candidate, secondPageItem]}
-          : {total: 3, limit: 2, offset: 2, data: [secondPageItem, thirdPageItem]}
+          ? {total: 4, limit: 3, offset: 0, data: [candidate, item2, item3]}
+          : {total: 4, limit: 3, offset: 3, data: [item4]}
       )),
-      getSubject: jest.fn(async () => thirdPageItem),
+      getSubject: jest.fn(async () => item4),
+      confirmMany: jest.fn(async () => ({appliedCount: 1, preservedManualCount: 0})),
+      ignoreMany: jest.fn(),
+    };
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(<AnimeMetadataSheet visible media={[first]} records={{}} controller={controller as never} dark={false} foreground="#111" secondary="#555" accent="#36C" onClose={jest.fn()} />);
+    });
+    const labelsInOrder = tree.root.findAll(node => typeof node.props.accessibilityLabel === 'string')
+      .map(node => node.props.accessibilityLabel as string);
+    expect(labelsInOrder.indexOf('Bangumi subject ID')).toBeLessThan(labelsInOrder.indexOf('正在读取 Bangumi 资料') === -1 ? labelsInOrder.indexOf('取消关联 / 忽略自动匹配') : labelsInOrder.length);
+    await act(async () => { await tree.root.findByProps({accessibilityLabel: '搜索 Bangumi'}).props.onPress(); });
+    expect(controller.searchSubjectsPage).toHaveBeenNthCalledWith(1, 'Show', {limit: 3, offset: 0}, expect.any(AbortSignal));
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 作品'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南剧场版 3'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南特别篇 4'})).toHaveLength(0);
+
+    const nextPageButton = () => tree.root.findAllByProps({accessibilityLabel: '下一页搜索结果'}).find(node => typeof node.props.onPress === 'function');
+    const prevPageButton = () => tree.root.findAllByProps({accessibilityLabel: '上一页搜索结果'}).find(node => typeof node.props.onPress === 'function');
+    expect(nextPageButton()?.props.disabled).toBe(false);
+    expect(prevPageButton()?.props.disabled).toBe(true);
+
+    await act(async () => { await nextPageButton()!.props.onPress(); });
+    expect(controller.searchSubjectsPage).toHaveBeenNthCalledWith(2, 'Show', {limit: 3, offset: 3}, expect.any(AbortSignal));
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南特别篇 4'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 作品'})).toHaveLength(0);
+    expect(nextPageButton()?.props.disabled).toBe(true);
+    expect(prevPageButton()?.props.disabled).toBe(false);
+
+    // Going back to page 1 uses cached page without re-fetching
+    await act(async () => { await prevPageButton()!.props.onPress(); });
+    expect(controller.searchSubjectsPage).toHaveBeenCalledTimes(2);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 作品'}).length).toBeGreaterThan(0);
+
+    // Direct subject ID lookup from top section works immediately
+    const postSearchLabels = tree.root.findAll(node => typeof node.props.accessibilityLabel === 'string')
+      .map(node => node.props.accessibilityLabel as string);
+    expect(postSearchLabels.indexOf('Bangumi subject ID')).toBeLessThan(postSearchLabels.indexOf('选择 作品'));
+    act(() => { tree.root.findByProps({accessibilityLabel: 'Bangumi subject ID'}).props.onChangeText('45'); });
+    await act(async () => { await tree.root.findByProps({accessibilityLabel: '读取 subject ID'}).props.onPress(); });
+    expect(controller.getSubject).toHaveBeenCalledWith(45, expect.any(AbortSignal));
+    expect(controller.confirmMany).toHaveBeenCalledWith([first.id], item4);
+    act(() => tree.unmount());
+  });
+
+  it('chunks cached search responses exceeding 3 items into 3-per-page slices', async () => {
+    const items: AnimeSubject[] = [1, 2, 3, 4, 5, 6].map(index => ({
+      ...candidate,
+      id: 100 + index,
+      name: `Show ${index}`,
+      nameCn: `动画 ${index}`,
+    }));
+    const controller = {
+      searchSubjects: jest.fn(),
+      searchSubjectsPage: jest.fn(async () => ({total: 6, limit: 3, offset: 0, data: items})),
+      getSubject: jest.fn(async (id: number) => items.find(item => item.id === id) ?? items[0]),
       confirmMany: jest.fn(),
       ignoreMany: jest.fn(),
     };
@@ -130,13 +188,59 @@ describe('Bangumi metadata UI', () => {
       tree = TestRenderer.create(<AnimeMetadataSheet visible media={[first]} records={{}} controller={controller as never} dark={false} foreground="#111" secondary="#555" accent="#36C" onClose={jest.fn()} />);
     });
     await act(async () => { await tree.root.findByProps({accessibilityLabel: '搜索 Bangumi'}).props.onPress(); });
-    const loadMoreButton = () => tree.root.findAllByProps({accessibilityLabel: '加载更多搜索结果'}).find(node => typeof node.props.onPress === 'function');
-    expect(loadMoreButton()).toBeDefined();
-    await act(async () => { await loadMoreButton()!.props.onPress(); });
-    expect(controller.searchSubjectsPage).toHaveBeenLastCalledWith('Show', {limit: 20, offset: 2}, expect.any(AbortSignal));
-    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南特别篇'}).length).toBeGreaterThan(0);
-    expect(tree.root.findAllByProps({accessibilityLabel: '选择 柯南剧场版'}).some(node => typeof node.props.onPress === 'function')).toBe(true);
-    expect(tree.root.findAllByProps({accessibilityLabel: '加载更多搜索结果'})).toHaveLength(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 动画 1'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 动画 3'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 动画 4'})).toHaveLength(0);
+
+    const nextPageButton = () => tree.root.findAllByProps({accessibilityLabel: '下一页搜索结果'}).find(node => typeof node.props.onPress === 'function');
+    await act(async () => { await nextPageButton()!.props.onPress(); });
+    expect(controller.searchSubjectsPage).toHaveBeenCalledTimes(1);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 动画 4'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 动画 6'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '选择 动画 1'})).toHaveLength(0);
+    expect(nextPageButton()?.props.disabled).toBe(true);
+    act(() => tree.unmount());
+  });
+
+  it('marks the currently matched subject card with a selected checkmark badge', async () => {
+    const secondCandidate: AnimeSubject = {...candidate, id: 473832, name: 'MyGO Movie', nameCn: '剧场版 MyGO'};
+    const record = {
+      mediaId: first.id,
+      query: 'MyGO',
+      status: 'matched' as const,
+      updatedAtMs: 1,
+      matcherVersion: 1,
+      subject: secondCandidate,
+      candidates: [candidate, secondCandidate],
+      manual: true,
+    };
+    const controller = {
+      searchSubjects: jest.fn(),
+      searchSubjectsPage: jest.fn(async () => ({total: 2, limit: 3, offset: 0, data: [candidate, secondCandidate]})),
+      getSubject: jest.fn(async () => secondCandidate),
+      confirmMany: jest.fn(),
+      ignoreMany: jest.fn(),
+    };
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <AnimeMetadataSheet
+          visible
+          media={[first]}
+          records={{[first.id]: record}}
+          controller={controller as never}
+          dark={false}
+          foreground="#111"
+          secondary="#555"
+          accent="#36C"
+          onClose={jest.fn()}
+        />,
+      );
+    });
+    expect(tree.root.findByProps({accessibilityLabel: '选择 剧场版 MyGO'}).props.accessibilityState).toEqual({selected: true});
+    expect(tree.root.findByProps({accessibilityLabel: '选择 作品'}).props.accessibilityState).toEqual({selected: false});
+    expect(tree.root.findAllByProps({accessibilityLabel: '当前已关联 剧场版 MyGO'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({accessibilityLabel: '当前已关联 作品'})).toHaveLength(0);
     act(() => tree.unmount());
   });
 });

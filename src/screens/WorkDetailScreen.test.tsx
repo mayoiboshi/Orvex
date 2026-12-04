@@ -285,4 +285,89 @@ describe('WorkDetailPage', () => {
       if (tree) act(() => tree.unmount());
     }
   });
+
+  it('renders dedicated movie detail layout for single-file theatrical releases without episode section', async () => {
+    const movieFile = {
+      id: '33333333-3333-4333-8333-333333333333',
+      relativePath: 'Anime/MyGO/MyGO_Movie.mkv',
+      name: '剧场版 BanG Dream! It’s MyGO!!!!! 前篇.mkv',
+      importedAtMs: 3000,
+    };
+    const movieWork: AnimeLibraryWork = {
+      key: 'bangumi:480000',
+      origin: 'bangumi',
+      title: '剧场版 BanG Dream! It’s MyGO!!!!! 前篇',
+      subject: {
+        id: 480000,
+        type: 2,
+        name: '劇場版 BanG Dream! It\'s MyGO!!!!! 前編',
+        nameCn: '剧场版 BanG Dream! It’s MyGO!!!!! 前篇',
+        summary: '迷茫也要前行的乐队物语剧场版。',
+        date: '2024-09-27',
+        platform: '剧场版',
+        totalEpisodes: 1,
+        score: 8.1,
+        rank: 120,
+        aliases: [],
+        posterUrl: 'https://lain.bgm.tv/pic/cover/l/mygo_movie.jpg',
+      },
+      episodeBased: false,
+      files: [movieFile],
+      representative: movieFile,
+      latestImportedAtMs: 3000,
+      seasons: [1],
+    };
+
+    await saveWorkEnrichmentCache(movieWork.key, {
+      tmdbId: 123456,
+      mediaType: 'movie',
+      title: '剧场版 BanG Dream! It’s MyGO!!!!! 前篇',
+      originalTitle: '劇場版 BanG Dream! It\'s MyGO!!!!! 前編',
+      overview: '重制TV版并加入新画面的剧场版前篇。',
+      firstAirDate: '2024-09-27',
+      originCountries: ['JP'],
+      genres: ['动画', '音乐'],
+      contentRating: 'PG',
+      totalEpisodes: null,
+      episodeRuntimeMinutes: 118,
+      posterUrl: 'https://image.tmdb.org/t/p/w500/mygo.jpg',
+      backdropUrl: 'https://image.tmdb.org/t/p/w1280/mygo_bg.jpg',
+      clearlogoUrl: null,
+      imdbId: null,
+      seasons: [],
+      episodesBySeason: {},
+      cast: [{id: 501, name: '羊宫妃那', character: '高松灯', profileUrl: null}],
+      ratings: {tmdb: {score: 8.2, voteCount: 95}, fetchedAtMs: Date.now()},
+      fetchedAtMs: Date.now(),
+    });
+
+    let tree!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = TestRenderer.create(
+          <WorkDetailPage
+            work={movieWork}
+            metadataRecords={emptyAnimeMetadataState().records}
+            dark
+            foreground="#F3F5FA"
+            secondary="#9AA4B8"
+            accent="#6E9BFF"
+            onPlayMedia={jest.fn()}
+            onOpenMetadata={jest.fn()}
+          />,
+        );
+        await new Promise<void>(resolve => setImmediate(resolve));
+      });
+      const text = allTextContent(tree);
+      expect(text).toContain('立即播放');
+      expect(text).not.toContain('播放第一集');
+      expect(text).toContain('118 分钟');
+      expect(text).not.toContain('共 1 集');
+      expect(text).toContain('演职人员');
+      expect(text).toContain('羊宫妃那');
+      expect(tree.root.findAllByProps({testID: 'work-episode-list'})).toHaveLength(0);
+    } finally {
+      if (tree) act(() => tree.unmount());
+    }
+  });
 });

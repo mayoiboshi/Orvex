@@ -179,4 +179,69 @@ describe('TmdbClient', () => {
     });
     await expect(rateClient.verifyCredentials()).rejects.toMatchObject({kind: 'rateLimited'});
   });
+
+  it('searches and parses movie details including runtime and release_dates rating', async () => {
+    const fetcher = jest.fn(async (url: string) => {
+      if (url.includes('/3/search/movie')) {
+        return jsonResponse({
+          results: [
+            {
+              id: 123456,
+              title: '剧场版 BanG Dream! It’s MyGO!!!!! 前篇',
+              original_title: '劇場版 BanG Dream! It\'s MyGO!!!!! 前編',
+              release_date: '2024-09-27',
+              original_language: 'ja',
+              overview: '剧场版前篇。',
+              poster_path: '/mygo.jpg',
+              backdrop_path: '/mygo_bg.jpg',
+              vote_average: 8.2,
+            },
+          ],
+        });
+      }
+      return jsonResponse({
+        id: 123456,
+        title: '剧场版 BanG Dream! It’s MyGO!!!!! 前篇',
+        original_title: '劇場版 BanG Dream! It\'s MyGO!!!!! 前編',
+        overview: '重制剧场版。',
+        release_date: '2024-09-27',
+        production_countries: [{iso_3166_1: 'JP', name: 'Japan'}],
+        genres: [{id: 16, name: '动画'}, {id: 10402, name: '音乐'}],
+        runtime: 118,
+        poster_path: '/mygo.jpg',
+        backdrop_path: '/mygo_bg.jpg',
+        vote_average: 8.2,
+        vote_count: 95,
+        images: {logos: [{iso_639_1: 'ja', file_path: '/ignore.png', vote_average: 9, vote_count: 1}]},
+        release_dates: {
+          results: [{iso_3166_1: 'JP', release_dates: [{certification: 'G'}]}],
+        },
+        credits: {
+          cast: [{id: 501, name: '羊宫妃那', character: '高松灯', profile_path: '/tomori.jpg'}],
+        },
+        external_ids: {imdb_id: 'tt32109876'},
+      });
+    });
+
+    const client = new TmdbClient({
+      apiKey: 'demo_key',
+      fetcher: fetcher as unknown as typeof fetch,
+    });
+    const results = await client.searchMovie('MyGO', {year: 2024});
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      id: 123456,
+      mediaType: 'movie',
+      firstAirDate: '2024-09-27',
+      originCountries: ['JP'],
+    });
+
+    const detail = await client.getMovieDetail(123456);
+    expect(detail.mediaType).toBe('movie');
+    expect(detail.episodeRuntimeMinutes).toBe(118);
+    expect(detail.totalEpisodes).toBeNull();
+    expect(detail.contentRating).toBe('G');
+    expect(detail.imdbId).toBe('tt32109876');
+    expect(detail.cast[0].name).toBe('羊宫妃那');
+  });
 });

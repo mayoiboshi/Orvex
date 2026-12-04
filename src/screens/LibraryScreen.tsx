@@ -374,7 +374,7 @@ export function LibraryPage({
                           thumbnailVisible={thumbnailVisible}
                           foreground={foreground}
                           secondary={secondary}
-                          actionLabel={work.episodeBased ? `打开作品 ${work.title}` : `播放 ${work.title}`}
+                          actionLabel={`打开作品 ${work.title}`}
                           titleOverride={work.title}
                           subtitle={work.episodeBased ? `${work.files.length} 集 · ${work.subject?.score?.toFixed(1) ? `${work.subject.score.toFixed(1)} 分 · ` : ''}最近添加 ${new Date(work.latestImportedAtMs).toLocaleDateString()}` : work.subject ? `Bangumi · ${work.subject.date || '日期未知'} · ${work.subject.score?.toFixed(1) ?? '评分未知'} · ${work.subject.platform || '类型未知'}` : `最近添加 ${new Date(work.latestImportedAtMs).toLocaleDateString()}`}
                           posterUri={allowedBangumiPosterUrl(work.subject?.posterUrl ?? null) ?? undefined}
@@ -382,7 +382,7 @@ export function LibraryPage({
                           workCoverKey={work.key}
                           metadataActionLabel="番剧资料"
                           onMetadataPress={() => onOpenMetadata(work.subject ? work.files : [work.representative])}
-                          onPress={() => work.episodeBased ? onOpenWork(work) : onPlayMedia(work.representative)}
+                          onPress={() => onOpenWork(work)}
                         />
                       )}
                     </ThumbnailVisibilityItem>
@@ -418,11 +418,11 @@ export function LibraryPage({
                         {thumbnailVisible => (
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={work.episodeBased ? `打开作品 ${work.title}` : `播放 ${item.name}`}
+                            accessibilityLabel={`打开作品 ${work.title}`}
                             accessibilityHint={`长按查看或更正 ${work.title} 番剧资料`}
                             delayLongPress={350}
                             onLongPress={() => onOpenMetadata(work.subject ? work.files : [item])}
-                            onPress={() => work.episodeBased ? onOpenWork(work) : onPlayMedia(item)}
+                            onPress={() => onOpenWork(work)}
                             style={styles.thumbnailItemPressable}
                           >
                             <View style={styles.libraryPosterWrap}>

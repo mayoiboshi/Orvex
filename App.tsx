@@ -720,7 +720,9 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   metadataRecords={metadata.metadataSnapshot.state.records}
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   onOpenAnimeWork={workKey => {
-                    if (metadata.currentWorks.some(work => work.key === workKey)) metadata.setSelectedWorkKey(workKey);
+                    const normalizedKey = workKey.startsWith('media:') ? `file:${workKey.slice('media:'.length)}` : workKey;
+                    const matched = metadata.currentWorks.find(work => work.key === workKey || work.key === normalizedKey);
+                    if (matched) metadata.setSelectedWorkKey(matched.key);
                   }}
                   storageIssue={catalog.storageIssue}
                 />
