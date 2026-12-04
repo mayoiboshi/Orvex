@@ -15,8 +15,8 @@
 - **状态与资源所有者**：书签分别持久化于 `@orvex/file-reference-grants/v1` 与 `@orvex/folders/v1`（含 `.backup`）；主库 `@orvex/library/v1` 禁止存书签；目录扫描 lease 在完成/取消/`finally` 时释放。
 - **失败与取消**：用户取消 picker（返回空/取消错误）不改库状态；文件夹子目录读取失败或扫描取消时保留未访问到的已有条目，不误删；持久身份无法确认时不按文件名合并。
 - **关联契约**：`contract.media-identity`、`contract.persistence-recovery`。
-- **现有验证**：`src/media/folderLibrary.test.ts`、`src/media/referenceCatalog.test.ts`、`__tests__/nativeFileReferenceContract.test.js`（逻辑与源码契约层）；iOS File Provider 长周期续期与真机多种盘符矩阵属未完全覆盖边界。
-- **尚未确定的关系**：A1（损坏/未知 `@orvex/library/v1` 写覆盖保护）与 A2（受管下载目录同名回退）静态风险尚未修改代码。
+- **现有验证**：`src/media/folderLibrary.test.ts`、`src/media/referenceCatalog.test.ts`、`__tests__/libraryState.test.ts`、`__tests__/nativeFileReferenceContract.test.js`（逻辑与源码契约层）；iOS File Provider 长周期续期与真机多种盘符矩阵属未完全覆盖边界。
+- **尚未确定的关系**：iOS File Provider 长周期跨升级续期及超大目录全量重扫真机耗时边界。
 
 ---
 
@@ -47,7 +47,7 @@
 - **失败与取消**：取消文件选择器通过 `_cancelledSubtitlePickers` 隔离迟到回调；非授权目录或失效 generation 的异步扫描结果直接丢弃；在线搜索失败保留明确提示。
 - **关联契约**：`contract.playback-session`、`contract.persistence-recovery`、`contract.native-build`。
 - **现有验证**：`__tests__/subtitleDirectoryController.test.ts`、`__tests__/nativeSubtitlePanelContract.test.js`、`__tests__/nativeSubtitleMemoryContract.test.js`、`scripts/test-subtitle-restore-lifecycle.py`、`scripts/test-modern-production-tracks.sh` 与 2026-11-26 `subtitle-system-v2` 归档验收记载；ASS 极端特效与纯 HTTPS 兜底矩阵仍有限制。
-- **尚未确定的关系**：`startAISubtitleGenerationForRequestId:` 失败分支归属风险（见下条 AI 字幕流程及 A3）。
+- **尚未确定的关系**：ASS 极端复杂样式与部分非标准在线字幕站点响应格式边界。
 
 ---
 
@@ -59,10 +59,10 @@
   2. 原生桥接 `OrvexAISubtitlesModule.m`（`OrvexAISubtitleBridge`）调用 Swift 协调器 `OrvexAISubtitleService.swift`：先查 `Application Support/Orvex/AISubtitles/<sha256>.json` 缓存，未命中则进串行 `OperationQueue`。
   3. 流水线依次执行：`OrvexAudioExtractor`（MP4/MOV 走 `AVAssetReader`，MKV 等走离屏 `VLCMediaPlayer` `:sout` WAV）→ `OrvexWhisperEngine`（Metal GPU + Silero VAD）→ `OrvexLocalLLMTranslator`（仅导出 `_llama_*` 的 `llama.xcframework`）或 iOS 26 `OrvexAITranslator` → 生成 `.srt` 并缓存后通过 completion 挂载至主/副槽并写回 `OrvexSubtitleMemory`（`route="ai"`）。
 - **状态与资源所有者**：模型配置 5 键存 `NSUserDefaults`（`orvex.aiSubtitles.*`）；模型与字幕均置 `isExcludedFromBackup = true`；模型下载 `.part` 断点续传由 `OrvexAIModelManager.swift` 管理。
-- **失败与取消**：`cancelGeneration:` 在安全检查点中止识别/翻译并广播 `OrvexAISubtitlesStateChanged`；正常成功分支校验 `weakPlayer` / `weakMedia` / `_viewGeneration` / `_sessionId`。
+- **失败与取消**：`cancelGeneration:` 在安全检查点中止识别/翻译并广播 `OrvexAISubtitlesStateChanged`；完成回调进入主线程后无论失败提示或成功挂载均先行校验 `weakPlayer` / `weakMedia` / `_viewGeneration` / `_sessionId`。
 - **关联契约**：`contract.playback-session`、`contract.native-build`、`contract.persistence-recovery`。
-- **现有验证**：`__tests__/aiSubtitles.test.ts` 与 `openspec/specs/ai-subtitles/spec.md`（以及 2026-11-26 合入记录）；缺少 `host`/`device` 对多音轨提取矩阵的全覆盖验证。
-- **尚未确定的关系**：**[已知静态风险 A3 / confirmed-static]** `RCTOrvexVLCPlayer+Subtitles.mm` `startAISubtitleGenerationForRequestId:` 的失败/空结果分支在核对会话与代次前即修改 `_aiSubtitleStatusNotice` 并刷新面板。
+- **现有验证**：`__tests__/aiSubtitles.test.ts`、`__tests__/nativeSubtitlePanelContract.test.js` 与 `openspec/specs/ai-subtitles/spec.md`（以及 2026-11-26 合入记录）；缺少 `host`/`device` 对多音轨提取矩阵的全覆盖验证。
+- **尚未确定的关系**：多音轨与超长片源在不同设备上的内存/温控极限矩阵尚待更多真机复测。
 
 ---
 
@@ -80,8 +80,8 @@
 - **状态与资源所有者**：本地落盘事实文件与旁置 `.orvexpart`/`.resume` 由 `OrvexDiskTruthStore` 与单串行 `_authorityQueue` 管理；受管目录根保存于 `@orvex/folders/v1`；媒体索引归 `@orvex/library/v1`；清空媒体记录保留受管目录磁盘文件本体。
 - **失败与取消**：HTTP 403/410 进入 `expired` 后若携带 `extractorHint`，`useDownloadController` 自动调用 `src/downloads/extractors.ts` `runIdempotentExtract` 并触发等价长度校验 `relinkHttpDownload`；取消/删除任务（`deleteFiles=YES`）清理占位与旁置进度文件。
 - **关联契约**：`contract.media-identity`、`contract.persistence-recovery`、`contract.native-build`。
-- **现有验证**：`src/downloads/downloadBridge.test.ts`、`src/downloads/extractors.test.ts`、`src/downloads/remoteRpcClient.test.ts`、`__tests__/nativeDownloadContract.test.js`，以及归档任务 `2026-12-01` / `2026-12-02` 中记载的 Release 构建、装机与人工验收；跨所有远端服务器版本的兼容性仍未全矩阵验证。
-- **尚未确定的关系**：**[已知静态风险 A2 / confirmed-static]** `useMediaCatalog.ts` `syncManagedDownloadsFolder` 仍含 `|| root.name === managed.name` 按名称回退风险，遇到同名不同身份目录时可能扫描错授权目录。
+- **现有验证**：`src/downloads/downloadBridge.test.ts`、`src/downloads/extractors.test.ts`、`src/downloads/remoteRpcClient.test.ts`、`src/media/folderLibrary.test.ts`（`findManagedDownloadsRoot`）、`__tests__/nativeDownloadContract.test.js`，以及归档任务 `2026-12-01` / `2026-12-02` 中记载的 Release 构建、装机与人工验收；跨所有远端服务器版本的兼容性仍未全矩阵验证。
+- **尚未确定的关系**：长时弱网分段断点与部分远端 RPC 服务端版本差异仍需持续扩充实测。
 
 ---
 

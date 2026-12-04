@@ -215,3 +215,15 @@ test('transient subtitle parse retry notice is cleared once inventory resolves',
   const refresh = method('- (void)refreshEmbeddedSubtitleInventory\n');
   expect(refresh).toContain('[self clearTransientSubtitleParseStatus]');
 });
+
+test('AI subtitle completion validates player, media, session, and generation before failure notice', () => {
+  const startAI = method('- (void)startAISubtitleGenerationForRequestId:');
+  const genGuardIndex = startAI.indexOf('owner->_viewGeneration != generation');
+  const sessionGuardIndex = startAI.indexOf('![session isEqualToString:owner->_sessionId]');
+  const failureNoticeIndex = startAI.indexOf('owner->_aiSubtitleStatusNotice = errorMessage');
+  expect(genGuardIndex).toBeGreaterThan(-1);
+  expect(sessionGuardIndex).toBeGreaterThan(-1);
+  expect(failureNoticeIndex).toBeGreaterThan(-1);
+  expect(genGuardIndex).toBeLessThan(failureNoticeIndex);
+  expect(sessionGuardIndex).toBeLessThan(failureNoticeIndex);
+});

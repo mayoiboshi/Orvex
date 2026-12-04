@@ -5,6 +5,7 @@ import {
   createStableFolderId,
   emptyFolderLibrary,
   findExistingFolderRoot,
+  findManagedDownloadsRoot,
   folderMediaRelativeId,
   loadFolderLibrary,
   naturalCompare,
@@ -288,4 +289,48 @@ test('unknown folder index schema resets without touching the imported library k
   await AsyncStorage.setItem('@orvex/folders/v1', JSON.stringify({schemaVersion: 99, roots: [], entries: []}));
   expect(await loadFolderLibrary()).toEqual(emptyFolderLibrary());
   expect(await AsyncStorage.getItem('@orvex/library/v1')).toBe('keep-imported-library');
+});
+
+test('managed downloads root matching never falls back to display name', () => {
+  const externalSameName: FolderRootV1 = {
+    id: '00000000-0000-4000-8000-000000000091',
+    name: 'Orvex 下载',
+    grant: 'external-grant',
+    identity: 'location:external-downloads',
+  };
+  const externalNamelessIdentity: FolderRootV1 = {
+    id: '00000000-0000-4000-8000-000000000092',
+    name: 'Orvex 下载',
+    grant: 'external-legacy-grant',
+  };
+  const managedRoot: FolderRootV1 = {
+    id: '00000000-0000-4000-8000-000000000093',
+    name: 'Orvex 下载',
+    grant: 'old-managed-grant',
+    identity: 'location:app-container:documents/OrvexDownloads',
+  };
+
+  expect(
+    findManagedDownloadsRoot([externalSameName, externalNamelessIdentity], {
+      grant: 'new-managed-grant',
+      managedGrant: 'initial-managed-grant',
+      identity: 'location:app-container:documents/OrvexDownloads',
+    }),
+  ).toBeUndefined();
+
+  expect(
+    findManagedDownloadsRoot([externalSameName, managedRoot], {
+      grant: 'refreshed-managed-grant',
+      managedGrant: 'initial-managed-grant',
+      identity: 'location:app-container:documents/OrvexDownloads',
+    }),
+  ).toEqual(managedRoot);
+
+  expect(
+    findManagedDownloadsRoot([externalSameName, externalNamelessIdentity], {
+      grant: 'refreshed-managed-grant',
+      managedGrant: 'external-legacy-grant',
+      identity: 'location:app-container:documents/OrvexDownloads',
+    }),
+  ).toEqual(externalNamelessIdentity);
 });

@@ -21,10 +21,10 @@
   3. [src/settings/useAISubtitleSettings.ts](../src/settings/useAISubtitleSettings.ts)（`code`）— 定位设置页 AI 字幕状态同步与模型下载清理控制器
   4. [ios/OrvexRN/AISubtitles/OrvexAISubtitlesModule.m](../ios/OrvexRN/AISubtitles/OrvexAISubtitlesModule.m)（`code` · literal:`RCT_EXPORT_MODULE(OrvexAISubtitles)`）— 定位 AI 字幕原生桥接模块与状态变更事件派发
   5. [ios/OrvexRN/AISubtitles/OrvexAISubtitleService.swift](../ios/OrvexRN/AISubtitles/OrvexAISubtitleService.swift)（`code` · literal:`public func startGeneration(`）— 定位提取/识别/翻译串行流水线、SHA-256 指纹缓存与安全取消检查点
-  6. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm)（`code` · literal:`startAISubtitleGenerationForRequestId:`）— 核对播放器触发 AI 生成与完成回调归属校验（含已知 A3 失败分支差距）
+  6. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm)（`code` · literal:`startAISubtitleGenerationForRequestId:`）— 核对播放器触发 AI 生成与完成回调（成功与失败分支）的会话归属校验
   7. [__tests__/aiSubtitles.test.ts](../__tests__/aiSubtitles.test.ts)（`test` · level=`logic`）— 测试 RN 侧 AI 字幕模型列表与状态格式逻辑
   8. [docs/verification/STATUS.md](./verification/STATUS.md)（`verification` · evidence=`recorded`）— 引用 AI 字幕合入记录
-     - 验证范围：feature/ai-local-subtitles 2026-11-26 合入记载；限制：未包含多音轨提取矩阵全覆盖验收；播放器 A3 失败分支归属尚待修复
+     - 验证范围：feature/ai-local-subtitles 2026-11-26 合入记载；限制：未包含多音轨提取矩阵全覆盖验收；真机跨切集异步失败场景仍待补充实测
 
 ### `capability.danmaku-system` — 120Hz 原生弹幕与热度曲线系统
 
@@ -83,7 +83,7 @@
   2. [src/app/useMediaCatalog.ts](../src/app/useMediaCatalog.ts)（`code` · literal:`export function useMediaCatalog`）— 定位媒体库状态编排、导入、目录扫描、同步删除与受管下载目录同期逻辑
   3. [src/media/folderLibrary.ts](../src/media/folderLibrary.ts)（`code`）— 定位文件夹根目录安全书签、相对路径校验与双 key 备份保护
   4. [src/media/referenceCatalog.ts](../src/media/referenceCatalog.ts)（`code`）— 定位单文件与目录多来源融合、持久身份去重与失效重绑逻辑
-  5. [src/media/libraryStore.ts](../src/media/libraryStore.ts)（`code`）— 核对主库读写与已知 A1 损坏/未知 schema 写覆盖风险
+  5. [src/media/libraryStore.ts](../src/media/libraryStore.ts)（`code`）— 核对主库读写、串行队列与损坏/未知 schema 拒写保护
   6. [ios/OrvexRN/Native/OrvexFolderAccess.mm](../ios/OrvexRN/Native/OrvexFolderAccess.mm)（`code` · literal:`RCT_EXPORT_MODULE(OrvexFolderAccess)`）— 定位原生选择器、安全书签解析、身份提取与目录边界检查
   7. [src/media/folderLibrary.test.ts](../src/media/folderLibrary.test.ts)（`test` · level=`logic`）— 验证文件夹持久化备份轮转、同名消歧与路径校验
   8. [__tests__/catalogReset.test.ts](../__tests__/catalogReset.test.ts)（`test` · level=`component-mock`）— 验证 pending-v1 清空恢复与设置/下载保留语义
@@ -178,14 +178,14 @@
 ### `contract.media-identity` — 媒体身份、文件授权与受管目录契约
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：明确 UUID、持久文件身份 v1:document、目录根/条目标识、相对路径与安全书签的分工及 lease 生命周期，并记录受管下载目录按名称回退风险（A2）。
+- **用途与边界**：明确 UUID、持久文件身份 v1:document、目录根/条目标识、相对路径与安全书签的分工及 lease 生命周期，以及受管下载目录按稳定身份匹配原则。
 - **主说明入口**：[docs/knowledge/media-identity.md](./knowledge/media-identity.md)
 - **关联条目**：`capability.media-library`、`contract.persistence-recovery`、`flow.import-to-library`、`flow.download-to-library`
 - **推荐阅读顺序**：
   1. [docs/DECISIONS.md](./DECISIONS.md)（`decision` · heading:`D10：原地单文件引用和目录来源分别授权`）— 确认原地安全书签与按持久身份查重原则
   2. [src/media/referenceCatalog.ts](../src/media/referenceCatalog.ts)（`code`）— 核对跨来源媒体融合与磁盘删除重绑
   3. [src/media/folderLibrary.ts](../src/media/folderLibrary.ts)（`code`）— 核对根目录身份、相对路径与备份保护
-  4. [src/app/useMediaCatalog.ts](../src/app/useMediaCatalog.ts)（`code` · literal:`syncManagedDownloadsFolder`）— 核对受管下载目录同步逻辑及已知 A2 名称回退风险
+  4. [src/app/useMediaCatalog.ts](../src/app/useMediaCatalog.ts)（`code` · literal:`syncManagedDownloadsFolder`）— 核对受管下载目录同步逻辑与稳定身份匹配（无名称回退）
   5. [ios/OrvexRN/Downloads/OrvexDownloadBridge.mm](../ios/OrvexRN/Downloads/OrvexDownloadBridge.mm)（`code` · literal:`ensureManagedDownloadsBookmark`）— 定位受管下载目录容器相对身份书签生成
   6. [ios/OrvexRN/Native/OrvexFolderAccess.mm](../ios/OrvexRN/Native/OrvexFolderAccess.mm)（`code`）— 定位原生安全书签获取、释放与路径越界校验
   7. [src/media/referenceCatalog.test.ts](../src/media/referenceCatalog.test.ts)（`test` · level=`logic`）— 验证文件身份去重、删除清理与存活来源重绑
@@ -209,12 +209,12 @@
 ### `contract.persistence-recovery` — 持久化读取、备份恢复与清空重置契约
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：明确首次使用、空库、坏行隔离、损坏 JSON 与未知 schema 的分类约束、串行清空与保留边界，并记录媒体库损坏写覆盖静态风险（A1）。
+- **用途与边界**：明确首次使用、空库、坏行隔离、损坏 JSON 与未知 schema 的拒写保护约束、串行清空与保留边界。
 - **主说明入口**：[docs/knowledge/persistence-recovery.md](./knowledge/persistence-recovery.md)
 - **关联条目**：`capability.media-library`、`capability.home-and-history`、`capability.metadata-and-work-detail`、`contract.media-identity`、`flow.import-to-library`、`flow.download-to-library`
 - **推荐阅读顺序**：
   1. [docs/DATA_MODEL.md](./DATA_MODEL.md)（`decision` · heading:`AsyncStorage 持久化键语义清单`）— 确认全部 AsyncStorage 键、原生存储及清空保留范围
-  2. [src/media/libraryStore.ts](../src/media/libraryStore.ts)（`code`）— 核对主库读写实现及已知 A1 损坏/未知版本写覆盖风险
+  2. [src/media/libraryStore.ts](../src/media/libraryStore.ts)（`code`）— 核对主库读写、串行队列与损坏/未知版本拒写保护实现
   3. [src/media/libraryState.ts](../src/media/libraryState.ts)（`code`）— 核对 schema v1 解析与单条坏记录隔离
   4. [src/metadata/metadataStore.ts](../src/metadata/metadataStore.ts)（`code`）— 对照已有未知 schema 拒写保护边界
   5. [src/media/catalogReset.ts](../src/media/catalogReset.ts)（`code` · literal:`resetCatalogRecords`）— 确认 @orvex/catalog-reset/pending-v1 可恢复清空与保留边界
@@ -224,14 +224,14 @@
 ### `contract.playback-session` — 播放会话、代次与异步归属契约
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：定义 sessionId、viewGeneration、requestId 与轨道令牌的跨层防串台守卫及状态所有权边界，并记录 AI 字幕失败分支缺失守卫的静态风险（A3）。
+- **用途与边界**：定义 sessionId、viewGeneration、requestId 与轨道令牌的跨层防串台守卫及状态所有权边界，包含 AI 字幕成功与失败分支的统一归属校验。
 - **主说明入口**：[docs/knowledge/playback-session.md](./knowledge/playback-session.md)
 - **关联条目**：`capability.video-playback`、`capability.subtitle-system`、`capability.ai-subtitles`、`flow.playback-presentation`、`flow.subtitle-selection-and-restore`、`flow.ai-subtitle-generation`、`flow.cast-and-return`
 - **推荐阅读顺序**：
   1. [specs/OrvexVLCPlayerNativeComponent.ts](../specs/OrvexVLCPlayerNativeComponent.ts)（`codegen`）— 确认跨层 sessionId、controlCommand 与 PlaybackEvent.generation 契约
   2. [src/player/PlayerScreen.tsx](../src/player/PlayerScreen.tsx)（`code`）— 定位 JS 侧 session/generation/requestId 派发与事件校验
   3. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Private.h](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Private.h)（`code`）— 核对原生播放器会话、代次、字幕记忆与投屏状态字段
-  4. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm)（`code` · literal:`startAISubtitleGenerationForRequestId:`）— 核对字幕/AI 异步回调归属校验及 A3 已知静态风险
+  4. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm)（`code` · literal:`startAISubtitleGenerationForRequestId:`）— 核对字幕/AI 异步回调（含失败分支）归属校验
   5. [src/settings/playerPreferenceStore.ts](../src/settings/playerPreferenceStore.ts)（`code` · literal:`getPlayerPreferencesSnapshot`）— 确认全局播放控制偏好单点外部 store 边界
   6. [__tests__/nativeResumeContract.test.js](../__tests__/nativeResumeContract.test.js)（`test` · level=`source-contract`）— 检查断点恢复与旧回调隔离源码合约
   7. [scripts/test-display-host.py](../scripts/test-display-host.py)（`test` · level=`native-host`）— 在 macOS host 上验证播放器亮度/音量预览与宿主生命周期
@@ -241,12 +241,12 @@
 ### `flow.ai-subtitle-generation` — 端侧 AI 字幕生成与挂载
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：追踪音频提取、WhisperCpp 识别、LlamaCpp / Apple 翻译、指纹缓存与挂载取消链路，同时定位已知旧会话失败提示污染风险（A3）。
+- **用途与边界**：追踪音频提取、WhisperCpp 识别、LlamaCpp / Apple 翻译、指纹缓存与挂载取消链路，以及全分支会话/代次防串台校验。
 - **主说明入口**：[docs/knowledge/flows.md](./knowledge/flows.md) · 章节 `端侧 AI 字幕生成与挂载`
 - **关联条目**：`capability.ai-subtitles`、`contract.playback-session`、`contract.native-build`
 - **推荐阅读顺序**：
   1. [openspec/specs/ai-subtitles/spec.md](../openspec/specs/ai-subtitles/spec.md)（`spec`）— 确认端侧离线流水线、缓存与取消规范
-  2. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm)（`code` · literal:`startAISubtitleGenerationForRequestId:`）— 定位播放器发起与回调挂载边界（含 A3 失败分支无校验风险）
+  2. [ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm](../ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm)（`code` · literal:`startAISubtitleGenerationForRequestId:`）— 定位播放器发起与回调（成功/失败）归属校验及挂载边界
   3. [ios/OrvexRN/AISubtitles/OrvexAISubtitleService.swift](../ios/OrvexRN/AISubtitles/OrvexAISubtitleService.swift)（`code`）— 定位串行队列、指纹缓存命中与各阶段取消检查点
   4. [ios/OrvexRN/AISubtitles/OrvexAudioExtractor.mm](../ios/OrvexRN/AISubtitles/OrvexAudioExtractor.mm)（`code`）— 定位 AVAssetReader 与离屏 VLC :sout 音频提取
   5. [ios/OrvexRN/AISubtitles/OrvexWhisperEngine.mm](../ios/OrvexRN/AISubtitles/OrvexWhisperEngine.mm)（`code`）— 定位 Metal + Silero VAD 语音转写引擎
@@ -270,7 +270,7 @@
 ### `flow.download-to-library` — 下载完成后进入媒体库
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：追踪本地下载完成通知、事件订阅、受管目录授权获取与扫描入库，严格区分本地与远端 RPC 任务边界，并关联受管目录同名误匹配风险（A2）。
+- **用途与边界**：追踪本地下载完成通知、事件订阅、受管目录按稳定身份匹配与扫描入库，严格区分本地与远端 RPC 任务边界。
 - **主说明入口**：[docs/knowledge/flows.md](./knowledge/flows.md) · 章节 `下载完成后进入媒体库`
 - **关联条目**：`capability.resource-search-and-downloader`、`capability.media-library`、`contract.media-identity`、`contract.persistence-recovery`
 - **推荐阅读顺序**：
@@ -279,7 +279,7 @@
   3. [ios/OrvexRN/Downloads/OrvexDownloadBridge.mm](../ios/OrvexRN/Downloads/OrvexDownloadBridge.mm)（`code` · literal:`onDownloadCompleted`）— 定位事件跨桥触发及受管目录书签创建
   4. [src/downloads/downloadBridge.ts](../src/downloads/downloadBridge.ts)（`code` · literal:`subscribeCompleted`）— 定位 RN 完成事件订阅
   5. [App.tsx](../App.tsx)（`code` · literal:`downloadBridge.subscribeCompleted`）— 定位根级完成事件与媒体库同步调用链
-  6. [src/app/useMediaCatalog.ts](../src/app/useMediaCatalog.ts)（`code` · literal:`syncManagedDownloadsFolder`）— 核对受管目录身份查找、授权扫描及已知 A2 名称回退风险
+  6. [src/app/useMediaCatalog.ts](../src/app/useMediaCatalog.ts)（`code` · literal:`syncManagedDownloadsFolder`）— 核对受管目录稳定身份查找与授权扫描逻辑
   7. [src/downloads/downloadBridge.test.ts](../src/downloads/downloadBridge.test.ts)（`test` · level=`component-mock`）— 检查桥接调用和事件派发；不证明真实下载或 Apple 授权行为
   8. [__tests__/nativeDownloadContract.test.js](../__tests__/nativeDownloadContract.test.js)（`test` · level=`source-contract`）— 检查源码结构与工程注册
   9. [openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md](../openspec/changes/archive/2026-12-02-upgrade-downloader-engine-parity/tasks.md)（`verification` · evidence=`recorded`）— 引用该任务记载的验证范围

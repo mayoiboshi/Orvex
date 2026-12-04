@@ -10,6 +10,7 @@ import {
   createStableFolderId,
   emptyFolderLibrary,
   findExistingFolderRoot,
+  findManagedDownloadsRoot,
   type FolderLibraryV1,
   type FolderRootV1,
   naturalCompare,
@@ -18,7 +19,7 @@ import {
   scanFolderTree,
 } from '../media/folderLibrary';
 import {emptyLibraryState, type LibraryStateV1} from '../media/libraryState';
-import {saveLibrary} from '../media/libraryStore';
+import {LibraryStorageProtectionError, saveLibrary} from '../media/libraryStore';
 import {attachReferenceAccess, folderCanonicalHint} from '../media/referenceAccess';
 import {
   canonicalCandidates,
@@ -96,7 +97,13 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     persistQueueRef.current = persistQueueRef.current
       .catch(() => undefined)
       .then(() => saveLibrary(snapshot))
-      .catch(() => setStorageIssue('播放记录保存失败；请检查设备可用空间。'));
+      .catch(error => {
+        setStorageIssue(
+          error instanceof LibraryStorageProtectionError
+            ? '媒体库快照异常或版本不受支持；已拒绝覆盖已有记录。'
+            : '播放记录保存失败；请检查设备可用空间。',
+        );
+      });
   }
 
   function applyHistoryMutation(updater: (prev: LibraryStateV1) => LibraryStateV1) {
@@ -311,27 +318,56 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
       probeLease = await folderAccess.acquire(managed.grant);
       const identity = probeLease.identity;
       const grant = probeLease.grant ?? managed.grant;
-      targetRoot = folderIndexRef.current.roots.find(root =>
-        (identity && root.identity === identity) || root.name === managed.name,
-      );
+      targetRoot = findManagedDownloadsRoot(folderIndexRef.current.roots, {
+        grant,
+        managedGrant: managed.grant,
+        identity,
+      });
       if (!targetRoot) {
         const topEntries = await folderAccess.list(probeLease.handle, '');
         if (topEntries.length === 0 && !targetPathHint) return undefined;
-        targetRoot = {
+        const createdRoot: FolderRootV1 = {
           id: createStableFolderId(),
           name: managed.name,
           grant,
           ...(identity ? {identity} : {}),
         };
-        const nextIndex = {
-          ...folderIndexRef.current,
-          roots: [...folderIndexRef.current.roots, targetRoot],
-        };
-        await serializeCatalog(async () => {
-          if (catalogResetLock.current) return;
+        targetRoot = await serializeCatalog(async () => {
+          if (catalogResetLock.current) return undefined;
+          const existing = findManagedDownloadsRoot(folderIndexRef.current.roots, {
+            grant,
+            managedGrant: managed.grant,
+            identity,
+          });
+          if (existing) return existing;
+          const nextIndex = {
+            ...folderIndexRef.current,
+            roots: [...folderIndexRef.current.roots, createdRoot],
+          };
           await saveFolderLibrary(nextIndex);
           folderIndexRef.current = nextIndex;
           setFolderIndex(nextIndex);
+          return createdRoot;
+        });
+      } else if ((identity && targetRoot.identity !== identity) || targetRoot.grant !== grant) {
+        const matchedRootId = targetRoot.id;
+        targetRoot = await serializeCatalog(async () => {
+          if (catalogResetLock.current) return undefined;
+          const currentRoot = folderIndexRef.current.roots.find(row => row.id === matchedRootId);
+          if (!currentRoot) return undefined;
+          const refreshedRoot: FolderRootV1 = {
+            ...currentRoot,
+            grant,
+            ...(identity ? {identity} : {}),
+          };
+          const nextIndex = {
+            ...folderIndexRef.current,
+            roots: folderIndexRef.current.roots.map(row => (row.id === matchedRootId ? refreshedRoot : row)),
+          };
+          await saveFolderLibrary(nextIndex);
+          folderIndexRef.current = nextIndex;
+          setFolderIndex(nextIndex);
+          return refreshedRoot;
         });
       }
     } catch {
