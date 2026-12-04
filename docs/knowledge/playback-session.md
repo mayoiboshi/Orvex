@@ -20,7 +20,7 @@
 | 系统音量与屏幕亮度 | 原生宿主 `MPVolumeView` + `AVAudioSession.outputVolume` KVO；`UIScreen.brightness` | 模拟器不可用时不伪装；仅提交预览，不覆盖应用设置 | 进入播放保存 `_originalBrightness`；最小化/后台/全屏退出/销毁时无损恢复 |
 | 宿主展示呈现（内联 / 全屏 / 迷你窗 / PiP） | 同一 `RCTOrvexVLCPlayer` Fabric 实例 + `OrvexFullscreenViewController` / `OrvexNativePiPDrawable` | 全屏切换复用 `_videoView` / `_danmakuOverlayView` / `_controlsContainer` 与 `_player` | `source change` / `prepareForRecycle` / `dealloc` 幂等归还视图并关闭弹层 |
 
-## 3. 异步回调归属与已登记现状风险
+## 3. 异步回调归属守卫
 
-- **正常归属规则**：所有异步子任务（外挂字幕读取/下载、同目录字幕扫描、在线搜字下载、端侧 AI 字幕生成、弹幕网络匹配）进入前捕获 `__weak owner/player/media` 及 `session`/`generation`/任务令牌，回调主线程前均须再次校验仍然一致。
-- **已登记静态风险 [A3 / confirmed-static]**：在 `ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm` 的 `startAISubtitleGenerationForRequestId:` 完成回调中，成功分支检查了 `weakPlayer` / `weakMedia` / `_viewGeneration` / `_sessionId`；但**失败分支（`errorMessage.length > 0 || srtURL == nil`）在核验 `player/media/session/generation` 之前直接修改 `owner->_aiSubtitleStatusNotice` 并调用 `[owner renderSubtitlePanel]`**。若视频 A 触发任务后切到 B，A 的异步失败可能污染 B 的字幕提示。该风险目前只记录为现状差异，不在知识索引轮次修改业务代码。
+- **统一归属规则**：所有异步子任务（外挂字幕读取/下载、同目录字幕扫描、在线搜字下载、端侧 AI 字幕生成、弹幕网络匹配）进入前捕获 `__weak owner/player/media` 及 `session`/`generation`/任务令牌，回调主线程执行任何状态更新或 UI 刷新（包括错误提示写入与挂载）前均须再次校验仍然一致。
+- **AI 字幕回调归属**：在 `ios/OrvexRN/Player/RCTOrvexVLCPlayer+Subtitles.mm` 的 `startAISubtitleGenerationForRequestId:` 完成回调中，主线程先校验 `weakPlayer` / `weakMedia` / `owner->_player` / `currentPlayer.media` / `_viewGeneration` / `_sessionId` 一致性，无论成功挂载还是失败提示（`_aiSubtitleStatusNotice`）均在归属校验通过后执行，防止旧会话失败提示污染新会话面板。

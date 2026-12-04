@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "bb0f5113ac584687963ccf69e23ed53bbfdf9af9",
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
         "reviewed_on": "2026-12-03",
-        "source_digest": "804448ed8bc6a2318326eec1e6e1d6e2fb435205762b524a61824315bf2e2add",
+        "source_digest": "d2fe5c649d9294bc0b41abdb2a9dc818ad8cd5bd98b87f9527111dd4ab06d645",
         "content_digest": "36844034ce37e11597b53c4546fb516ac8abbd264d1afd5a3ef4e769d37b4563",
-        "note": "Synced video-playback spec with HUD/color adjust and verified native player code and contracts"
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -262,11 +262,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "3d3dba1527c00af0d1cedf7b8ec68527e936663871a219ae40cca58ca1f31fb7",
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "6f189d155d31392b0a189a459891088fafe1701f4b876b442433d3d46dbb6ac4",
         "content_digest": "603d3253c731e9c1702608ad9f4bf77959c53acb4f089298742e38ef4d36b103",
-        "note": "核对 subtitle-system spec、subtitleDirectoryController、subtitleDirectoryTrustStore、+Subtitles.mm 与 OrvexSubtitleMemory；标明 ASS 边界限制"
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -331,7 +331,7 @@
             "kind": "literal",
             "value": "startAISubtitleGenerationForRequestId:"
           },
-          "purpose": "核对播放器触发 AI 生成与完成回调归属校验（含已知 A3 失败分支差距）"
+          "purpose": "核对播放器触发 AI 生成与完成回调（成功与失败分支）的会话归属校验"
         },
         {
           "kind": "test",
@@ -349,7 +349,7 @@
           "execution_commit": null,
           "purpose": "引用 AI 字幕合入记录",
           "limitations": [
-            "未包含多音轨提取矩阵全覆盖验收；播放器 A3 失败分支归属尚待修复"
+            "未包含多音轨提取矩阵全覆盖验收；真机跨切集异步失败场景仍待补充实测"
           ]
         }
       ],
@@ -360,11 +360,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "584d785f0e35207ae7551fa93b61cb581f3e5df6874facca49244bb786992639",
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "1b7c9a06312e0928b044b7c93422abeeff169c229b8300f9456d897e8957c009",
         "content_digest": "785ec6755020ebf66c41ec2b4ac8c8bf6afb867405cb81a8fdacea0010ca595b",
-        "note": "核对 ai-subtitles spec、OrvexAISubtitlesModule、OrvexAISubtitleService.swift 及 +Subtitles.mm（记录 A3 失败分支无校验差距）"
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -417,7 +417,7 @@
         {
           "kind": "code",
           "path": "src/media/libraryStore.ts",
-          "purpose": "核对主库读写与已知 A1 损坏/未知 schema 写覆盖风险"
+          "purpose": "核对主库读写、串行队列与损坏/未知 schema 拒写保护"
         },
         {
           "kind": "code",
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "ee55e4e6f87562191d794f6b666087741a12ed4fe76848521cac21a1595f02b5",
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "de589cd6bd40e26cbd36cf53354e80295f4710aece98bf0c5a547352de2885b9",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "核对 media-library spec、useMediaCatalog、folderLibrary、referenceCatalog、libraryStore（记录 A1 差距）与 OrvexFolderAccess.mm"
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -1003,7 +1003,7 @@
       "id": "contract.media-identity",
       "kind": "contract",
       "title": "媒体身份、文件授权与受管目录契约",
-      "summary": "明确 UUID、持久文件身份 v1:document、目录根/条目标识、相对路径与安全书签的分工及 lease 生命周期，并记录受管下载目录按名称回退风险（A2）。",
+      "summary": "明确 UUID、持久文件身份 v1:document、目录根/条目标识、相对路径与安全书签的分工及 lease 生命周期，以及受管下载目录按稳定身份匹配原则。",
       "aliases": [
         "媒体身份",
         "canonicalIdentity",
@@ -1047,7 +1047,7 @@
             "kind": "literal",
             "value": "syncManagedDownloadsFolder"
           },
-          "purpose": "核对受管下载目录同步逻辑及已知 A2 名称回退风险"
+          "purpose": "核对受管下载目录同步逻辑与稳定身份匹配（无名称回退）"
         },
         {
           "kind": "code",
@@ -1077,18 +1077,18 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "a5d39770231a7dcbbe9ccec3ab358d0d11838a0b727c2ee5cfae33ee808abe26",
-        "content_digest": "b90d3eb0a946b4b72684a025ec7d314ea69a54e4f0a3396df29fe1767711fff0",
-        "note": "核对 media-identity.md、D10、referenceCatalog、folderLibrary、OrvexFolderAccess 及 useMediaCatalog 受管目录同名回退风险 A2"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "8aed6319d0e8f7587b21945f2730ca9a046d0a705aeb12d3cb2e9c3f20dcb965",
+        "content_digest": "d3fcd1f626cf4025bb6b0b3baf040473671b8f84db9fbdd0cb2a25bd9155693b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
       "id": "contract.playback-session",
       "kind": "contract",
       "title": "播放会话、代次与异步归属契约",
-      "summary": "定义 sessionId、viewGeneration、requestId 与轨道令牌的跨层防串台守卫及状态所有权边界，并记录 AI 字幕失败分支缺失守卫的静态风险（A3）。",
+      "summary": "定义 sessionId、viewGeneration、requestId 与轨道令牌的跨层防串台守卫及状态所有权边界，包含 AI 字幕成功与失败分支的统一归属校验。",
       "aliases": [
         "播放会话",
         "sessionId",
@@ -1132,7 +1132,7 @@
             "kind": "literal",
             "value": "startAISubtitleGenerationForRequestId:"
           },
-          "purpose": "核对字幕/AI 异步回调归属校验及 A3 已知静态风险"
+          "purpose": "核对字幕/AI 异步回调（含失败分支）归属校验"
         },
         {
           "kind": "code",
@@ -1171,18 +1171,18 @@
         }
       ],
       "review": {
-        "reviewed_commit": "bb0f5113ac584687963ccf69e23ed53bbfdf9af9",
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
         "reviewed_on": "2026-12-03",
-        "source_digest": "9b78df7f652a61ec56cd111b0d729a216ded54220a415c69e1a5860e4c769a6e",
-        "content_digest": "c60b8c7eed32d534b5d690f9efc3fddff5c1229b2f2b719017e109c30c4f781a",
-        "note": "Verified prepareForRecycle prop reset and stale callback guards across danmaku and HUD"
+        "source_digest": "bb96382e88297cc12be580203a7ea2fa71099cb31d03a70604f7f1dcc9e8d841",
+        "content_digest": "fa7fad1fbbf6719ebbf4a9424b3258f531a71f930b06a7c4bf2ae9d4f3f5e8f7",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
       "id": "contract.persistence-recovery",
       "kind": "contract",
       "title": "持久化读取、备份恢复与清空重置契约",
-      "summary": "明确首次使用、空库、坏行隔离、损坏 JSON 与未知 schema 的分类约束、串行清空与保留边界，并记录媒体库损坏写覆盖静态风险（A1）。",
+      "summary": "明确首次使用、空库、坏行隔离、损坏 JSON 与未知 schema 的拒写保护约束、串行清空与保留边界。",
       "aliases": [
         "持久化",
         "损坏恢复",
@@ -1214,7 +1214,7 @@
         {
           "kind": "code",
           "path": "src/media/libraryStore.ts",
-          "purpose": "核对主库读写实现及已知 A1 损坏/未知版本写覆盖风险"
+          "purpose": "核对主库读写、串行队列与损坏/未知版本拒写保护实现"
         },
         {
           "kind": "code",
@@ -1259,11 +1259,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "7adeaab945d99e09032d5e77aabda74f955fd8c077a035fb1bdae0dd93e3c36e",
-        "content_digest": "69977d0867d1e977ccc3f55a58535ecfb841f80661446ea5af0ee53760b56fa2",
-        "note": "核对 persistence-recovery.md、DATA_MODEL、libraryStore/libraryState（记录 A1 风险）、metadataStore 拒写与 catalogReset"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "b8152a41fce3bc53f592a8737b8cc024279f1c6557d477f0b829822a55a44418",
+        "content_digest": "d160f63d88745bd31522b3f2a2567cfb371cb1b0da9b495290a6f7a92f2a36a7",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "416da90bbbb5c1095ab0fb7c2d41ad5746f859fa5d21e22ed20dc614bca5fdb6",
-        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
-        "note": "核对 flows.md 导入链路、pickVideoReference/OrvexFolderAccess 与 referenceCatalog/folderLibrary 合并及重绑边界"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "b97f32b44d44dc8c4be4d263c4eca09438dd8c53dfd2a2475ca2d15e234e6056",
+        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "bb0f5113ac584687963ccf69e23ed53bbfdf9af9",
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
         "reviewed_on": "2026-12-03",
         "source_digest": "9d44b5cd165485f8b647390877be23e19385d48f2f9424bb7ca6a74d8b3113aa",
-        "content_digest": "875fbdfb936355564247df53089e2a9e150e1d4811fe1e7cc4aecff96e2f76e9",
-        "note": "Updated flows.md and verified HUD z-order, recycle prop reset, and async open state"
+        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -1585,18 +1585,18 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "c280f715a1e348a49a1aea0fe0e4cba150962dd9bc3c0c87aeafd91b1cafe367",
-        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
-        "note": "核对 flows.md 双槽字幕选择与恢复链路、OrvexModernProductionTracks、+Subtitles.mm 与 OrvexSubtitleStyle"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "92aa9b483df71d2746ed3e8a1b616def670bbf4e2ace21a2788d34efe1b484bd",
+        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
       "id": "flow.ai-subtitle-generation",
       "kind": "flow",
       "title": "端侧 AI 字幕生成与挂载",
-      "summary": "追踪音频提取、WhisperCpp 识别、LlamaCpp / Apple 翻译、指纹缓存与挂载取消链路，同时定位已知旧会话失败提示污染风险（A3）。",
+      "summary": "追踪音频提取、WhisperCpp 识别、LlamaCpp / Apple 翻译、指纹缓存与挂载取消链路，以及全分支会话/代次防串台校验。",
       "aliases": [
         "AI 字幕慢",
         "取消生成仍出结果",
@@ -1625,7 +1625,7 @@
             "kind": "literal",
             "value": "startAISubtitleGenerationForRequestId:"
           },
-          "purpose": "定位播放器发起与回调挂载边界（含 A3 失败分支无校验风险）"
+          "purpose": "定位播放器发起与回调（成功/失败）归属校验及挂载边界"
         },
         {
           "kind": "code",
@@ -1661,18 +1661,18 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "4ee5bfaf86e55e55fdee518ad066de290907f5474d6fc3ee11932f017c73c32a",
-        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
-        "note": "核对 flows.md 端侧 AI 字幕链路与取消/缓存机制，保留 +Subtitles.mm A3 失败分支无校验差异"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "f74aaa67d1597c525d04f00c724081217e202a7e6b90743829a283543228a2e9",
+        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
       "id": "flow.download-to-library",
       "kind": "flow",
       "title": "下载完成后进入媒体库",
-      "summary": "追踪本地下载完成通知、事件订阅、受管目录授权获取与扫描入库，严格区分本地与远端 RPC 任务边界，并关联受管目录同名误匹配风险（A2）。",
+      "summary": "追踪本地下载完成通知、事件订阅、受管目录按稳定身份匹配与扫描入库，严格区分本地与远端 RPC 任务边界。",
       "aliases": [
         "下载完成",
         "自动导入",
@@ -1738,7 +1738,7 @@
             "kind": "literal",
             "value": "syncManagedDownloadsFolder"
           },
-          "purpose": "核对受管目录身份查找、授权扫描及已知 A2 名称回退风险"
+          "purpose": "核对受管目录稳定身份查找与授权扫描逻辑"
         },
         {
           "kind": "test",
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "9dbb3628c32b965fc9c190ca7c364359635ec0b768c7314691d385354e01d940",
-        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
-        "note": "核对 flows.md 下载入库链路，区分本地受管目录同期与远端 RPC 不自动入库边界，记录 A2 名称回退差异"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "d66803de3943dcbdfb7e00df398187433e4615c895860c906a8d400bf0bd75f8",
+        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     },
     {
@@ -1876,11 +1876,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "960347ff21eadd7ec78a54e62b2c3d7a6d98d5324fbe1b41054218a6867ec538",
-        "content_digest": "193144f18f63946980725448e9489a00716d7624a2b78824f2b31bec712e1cba",
-        "note": "核对 flows.md DLNA 投屏与本地续播恢复链路、PiP/弹幕联动隐藏暂停及 stopCastingAndRestoreLocal 回写位置"
+        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
+        "reviewed_on": "2026-12-03",
+        "source_digest": "3d1c7bc594761d61b0d92f6703b28d106db00f4fd47ef4d81862ee102eee51d9",
+        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
+        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
       }
     }
   ]

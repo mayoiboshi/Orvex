@@ -16,7 +16,7 @@
 
 | 存储模块 | Key | 损坏 JSON / 未知 Schema 当前处理 | 写回与恢复保护 |
 | --- | --- | --- | --- |
-| `src/media/libraryStore.ts` + `libraryState.ts` | `@orvex/library/v1` | **[现状差异 A1 / confirmed-static]** `loadLibrary` 捕获 `JSON.parse` 异常返回 `emptyLibraryState()`；`parseLibraryState` 对非 `schemaVersion === 1` 也返回 `emptyLibraryState()`；`saveLibrary` 直接覆盖同一 key，导致损坏/未知版本数据会在后续保存时被覆盖 | 串行清空由 `catalogReset` 控制；A1 拒写保护尚未实施（独立修复路线见任务附录） |
+| `src/media/libraryStore.ts` + `libraryState.ts` | `@orvex/library/v1` | `loadLibrary` 与 `saveLibrary` 严格区分空库、合法 v1、损坏 JSON 与未知 `schemaVersion`；遇到损坏 JSON 或未知 schema 时抛出 `LibraryStorageProtectionError`（拒绝按空库对待或写入覆盖） | 所有读取与写入通过模块级 `writeQueue` 串行化；仅显式 `resetLibraryRecords`（由 `catalogReset` 串行驱动）可重置异常或未知版本快照 |
 | `src/metadata/metadataStore.ts` | `@orvex/metadata/anime/v1` | 遇到损坏或非 v1 版本时标记只读拒写状态 | 拒写保护防止普通写入覆盖未知 schema |
 | `src/media/folderLibrary.ts` | `@orvex/folders/v1` + `.backup` | 主键损坏或未知 schema 时自动回退读取 `.backup` | 仅在当前主键有效时才先更新 `.backup`，防止回退后首写破坏唯一备份 |
 | `src/subtitles/subtitleDirectoryTrustStore.ts` | `@orvex/subtitle-directory-trust/v1` + `pending-v1` | Fail-closed：存在未完成 `pending-v1` 时按待撤销/确认收敛 | 永不从备份恢复已撤销的目录信任 |

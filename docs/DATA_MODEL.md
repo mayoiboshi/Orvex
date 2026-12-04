@@ -1,6 +1,6 @@
 # Orvex RN 数据模型与持久化契约
 
-更新日期：2026-12-02。本文件集中记录 `@orvex/*` `AsyncStorage` 持久化键的数据语义、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界；恢复边界细节同步见 [持久化恢复契约](knowledge/persistence-recovery.md)。
+更新日期：2026-12-03。本文件集中记录 `@orvex/*` `AsyncStorage` 持久化键的数据语义、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界；恢复边界细节同步见 [持久化恢复契约](knowledge/persistence-recovery.md)。
 
 > **自动提取范围说明**：非测试 TS 源码中可静态识别的固定 `@orvex/` 键名清单由 [storage-keys.json](knowledge/generated/storage-keys.json) 通过 TypeScript AST 自动提取（不包含动态构造键、原生 `NSUserDefaults` 与磁盘文件）。
 
@@ -8,7 +8,7 @@
 
 | 序号 | 键名 | 所属模块 | Schema / 结构 | 默认值与读写不变量 | 随清空记录重置 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `@orvex/library/v1` | `src/media/libraryStore.ts` | `LibraryStateV1`: `{schemaVersion: 1, media: ImportedMedia[], history: PlaybackRecord[], catalogSources?: CatalogSource[]}` | 默认空数组；`history` 最多保留最近 100 条（按 `updatedAtMs` 倒序）；单条坏记录可在读取阶段隔离，禁止保存文件引用或目录安全书签本体。**[现状差异 A1 / confirmed-static]** 当前 `loadLibrary` 与 `parseLibraryState` 对损坏 JSON 或未知 schema 返回空库，后续普通 `saveLibrary` 会覆盖原键值，详见 [持久化恢复契约](knowledge/persistence-recovery.md) | 是 |
+| 1 | `@orvex/library/v1` | `src/media/libraryStore.ts` | `LibraryStateV1`: `{schemaVersion: 1, media: ImportedMedia[], history: PlaybackRecord[], catalogSources?: CatalogSource[]}` | 默认空数组；`history` 最多保留最近 100 条（按 `updatedAtMs` 倒序）；单条坏记录可在读取阶段隔离，禁止保存文件引用或目录安全书签本体。读写经模块级串行队列保护：遇到损坏 JSON 或未知 `schemaVersion` 时抛出 `LibraryStorageProtectionError` 拒绝覆盖，仅显式 `resetLibraryRecords` 可重置，详见 [持久化恢复契约](knowledge/persistence-recovery.md) | 是 |
 | 2 | `@orvex/folders/v1` | `src/media/folderLibrary.ts` | `FolderLibraryV1`: `{schemaVersion: 1, roots: FolderRootV1[], entries: FolderEntryV1[]}` | 默认空目录；`roots` 保存 Apple minimal security-scoped bookmark（`grant`）与 UUID；`entries` 只保存根相对路径（禁止绝对路径与 `..`） | 是 |
 | 3 | `@orvex/folders/v1.backup` | `src/media/folderLibrary.ts` | `FolderLibraryV1` 最近一次有效快照 | 主键损坏或未知 Schema 时回退到此备份；仅当主键校验有效时才轮转备份，避免恢复后的首次写入覆盖唯一备份 | 是 |
 | 4 | `@orvex/file-reference-grants/v1` | `src/media/fileReferenceStore.ts` | `{schemaVersion: 1, grants: Record<string, {grant, canonicalIdentity?}>}` | 仅保存单文件原地引用的安全书签与可核验 `v1:document:<vol>:<inode>` 身份，与 `@orvex/library/v1` 隔离 | 是 |

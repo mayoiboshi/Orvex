@@ -200,6 +200,28 @@ export function findExistingFolderRoot(
   );
 }
 
+/** Matches the app-managed downloads root strictly by stable identity or exact bookmark grant, never by display name. */
+export function findManagedDownloadsRoot(
+  roots: FolderRootV1[],
+  selection: {grant: string; managedGrant?: string; identity?: string},
+): FolderRootV1 | undefined {
+  if (selection.identity) {
+    const byIdentity = roots.find(root => root.identity === selection.identity);
+    if (byIdentity) return byIdentity;
+    return roots.find(
+      root =>
+        !root.identity &&
+        (root.grant === selection.grant ||
+          (selection.managedGrant !== undefined && root.grant === selection.managedGrant)),
+    );
+  }
+  return roots.find(
+    root =>
+      root.grant === selection.grant ||
+      (selection.managedGrant !== undefined && root.grant === selection.managedGrant),
+  );
+}
+
 export function canReauthorizeFolderRoot(
   root: FolderRootV1,
   selection: {grant: string; identity?: string},

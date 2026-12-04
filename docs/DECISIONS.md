@@ -111,5 +111,5 @@
 ## 未决定
 
 - Android、macOS、Windows 支持；独立持久化数据库、远端同步与 Emby/Jellyfin 远程媒体源插件。
-- schema v1 之后的数据格式升级/迁移协议（以及 A1/A2/A3 静态风险对应的独立产品修复实施批次）。
+- schema v1 之后的数据格式升级/迁移协议（A1/A2/A3 三项静态风险已于 `bugfix/fix-static-risks-a1-a2-a3` 完成修复）。
 - 除现有已落地页面之外的后续视觉细节。

@@ -8,7 +8,12 @@ import {
   type ImportedMedia,
 } from '../src/media/libraryState';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {loadLibrary, saveLibrary} from '../src/media/libraryStore';
+import {
+  LibraryStorageProtectionError,
+  loadLibrary,
+  resetLibraryRecords,
+  saveLibrary,
+} from '../src/media/libraryStore';
 
 const media: ImportedMedia = {
   id: '0f295abd-1e46-49c2-998c-18c80f08e492',
@@ -114,5 +119,45 @@ describe('library state schema v1', () => {
       ended: true,
     });
     expect(completed.history[0].positionMs).toBe(0);
+  });
+
+  it('refuses to treat corrupt JSON as empty or overwrite it until explicitly reset', async () => {
+    const rawCorrupt = '{not valid json';
+    await AsyncStorage.setItem('@orvex/library/v1', rawCorrupt);
+
+    await expect(loadLibrary()).rejects.toMatchObject({
+      name: 'LibraryStorageProtectionError',
+      reason: 'corruptSnapshot',
+    });
+    await expect(saveLibrary({...emptyLibraryState(), media: [media]})).rejects.toBeInstanceOf(
+      LibraryStorageProtectionError,
+    );
+    expect(await AsyncStorage.getItem('@orvex/library/v1')).toBe(rawCorrupt);
+
+    await resetLibraryRecords();
+    expect(await loadLibrary()).toEqual(emptyLibraryState());
+    await saveLibrary({...emptyLibraryState(), media: [media]});
+    expect((await loadLibrary()).media).toEqual([media]);
+  });
+
+  it('refuses to treat unsupported schema payloads as empty or overwrite them until explicitly reset', async () => {
+    for (const rawUnsupported of [
+      JSON.stringify({schemaVersion: 2, media: [], history: []}),
+      '[]',
+    ]) {
+      await AsyncStorage.setItem('@orvex/library/v1', rawUnsupported);
+
+      await expect(loadLibrary()).rejects.toMatchObject({
+        name: 'LibraryStorageProtectionError',
+        reason: 'unsupportedSchema',
+      });
+      await expect(saveLibrary({...emptyLibraryState(), media: [media]})).rejects.toBeInstanceOf(
+        LibraryStorageProtectionError,
+      );
+      expect(await AsyncStorage.getItem('@orvex/library/v1')).toBe(rawUnsupported);
+
+      await resetLibraryRecords();
+      expect(await loadLibrary()).toEqual(emptyLibraryState());
+    }
   });
 });

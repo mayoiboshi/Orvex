@@ -1086,16 +1086,16 @@ using namespace facebook::react;
                                                                                NSString * _Nullable errorMessage) {
     RCTOrvexVLCPlayer *owner = weakSelf;
     if (!owner) return;
-    if (errorMessage.length > 0 || srtURL == nil) {
-      owner->_aiSubtitleStatusNotice = errorMessage ?: @"AI 字幕生成失败";
-      [owner renderSubtitlePanel];
-      return;
-    }
     VLCMediaPlayer *currentPlayer = weakPlayer;
     VLCMedia *currentMedia = weakMedia;
     if (!currentPlayer || !currentMedia || owner->_player != currentPlayer ||
         currentPlayer.media != currentMedia || owner->_viewGeneration != generation ||
         ![session isEqualToString:owner->_sessionId]) {
+      return;
+    }
+    if (errorMessage.length > 0 || srtURL == nil) {
+      owner->_aiSubtitleStatusNotice = errorMessage ?: @"AI 字幕生成失败";
+      [owner renderSubtitlePanel];
       return;
     }
     owner->_aiSubtitleStatusNotice = warning.length > 0 ? warning : @"AI 字幕已生成并启用";

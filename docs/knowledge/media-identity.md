@@ -26,7 +26,7 @@
 | 缩略图提取 | `OrvexThumbnailCache.mm` 单次请求作用域（文件夹走 `AVAssetImageGenerator`） | 生成回调直至完成/取消 | 回调结束即停止访问作用域 |
 | DLNA 局域网投屏 | `OrvexDLNACastManager` 启动 `OrvexLocalMediaServer` 时独立解析视频与字幕 URL | 投屏会话独立租约（即使本地 VLC 已暂停） | 结束投屏、切网或停止服务时释放 |
 
-## 4. 受管下载目录与现状风险（规格 vs 源码差异）
+## 4. 受管下载目录与匹配边界
 
 - **目标规格约束**：`Documents/OrvexDownloads/`（`OrvexDownloadBridge.mm` `ensureManagedDownloadsBookmark:`）基于容器相对位置生成稳定身份并固定名称 `Orvex 下载`，重签或覆盖安装后应稳定复用原受管 `FolderRootV1`，且「清空媒体记录」必须保留磁盘中已下载的视频与字幕文件本体。
-- **已登记静态风险 [A2 / confirmed-static]**：在 `src/app/useMediaCatalog.ts` 的 `syncManagedDownloadsFolder` 中，当前匹配条件为 `(identity && root.identity === identity) || root.name === managed.name`。若用户此前导入了另一个名为 `Orvex 下载` 且不同身份的目录，按名称回退分支会误命中该外部目录的 root 并对错误授权发起扫描。当前保持现状记录，修复将在独立产品修复任务推进。
+- **身份匹配实现**：`src/app/useMediaCatalog.ts` 的 `syncManagedDownloadsFolder` 通过 `findManagedDownloadsRoot`（`src/media/folderLibrary.ts`）仅按稳定 `identity`（或无 `identity` 旧条目的精确 `grant`/`managedGrant`）匹配受管目录根，不再按显示名称 `root.name === managed.name` 回退，从而避免误扫同名外部授权目录；命中后如 `grant` 或 `identity` 刷新则串行同步更新并持久化。
