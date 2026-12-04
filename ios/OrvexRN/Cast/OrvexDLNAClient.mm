@@ -167,10 +167,22 @@ didStartElement:(NSString *)__unused elementName
 {
   if (rawControl.length == 0 || !baseURL) return nil;
   NSString *trimmed = [rawControl stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  NSURL *resolved = nil;
   if ([trimmed.lowercaseString hasPrefix:@"http://"] || [trimmed.lowercaseString hasPrefix:@"https://"]) {
-    return [NSURL URLWithString:trimmed];
+    resolved = [NSURL URLWithString:trimmed];
+  } else {
+    resolved = [NSURL URLWithString:trimmed relativeToURL:baseURL].absoluteURL;
   }
-  return [NSURL URLWithString:trimmed relativeToURL:baseURL].absoluteURL;
+  NSString *scheme = resolved.scheme.lowercaseString;
+  if (!resolved || (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"])) {
+    return nil;
+  }
+  NSString *resolvedHost = resolved.host.lowercaseString;
+  NSString *baseHost = baseURL.host.lowercaseString;
+  if (resolvedHost.length == 0 || baseHost.length == 0 || ![resolvedHost isEqualToString:baseHost]) {
+    return nil;
+  }
+  return resolved;
 }
 
 - (void)fetchDeviceDescriptionAtURL:(NSURL *)locationURL

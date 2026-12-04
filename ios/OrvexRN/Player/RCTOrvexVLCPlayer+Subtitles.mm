@@ -1016,12 +1016,15 @@ using namespace facebook::react;
 
 - (void)aiSubtitleStateDidChange:(NSNotification *)notification
 {
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
   dispatch_async(dispatch_get_main_queue(), ^{
-    if ([self->_controlPopoverKind isEqualToString:@"subtitlePanel"] &&
-        (self->_subtitlePanelPage == nil ||
-         [self->_subtitlePanelPage isEqualToString:@"root"] ||
-         [self->_subtitlePanelPage isEqualToString:@"ai"])) {
-      [self renderSubtitlePanel];
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner) return;
+    if ([owner->_controlPopoverKind isEqualToString:@"subtitlePanel"] &&
+        (owner->_subtitlePanelPage == nil ||
+         [owner->_subtitlePanelPage isEqualToString:@"root"] ||
+         [owner->_subtitlePanelPage isEqualToString:@"ai"])) {
+      [owner renderSubtitlePanel];
     }
   });
 }

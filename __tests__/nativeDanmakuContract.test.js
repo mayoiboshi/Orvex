@@ -98,4 +98,19 @@ describe('native Danmaku module contracts', () => {
     expect(fetchSlice).toContain('_danmakuLoadToken != token');
     expect(fetchSlice).toContain('_viewGeneration != generation');
   });
+
+  it('invalidates displayLink on window detach and guards tokenCheck atomically without background _sessionId read', () => {
+    const overlay = read('ios/OrvexRN/Danmaku/OrvexDanmakuOverlayView.mm');
+    const danmakuPlayer = read('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Danmaku.mm');
+    const privateHeader = read('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Private.h');
+    expect(overlay).toMatch(/didMoveToWindow[\s\S]*self\.window == nil[\s\S]*\[_displayLink invalidate\]/);
+    expect(overlay).toMatch(/clearAll[\s\S]*\[_displayLink invalidate\]/);
+    expect(privateHeader).toContain('std::atomic<NSUInteger> _danmakuLoadToken;');
+    const tokenCheckSlice = danmakuPlayer.slice(
+      danmakuPlayer.indexOf('tokenCheck:^BOOL'),
+      danmakuPlayer.indexOf('completion:^('),
+    );
+    expect(tokenCheckSlice).toContain('_danmakuLoadToken.load() == token');
+    expect(tokenCheckSlice).not.toContain('_sessionId');
+  });
 });

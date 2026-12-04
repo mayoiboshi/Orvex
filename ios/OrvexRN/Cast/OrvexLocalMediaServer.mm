@@ -8,11 +8,15 @@
 #include <string.h>
 
 static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
+static const NSUInteger kOrvexMaxLocalMediaConnections = 24;
+static const NSTimeInterval kOrvexHeaderReadTimeoutSec = 10.0;
+static const void * const kOrvexLocalMediaServerQueueKey = &kOrvexLocalMediaServerQueueKey;
 
 @implementation OrvexLocalMediaServer {
   nw_listener_t _listener;
   dispatch_queue_t _queue;
   NSMutableSet<nw_connection_t> *_activeConnections;
+  NSMutableSet<nw_connection_t> *_awaitingHeaderConnections;
   NSURL *_mediaFileURL;
   NSURL *_subtitleFileURL;
   NSData *_subtitleUTF8Data;
@@ -29,14 +33,27 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
 {
   if (self = [super init]) {
     _queue = dispatch_queue_create("dev.orvex.cast.httpserver", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_set_specific(_queue, kOrvexLocalMediaServerQueueKey, (void *)kOrvexLocalMediaServerQueueKey, NULL);
     _activeConnections = [NSMutableSet new];
+    _awaitingHeaderConnections = [NSMutableSet new];
   }
   return self;
 }
 
 - (void)dealloc
 {
-  [self stop];
+  _running = NO;
+  nw_listener_t listener = _listener;
+  _listener = nil;
+  if (listener) {
+    nw_listener_cancel(listener);
+  }
+  NSSet<nw_connection_t> *connections = [_activeConnections copy];
+  [_activeConnections removeAllObjects];
+  [_awaitingHeaderConnections removeAllObjects];
+  for (nw_connection_t conn in connections) {
+    nw_connection_cancel(conn);
+  }
 }
 
 + (nullable NSString *)activeLANIPv4Address
@@ -224,7 +241,7 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
   return YES;
 }
 
-- (void)stop
+- (void)stopOnQueue
 {
   _running = NO;
   nw_listener_t listener = _listener;
@@ -232,18 +249,28 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
   if (listener) {
     nw_listener_cancel(listener);
   }
-  dispatch_async(_queue, ^{
-    for (nw_connection_t conn in self->_activeConnections) {
-      nw_connection_cancel(conn);
-    }
-    [self->_activeConnections removeAllObjects];
-  });
+  for (nw_connection_t conn in _activeConnections) {
+    nw_connection_cancel(conn);
+  }
+  [_activeConnections removeAllObjects];
+  [_awaitingHeaderConnections removeAllObjects];
   _mediaFileURL = nil;
   _subtitleFileURL = nil;
   _subtitleUTF8Data = nil;
   _mediaFileSize = 0;
   _activePort = 0;
   _sessionToken = nil;
+}
+
+- (void)stop
+{
+  if (_queue && dispatch_get_specific(kOrvexLocalMediaServerQueueKey) == NULL) {
+    dispatch_sync(_queue, ^{
+      [self stopOnQueue];
+    });
+  } else {
+    [self stopOnQueue];
+  }
 }
 
 - (nullable NSURL *)mediaHTTPURL
@@ -267,6 +294,10 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
 
 - (void)handleNewConnection:(nw_connection_t)connection
 {
+  if (_activeConnections.count >= kOrvexMaxLocalMediaConnections) {
+    nw_connection_cancel(connection);
+    return;
+  }
   [_activeConnections addObject:connection];
   nw_connection_set_queue(connection, _queue);
   __weak OrvexLocalMediaServer *weakSelf = self;
@@ -274,8 +305,16 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
     OrvexLocalMediaServer *owner = weakSelf;
     if (!owner) return;
     if (state == nw_connection_state_ready) {
+      [owner->_awaitingHeaderConnections addObject:connection];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kOrvexHeaderReadTimeoutSec * NSEC_PER_SEC)), owner->_queue, ^{
+        OrvexLocalMediaServer *timedOwner = weakSelf;
+        if (timedOwner && [timedOwner->_awaitingHeaderConnections containsObject:connection]) {
+          [timedOwner closeConnection:connection];
+        }
+      });
       [owner receiveHTTPRequestOnConnection:connection buffer:[NSMutableData new]];
     } else if (state == nw_connection_state_failed || state == nw_connection_state_cancelled) {
+      [owner->_awaitingHeaderConnections removeObject:connection];
       [owner->_activeConnections removeObject:connection];
     }
   });
@@ -316,6 +355,7 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
 - (void)closeConnection:(nw_connection_t)connection
 {
   if (!connection) return;
+  [_awaitingHeaderConnections removeObject:connection];
   [_activeConnections removeObject:connection];
   nw_connection_cancel(connection);
 }
@@ -341,6 +381,7 @@ static const NSUInteger kOrvexStreamChunkSize = 256 * 1024;
 
 - (void)processHTTPHeaderData:(NSData *)headerData onConnection:(nw_connection_t)connection
 {
+  [_awaitingHeaderConnections removeObject:connection];
   NSString *raw = [[NSString alloc] initWithData:headerData encoding:NSUTF8StringEncoding];
   if (!raw) {
     [self sendSimpleStatus:400 statusText:@"Bad Request" extraHeaders:nil onConnection:connection];

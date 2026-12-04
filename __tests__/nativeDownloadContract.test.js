@@ -82,4 +82,14 @@ describe('Native LibTorrent & Downloader architecture contracts', () => {
     expect(cpp).toContain('prefer_tcp');
     expect(cpp).not.toContain('alert_category::piece_progress');
   });
+
+  it('fails HTTP transfer on pwrite errors, avoids self-cancelling HTTP 200 fallback, and rejects AES-128 HLS without valid key', () => {
+    const http = readRepoFile('ios/OrvexRN/Downloads/OrvexHTTPDownloadEngine.mm');
+    const hls = readRepoFile('ios/OrvexRN/Downloads/OrvexHLSDownloadEngine.mm');
+    expect(http).toContain('if (errno == EINTR) continue;');
+    expect(http).toContain('写入磁盘失败');
+    expect(http).toContain('if (other != seg && other.dataTask != nil && other.dataTask != dataTask)');
+    expect(hls).toContain('HLS AES-128 密钥地址无效或缺失');
+    expect(hls).toContain('HLS 分片缺少有效的 AES-128 解密密钥');
+  });
 });

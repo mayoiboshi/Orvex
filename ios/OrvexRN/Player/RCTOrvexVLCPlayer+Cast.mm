@@ -500,6 +500,8 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   NSString *title = _displayTitle.length > 0 ? _displayTitle : (_mediaName ?: @"Orvex 视频");
   NSURL *subURL = [self activeCastSubtitleURL];
   _castActiveSubtitleURL = [subURL copy];
+  NSUInteger expectedGeneration = _viewGeneration;
+  NSString *expectedSession = [_sessionId copy];
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   [[OrvexDLNACastManager sharedManager] startCastingToDevice:device
                                                 mediaFileURL:mediaURL
@@ -512,7 +514,10 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
                                                   completion:^(BOOL ok, NSString *err) {
     dispatch_block_t handleCompletion = ^{
       RCTOrvexVLCPlayer *owner = weakSelf;
-      if (!owner) return;
+      if (!owner || owner->_viewGeneration != expectedGeneration ||
+          (expectedSession != nil && ![expectedSession isEqualToString:owner->_sessionId])) {
+        return;
+      }
       if (!ok) {
         owner->_castActive = NO;
         owner->_castActiveSubtitleURL = nil;

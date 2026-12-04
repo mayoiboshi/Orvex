@@ -1919,6 +1919,8 @@ using namespace facebook::react;
   [_fullscreenHideTimer invalidate];
   [_tapFeedbackTimer invalidate];
   [_progressTimer invalidate];
+  [_statsHUDTimer invalidate];
+  _statsHUDTimer = nil;
   _fullscreenControlsAnimationGeneration += 1;
 
   NSNotificationCenter *center = NSNotificationCenter.defaultCenter;

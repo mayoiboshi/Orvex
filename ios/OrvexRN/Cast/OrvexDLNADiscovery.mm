@@ -34,7 +34,16 @@
 
 - (void)dealloc
 {
-  [self stopDiscovery];
+  _scanToken += 1;
+  _active = NO;
+  dispatch_source_t source = _readSource;
+  _readSource = nil;
+  if (source) {
+    dispatch_source_cancel(source);
+  } else if (_udpSocket >= 0) {
+    close(_udpSocket);
+    _udpSocket = -1;
+  }
 }
 
 + (nullable NSString *)extractLocationHeaderFromSSDPResponse:(NSString *)packet
@@ -182,10 +191,19 @@
                                   "ST: %@\r\n\r\n",
                                  targetIP, st];
             NSData *data = [payload dataUsingEncoding:NSUTF8StringEncoding];
-            int sock = owner->_udpSocket;
-            if (sock < 0) return;
-            ssize_t sent = sendto(sock, data.bytes, data.length, 0, (const struct sockaddr *)&dst, sizeof(dst));
-            if (sent < 0 && (errno == EPERM || errno == EACCES) && !reportedPermissionError) {
+            __block ssize_t sent = 0;
+            __block int savedErrno = 0;
+            __block BOOL socketClosed = NO;
+            dispatch_sync(owner->_queue, ^{
+              if (!owner->_active || owner->_scanToken != token || owner->_udpSocket < 0) {
+                socketClosed = YES;
+                return;
+              }
+              sent = sendto(owner->_udpSocket, data.bytes, data.length, 0, (const struct sockaddr *)&dst, sizeof(dst));
+              if (sent < 0) savedErrno = errno;
+            });
+            if (socketClosed) return;
+            if (sent < 0 && (savedErrno == EPERM || savedErrno == EACCES) && !reportedPermissionError) {
               reportedPermissionError = YES;
               if (onError) {
                 dispatch_async(dispatch_get_main_queue(), ^{
@@ -229,8 +247,9 @@
   _active = NO;
   dispatch_queue_t q = _queue;
   if (!q) return;
+  __weak OrvexDLNAUnicastDiscovery *weakSelf = self;
   dispatch_async(q, ^{
-    [self teardownSocketOnQueue];
+    [weakSelf teardownSocketOnQueue];
   });
 }
 

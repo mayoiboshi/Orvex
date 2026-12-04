@@ -90,4 +90,21 @@ describe('Native DLNA casting architecture & protocol contract', () => {
     expect(subtitlesPlayer).toContain('initForOpeningContentTypes:contentTypes asCopy:YES');
     expect(subtitlesPlayer).toContain('presentationControllerDidDismiss:');
   });
+
+  it('prevents dealloc resurrection, enforces connection/timeout bounds, validates controlURL host, and guards cast completion session', () => {
+    const server = readRepoFile('ios/OrvexRN/Cast/OrvexLocalMediaServer.mm');
+    const discovery = readRepoFile('ios/OrvexRN/Cast/OrvexDLNADiscovery.mm');
+    const client = readRepoFile('ios/OrvexRN/Cast/OrvexDLNAClient.mm');
+    const castPlayer = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Cast.mm');
+    const serverDealloc = server.slice(server.indexOf('- (void)dealloc'), server.indexOf('+ (nullable NSString *)activeLANIPv4Address'));
+    expect(serverDealloc).not.toContain('[self stop]');
+    expect(server).toContain('kOrvexMaxLocalMediaConnections');
+    expect(server).toContain('kOrvexHeaderReadTimeoutSec');
+    const discoveryDealloc = discovery.slice(discovery.indexOf('- (void)dealloc'), discovery.indexOf('+ (nullable NSString *)extractLocationHeaderFromSSDPResponse:'));
+    expect(discoveryDealloc).not.toContain('[self stopDiscovery]');
+    expect(client).toContain('[resolvedHost isEqualToString:baseHost]');
+    const startCastingSlice = castPlayer.slice(castPlayer.indexOf('expectedGeneration = _viewGeneration'), castPlayer.indexOf('pushResolvedEpisodeWhileCastingWithURL:'));
+    expect(startCastingSlice).toContain('owner->_viewGeneration != expectedGeneration');
+    expect(startCastingSlice).toContain('[expectedSession isEqualToString:owner->_sessionId]');
+  });
 });
