@@ -611,11 +611,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_commit": "a86aaa47f3db14530467629f8241befc2c00eb66",
         "reviewed_on": "2026-12-04",
-        "source_digest": "b4ab5ba1165510d6a661efec6807a67095cf9e785a76feb352c0ddbea8cc6428",
+        "source_digest": "d363cd45378c25749f3b07a7d013237ec78c9b5ab6e0b2987783786b8029788e",
         "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "修正 WorkDetailScreen.test.tsx Fiber 节点数量断言并清理 secret store"
       }
     },
     {

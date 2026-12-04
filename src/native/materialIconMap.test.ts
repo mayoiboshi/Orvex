@@ -22,6 +22,7 @@ describe('Orvex Material Icons', () => {
       expect(codePoint).toBeLessThanOrEqual(0x10ffff);
     });
     expect(materialIconCodePoint('list.bullet')).toBe(0xf028a);
+    expect(materialIconCodePoint('arrow.clockwise')).toBe(0xf00e9);
     expect(materialIconCodePoint('unknown-symbol')).toBeUndefined();
   });
 });

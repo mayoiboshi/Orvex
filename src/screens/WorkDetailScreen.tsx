@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -349,40 +350,28 @@ export function WorkDetailPage({
                 style={detailStyles.primaryCta}
                 onPress={() => onPlayMedia(continueTarget, confirmedQueue)}
               />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="匹配或更正番剧资料"
-                onPress={() => onOpenMetadata(work.files)}
-                style={[detailStyles.actionCircle, !dark && detailStyles.actionCircleLight]}
-              >
-                <OrvexGlassSurface style={StyleSheet.absoluteFill} />
-                <OrvexSymbol
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                  symbolName="sparkles"
-                  pointSize={18}
-                  weight={2}
-                  tintHex={foreground}
-                  style={detailStyles.actionCircleGlyph}
-                />
-              </Pressable>
               {tmdbConfigured ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="刷新 TMDB 与评分"
+                  disabled={enrichmentLoading}
                   onPress={refreshEnrichment}
                   style={[detailStyles.actionCircle, !dark && detailStyles.actionCircleLight]}
                 >
                   <OrvexGlassSurface style={StyleSheet.absoluteFill} />
-                  <OrvexSymbol
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
-                    symbolName="arrow.clockwise"
-                    pointSize={17}
-                    weight={2}
-                    tintHex={foreground}
-                    style={detailStyles.actionCircleGlyph}
-                  />
+                  {enrichmentLoading ? (
+                    <ActivityIndicator size="small" color={foreground} />
+                  ) : (
+                    <OrvexSymbol
+                      accessibilityElementsHidden
+                      importantForAccessibility="no"
+                      symbolName="arrow.clockwise"
+                      pointSize={17}
+                      weight={2}
+                      tintHex={foreground}
+                      style={detailStyles.actionCircleGlyph}
+                    />
+                  )}
                 </Pressable>
               ) : null}
               {onSearchResources ? (
