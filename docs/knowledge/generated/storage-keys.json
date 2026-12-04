@@ -33,13 +33,13 @@
       "key": "@orvex/download-backends/v1",
       "primary_declaration": {
         "path": "src/downloads/remoteBackendStore.ts",
-        "line": 5,
+        "line": 6,
         "declaration": "DOWNLOAD_BACKENDS_STORAGE_KEY"
       },
       "locations": [
         {
           "path": "src/downloads/remoteBackendStore.ts",
-          "line": 5,
+          "line": 6,
           "declaration": "DOWNLOAD_BACKENDS_STORAGE_KEY"
         }
       ],
@@ -49,13 +49,13 @@
       "key": "@orvex/download-sources/v1",
       "primary_declaration": {
         "path": "src/downloads/searchSourceStore.ts",
-        "line": 5,
+        "line": 6,
         "declaration": "DOWNLOAD_SOURCES_STORAGE_KEY"
       },
       "locations": [
         {
           "path": "src/downloads/searchSourceStore.ts",
-          "line": 5,
+          "line": 6,
           "declaration": "DOWNLOAD_SOURCES_STORAGE_KEY"
         }
       ],
@@ -161,13 +161,13 @@
       "key": "@orvex/metadata/providers/v1",
       "primary_declaration": {
         "path": "src/metadata/metadataProviderStore.ts",
-        "line": 3,
+        "line": 5,
         "declaration": "METADATA_PROVIDER_STORAGE_KEY"
       },
       "locations": [
         {
           "path": "src/metadata/metadataProviderStore.ts",
-          "line": 3,
+          "line": 5,
           "declaration": "METADATA_PROVIDER_STORAGE_KEY"
         }
       ],

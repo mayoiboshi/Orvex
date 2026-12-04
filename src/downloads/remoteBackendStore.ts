@@ -1,8 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import {deleteSecret, getSecret, setSecret} from '../settings/secureStore';
 import type {RemoteBackendConfig, RemoteBackendKind} from './downloadTypes';
 
 export const DOWNLOAD_BACKENDS_STORAGE_KEY = '@orvex/download-backends/v1';
+let writes: Promise<void> = Promise.resolve();
+
+function backendSecretKey(id: string): string {
+  return `download.backend.secret.${id}`;
+}
+
+function stripBackendSecret(backend: RemoteBackendConfig): RemoteBackendConfig {
+  const copy = {...backend};
+  delete copy.secret;
+  return copy;
+}
 
 export function isValidBackendBaseUrl(raw: string): boolean {
   const trimmed = raw.trim();
@@ -40,19 +52,73 @@ export function validateRemoteBackend(raw: unknown): RemoteBackendConfig | null 
 }
 
 export async function loadRemoteBackends(): Promise<RemoteBackendConfig[]> {
+  await writes.catch(() => undefined);
+  let valid: RemoteBackendConfig[] = [];
   try {
     const raw = await AsyncStorage.getItem(DOWNLOAD_BACKENDS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(validateRemoteBackend).filter((b): b is RemoteBackendConfig => b !== null);
+    valid = parsed.map(validateRemoteBackend).filter((b): b is RemoteBackendConfig => b !== null);
   } catch {
     return [];
   }
+
+  const hasPlaintextSecrets = valid.some(b => Boolean(b.secret));
+  if (hasPlaintextSecrets) {
+    const migrate = writes.catch(() => undefined).then(async () => {
+      await Promise.all(
+        valid
+          .filter(b => Boolean(b.secret))
+          .map(b => setSecret(backendSecretKey(b.id), b.secret!)),
+      );
+      await AsyncStorage.setItem(
+        DOWNLOAD_BACKENDS_STORAGE_KEY,
+        JSON.stringify(valid.map(stripBackendSecret)),
+      );
+    });
+    writes = migrate;
+    await migrate;
+  }
+
+  return Promise.all(
+    valid.map(async b => {
+      const stored = await getSecret(backendSecretKey(b.id));
+      const secret = stored ?? b.secret;
+      return secret ? {...b, secret} : stripBackendSecret(b);
+    }),
+  );
 }
 
 export async function saveRemoteBackends(backends: RemoteBackendConfig[]): Promise<RemoteBackendConfig[]> {
   const valid = backends.map(validateRemoteBackend).filter((b): b is RemoteBackendConfig => b !== null);
-  await AsyncStorage.setItem(DOWNLOAD_BACKENDS_STORAGE_KEY, JSON.stringify(valid));
+  const write = writes.catch(() => undefined).then(async () => {
+    const rawPrev = await AsyncStorage.getItem(DOWNLOAD_BACKENDS_STORAGE_KEY);
+    let prevIds: string[] = [];
+    if (rawPrev) {
+      try {
+        const parsed = JSON.parse(rawPrev);
+        if (Array.isArray(parsed)) {
+          prevIds = parsed
+            .map(validateRemoteBackend)
+            .filter((b): b is RemoteBackendConfig => b !== null)
+            .map(b => b.id);
+        }
+      } catch {
+        prevIds = [];
+      }
+    }
+    const nextIds = new Set(valid.map(b => b.id));
+    await Promise.all([
+      ...prevIds.filter(id => !nextIds.has(id)).map(id => deleteSecret(backendSecretKey(id))),
+      ...valid.map(b => (b.secret ? setSecret(backendSecretKey(b.id), b.secret) : deleteSecret(backendSecretKey(b.id)))),
+    ]);
+    await AsyncStorage.setItem(
+      DOWNLOAD_BACKENDS_STORAGE_KEY,
+      JSON.stringify(valid.map(stripBackendSecret)),
+    );
+  });
+  writes = write;
+  await write;
   return valid;
 }

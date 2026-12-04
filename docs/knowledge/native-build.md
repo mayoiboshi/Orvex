@@ -1,6 +1,6 @@
 # 跨层契约：原生构建、Codegen、引擎与宏切换（`contract.native-build`）
 
-本页明确原生层的真实构建路径、7 个 Fabric 组件与 6 个 NativeModules 入口、本地 XCFramework 构建配方及历史实验边界；原生静态提取事实见 [native-interfaces.json](generated/native-interfaces.json)。
+本页明确原生层的真实构建路径、7 个 Fabric 组件与 7 个 NativeModules 入口、本地 XCFramework 构建配方及历史实验边界；原生静态提取事实见 [native-interfaces.json](generated/native-interfaces.json)。
 
 ## 1. 工程结构、依赖与编译宏
 
@@ -20,8 +20,8 @@
 
 - **7 个 Fabric Codegen 组件**（声明于根目录 `specs/*.ts`，在 `package.json` `codegenConfig.ios.componentProvider` 映射；注意区分 `specs/` 与产品行为规格 `openspec/specs/`）：
   `OrvexVLCPlayer`（`RCTOrvexVLCPlayer`）、`OrvexGlassSurface`（`RCTOrvexGlassSurface`）、`OrvexThumbnail`（`RCTOrvexThumbnail`）、`OrvexSymbol`（`RCTOrvexSymbol`）、`OrvexSystemTabs`（`RCTOrvexSystemTabs`）、`OrvexEdgeBackView`（`RCTOrvexEdgeBackView`）、`OrvexSettings`（`RCTOrvexSettings`）。
-- **6 个 NativeModules**：
-  `OrvexFolderAccess`（安全书签与目录）、`OrvexAISubtitles`（离线 AI 字幕与模型下载）、`OrvexDanmaku`（弹幕偏好与鉴权测试/缓存）、`OrvexDLNACast`（DLNA 发现与投屏）、`OrvexDownloadBridge`（原生下载与受管目录书签）、`OrvexTestDiagnostics`（Test 诊断事件日志）。
+- **7 个 NativeModules**：
+  `OrvexFolderAccess`（安全书签与目录）、`OrvexSecureStore`（iOS Keychain 敏感凭据存储）、`OrvexAISubtitles`（离线 AI 字幕与模型下载）、`OrvexDanmaku`（弹幕偏好与鉴权测试/缓存）、`OrvexDLNACast`（DLNA 发现与投屏）、`OrvexDownloadBridge`（原生下载与受管目录书签）、`OrvexTestDiagnostics`（Test 诊断事件日志）。
 - **TurboModule 依赖提供器**：`ios/OrvexRN/OrvexRNDependencyProvider.h` 在 `moduleProviders` 显式补全 `RNAsyncStorage` 注册以支持 AsyncStorage 3.1.1 在 RN 0.88.1 New Architecture 下正常运行。
 
 ## 3. 验证层级边界（严禁混淆）

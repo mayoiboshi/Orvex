@@ -2,6 +2,7 @@
 #import "OrvexNativeCommon.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <React/UIView+React.h>
+#import <Security/Security.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <algorithm>
 #include <cstring>
@@ -609,6 +610,125 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
     [_scopes removeObjectForKey:handle];
   }
   if (resolve != nil) resolve(nil);
+}
+
+@end
+
+static NSString *const OrvexSecureStoreService = @"dev.orvex.orvex.rn.secrets";
+
+@interface OrvexSecureStore : NSObject <RCTBridgeModule>
+@end
+
+@implementation OrvexSecureStore
+
+RCT_EXPORT_MODULE(OrvexSecureStore)
+
++ (BOOL)requiresMainQueueSetup
+{
+  return NO;
+}
+
+- (NSMutableDictionary *)baseQueryForKey:(NSString *)key
+{
+  return [@{
+    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+    (__bridge id)kSecAttrService: OrvexSecureStoreService,
+    (__bridge id)kSecAttrAccount: key,
+  } mutableCopy];
+}
+
+RCT_EXPORT_METHOD(getSecret:(NSString *)key
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  if (![key isKindOfClass:NSString.class] || key.length == 0) {
+    resolve(NSNull.null);
+    return;
+  }
+  NSMutableDictionary *query = [self baseQueryForKey:key];
+  query[(__bridge id)kSecReturnData] = @YES;
+  query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+
+  CFTypeRef result = NULL;
+  OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+  if (status == errSecItemNotFound) {
+    resolve(NSNull.null);
+    return;
+  }
+  if (status != errSecSuccess) {
+    reject(@"keychain_read_failed",
+           [NSString stringWithFormat:@"Keychain read failed (%d)", (int)status],
+           nil);
+    return;
+  }
+  NSData *data = (__bridge_transfer NSData *)result;
+  NSString *value = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+  resolve(value ?: NSNull.null);
+}
+
+RCT_EXPORT_METHOD(setSecret:(NSString *)key
+                  value:(NSString *)value
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  if (![key isKindOfClass:NSString.class] || key.length == 0) {
+    reject(@"keychain_invalid_key", @"Secret key cannot be empty", nil);
+    return;
+  }
+  if (![value isKindOfClass:NSString.class] || value.length == 0) {
+    OSStatus delStatus = SecItemDelete((__bridge CFDictionaryRef)[self baseQueryForKey:key]);
+    if (delStatus == errSecSuccess || delStatus == errSecItemNotFound) {
+      resolve(nil);
+    } else {
+      reject(@"keychain_delete_failed",
+             [NSString stringWithFormat:@"Keychain delete failed (%d)", (int)delStatus],
+             nil);
+    }
+    return;
+  }
+
+  NSData *encoded = [value dataUsingEncoding:NSUTF8StringEncoding];
+  if (!encoded) {
+    reject(@"keychain_encode_failed", @"Failed to encode secret", nil);
+    return;
+  }
+
+  NSMutableDictionary *query = [self baseQueryForKey:key];
+  NSDictionary *update = @{
+    (__bridge id)kSecValueData: encoded,
+    (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+  };
+  OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)update);
+  if (status == errSecItemNotFound) {
+    NSMutableDictionary *addQuery = [query mutableCopy];
+    [addQuery addEntriesFromDictionary:update];
+    status = SecItemAdd((__bridge CFDictionaryRef)addQuery, NULL);
+  }
+  if (status == errSecSuccess) {
+    resolve(nil);
+  } else {
+    reject(@"keychain_write_failed",
+           [NSString stringWithFormat:@"Keychain write failed (%d)", (int)status],
+           nil);
+  }
+}
+
+RCT_EXPORT_METHOD(deleteSecret:(NSString *)key
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  if (![key isKindOfClass:NSString.class] || key.length == 0) {
+    resolve(nil);
+    return;
+  }
+  OSStatus status = SecItemDelete((__bridge CFDictionaryRef)[self baseQueryForKey:key]);
+  if (status == errSecSuccess || status == errSecItemNotFound) {
+    resolve(nil);
+  } else {
+    reject(@"keychain_delete_failed",
+           [NSString stringWithFormat:@"Keychain delete failed (%d)", (int)status],
+           nil);
+  }
 }
 
 @end

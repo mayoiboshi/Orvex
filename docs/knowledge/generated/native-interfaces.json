@@ -620,37 +620,62 @@
       "module_name": "OrvexFolderAccess",
       "macro": "RCT_EXPORT_MODULE",
       "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
-      "line": 195,
+      "line": 196,
+      "methods": [],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexSecureStore",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
+      "line": 624,
       "methods": [
         {
           "name": "pickFolder",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 332
+          "line": 333
         },
         {
           "name": "pickFileReference",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 356
+          "line": 357
         },
         {
           "name": "inspectFileReference",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 370
+          "line": 371
         },
         {
           "name": "acquireFolder",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 530
+          "line": 531
         },
         {
           "name": "listFolder",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 544
+          "line": 545
         },
         {
           "name": "releaseFolder",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 606
+          "line": 607
+        },
+        {
+          "name": "getSecret",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 640
+        },
+        {
+          "name": "setSecret",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 669
+        },
+        {
+          "name": "deleteSecret",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 716
         }
       ],
       "events": [],
