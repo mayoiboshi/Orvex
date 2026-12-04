@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "778d631a9c4e52ec4377c60090009d666fa7b9f610c9d05838675ddcbb4528c8",
+        "source_digest": "5cbba37e7731ec18f7a7421259ee0023f0d23c47c498487264f5184f3eb8f434",
         "content_digest": "36844034ce37e11597b53c4546fb516ac8abbd264d1afd5a3ef4e769d37b4563",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -262,11 +262,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "982f73d290a886085aa53472ff0ad97c69ddbd9a6fd526acc6b49151d9e53990",
+        "source_digest": "ee1534148bd52b3e2765cc738cbba9ada323fba4dd35c5aec86e575da888383c",
         "content_digest": "603d3253c731e9c1702608ad9f4bf77959c53acb4f089298742e38ef4d36b103",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -360,11 +360,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "4ca45acc00a77180c5f579e1645ef675aa9c593aad5e5828ed302279cc0dff15",
+        "source_digest": "2373bfd8e806e82c07ded75b4510912047c1ca21174cc41716349aa82324d0d5",
         "content_digest": "785ec6755020ebf66c41ec2b4ac8c8bf6afb867405cb81a8fdacea0010ca595b",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "bd6fdb400c14ed4d9ecf0588f6c96b5e0ad7e005375b44423a38df7d45f5f3ae",
+        "source_digest": "ceb55e4177ba2ce6ce4e2a3b86a72044cdae0445ed028feb5a7bc1dc06aaa501",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -611,11 +611,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "8fb2a2ea4d77e170cadf9c752984d1d49bdda82e3f4eba4d2119d0119afded41",
+        "source_digest": "b4ab5ba1165510d6a661efec6807a67095cf9e785a76feb352c0ddbea8cc6428",
         "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -696,11 +696,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "c17c9a1835e42b587e54bc9d86bd76230e40a743677015d258e00eb3e69b71bd",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "bcaa3b94b00cddaded6abfa478878349db2cad866568b4cd5404706ae5a0821b",
         "content_digest": "42fb9e7368030eef4b4b00d5500c087c37470d561df887b64807ca8eb2a33055",
-        "note": "核对 settings-and-design-system spec、designTokens、NativeSettings、SettingsScreen 与模块化合约守卫"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -992,11 +992,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "a75eded3cbdd5c0bef3aa89e152fa52b7b511bc939c36e83ab2a9cece31fc797",
+        "source_digest": "bfbc68788a053730b4ada35f7ff9f3ad0407d65a9a94b7b3a417ddffab3a54ea",
         "content_digest": "89368ce2db99d72045ef7f625ec21c262763b555be1aa43ea527734d47117c07",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "修复 eslint 未使用变量并核对源码"
       }
     },
     {
@@ -1077,11 +1077,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "171e13269c19c4468df9f440ffcee57053f2373e7d5491af95ab1ee0d9c54d4b",
+        "source_digest": "54c9ccb2fccf49a6f5d7a279545576505e3546861bc77bd3c2efaeb1c824a671",
         "content_digest": "d3fcd1f626cf4025bb6b0b3baf040473671b8f84db9fbdd0cb2a25bd9155693b",
-        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -1259,18 +1259,18 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "f80fedca937cf8fd547aca469f8938d065b9096d7817e0123e41ad45ca2fd8e8",
+        "source_digest": "1215de56fdb5a322b64678db9973a386f05ea91c07cda3a3e9b011dca3f24142",
         "content_digest": "d160f63d88745bd31522b3f2a2567cfb371cb1b0da9b495290a6f7a92f2a36a7",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
       "id": "contract.native-build",
       "kind": "contract",
       "title": "原生构建、Codegen 与实验宏边界契约",
-      "summary": "梳理 VLCKit 4.x 正式路径、4 个本地 Pod XCFramework 与 5 项补丁、7 个 Fabric 组件与 6 个 NativeModules、编译宏开关及与历史候选的区分。",
+      "summary": "梳理 VLCKit 4.x 正式路径、4 个本地 Pod XCFramework 与 5 项补丁、7 个 Fabric 组件与 7 个 NativeModules、编译宏开关及与历史候选的区分。",
       "aliases": [
         "原生构建",
         "Podfile",
@@ -1354,11 +1354,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "77133f83306b4fc07ff613dd23dbf11ece2de8232459707b7026ab006463dd8a",
-        "content_digest": "3fe6e615f2eaa967a880931150a03f3bf7d35c505e3eb4ee653a053e9eac9905",
-        "note": "核对 native-build.md、Podfile、pbxproj 正式宏、package.json codegenConfig、patches/vlckit4 路径与历史 MobileVLCKit 参照"
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "80c713acc95337c8310c122013a64f5939740da42d8b80e4971501ba3434955d",
+        "content_digest": "b6d89e5c5b30ee5972ec7d905a06094421872a7c862773c7c6143232803a36cf",
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "99349aff9af93914563ab83266b2b7856f18306bd6da4daeefc277f18d5763fd",
+        "source_digest": "a7ea9e976e938f526601c4297c92cf212971b89e88c637b5b50826a8ec097525",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -1661,11 +1661,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "ee5ff2122572e55940b9dd735f64d9f1eb5190e93dcc6782f0795be5ab5f5aa6",
+        "source_digest": "7a01be0b7b5bb0c7d05f23e474a122e048fae6c4121f5bb739104a63442d0593",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
         "reviewed_on": "2026-12-04",
-        "source_digest": "57516b234c519899e50d4fc5af776190dc97a58899192a44d8f7db1fd9ef37a5",
+        "source_digest": "016c0300aeef0cc29a7bac0507bb23f24b5bd2f0c49d13a9c04d20a23eacd84c",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
+        "note": "修复 eslint 未使用变量并核对源码"
       }
     },
     {

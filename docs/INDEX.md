@@ -193,7 +193,7 @@
 ### `contract.native-build` — 原生构建、Codegen 与实验宏边界契约
 
 - **生命周期**：`active`（不单独代表运行验收状态）
-- **用途与边界**：梳理 VLCKit 4.x 正式路径、4 个本地 Pod XCFramework 与 5 项补丁、7 个 Fabric 组件与 6 个 NativeModules、编译宏开关及与历史候选的区分。
+- **用途与边界**：梳理 VLCKit 4.x 正式路径、4 个本地 Pod XCFramework 与 5 项补丁、7 个 Fabric 组件与 7 个 NativeModules、编译宏开关及与历史候选的区分。
 - **主说明入口**：[docs/knowledge/native-build.md](./knowledge/native-build.md)
 - **关联条目**：`capability.video-playback`、`capability.ai-subtitles`、`capability.settings-and-design-system`、`capability.resource-search-and-downloader`
 - **推荐阅读顺序**：

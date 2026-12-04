@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import {deleteSecret, getSecret, setSecret} from '../settings/secureStore';
+
 export const METADATA_PROVIDER_STORAGE_KEY = '@orvex/metadata/providers/v1';
 export const DEFAULT_TMDB_API_BASE_URL = 'https://api.themoviedb.org';
 export const DEFAULT_TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org';
@@ -93,15 +95,68 @@ export function subscribeMetadataProviderSettings(
   };
 }
 
+const TMDB_API_KEY_SECRET = 'metadata.tmdbApiKey';
+const MDBLIST_API_KEY_SECRET = 'metadata.mdblistApiKey';
+const OMDB_API_KEY_SECRET = 'metadata.omdbApiKey';
+
+function stripSecrets(settings: MetadataProviderSettingsV1): MetadataProviderSettingsV1 {
+  return {
+    ...settings,
+    tmdbApiKey: '',
+    mdblistApiKey: '',
+    omdbApiKey: '',
+  };
+}
+
+async function persistProviderSecrets(settings: MetadataProviderSettingsV1): Promise<void> {
+  await Promise.all([
+    settings.tmdbApiKey ? setSecret(TMDB_API_KEY_SECRET, settings.tmdbApiKey) : deleteSecret(TMDB_API_KEY_SECRET),
+    settings.mdblistApiKey ? setSecret(MDBLIST_API_KEY_SECRET, settings.mdblistApiKey) : deleteSecret(MDBLIST_API_KEY_SECRET),
+    settings.omdbApiKey ? setSecret(OMDB_API_KEY_SECRET, settings.omdbApiKey) : deleteSecret(OMDB_API_KEY_SECRET),
+  ]);
+}
+
+async function hydrateProviderSecrets(base: MetadataProviderSettingsV1): Promise<MetadataProviderSettingsV1> {
+  const [tmdb, mdblist, omdb] = await Promise.all([
+    getSecret(TMDB_API_KEY_SECRET),
+    getSecret(MDBLIST_API_KEY_SECRET),
+    getSecret(OMDB_API_KEY_SECRET),
+  ]);
+  return normalizeMetadataProviderSettings({
+    ...base,
+    tmdbApiKey: tmdb ?? base.tmdbApiKey,
+    mdblistApiKey: mdblist ?? base.mdblistApiKey,
+    omdbApiKey: omdb ?? base.omdbApiKey,
+  });
+}
+
 export async function loadMetadataProviderSettings(): Promise<MetadataProviderSettingsV1> {
   await writes.catch(() => undefined);
   const raw = await AsyncStorage.getItem(METADATA_PROVIDER_STORAGE_KEY);
-  if (raw === null) return defaultMetadataProviderSettings();
-  try {
-    return normalizeMetadataProviderSettings(JSON.parse(raw) as unknown);
-  } catch {
-    return defaultMetadataProviderSettings();
+  let normalized = defaultMetadataProviderSettings();
+  if (raw !== null) {
+    try {
+      normalized = normalizeMetadataProviderSettings(JSON.parse(raw) as unknown);
+    } catch {
+      normalized = defaultMetadataProviderSettings();
+    }
   }
+  const hasPlaintextSecrets = Boolean(
+    normalized.tmdbApiKey || normalized.mdblistApiKey || normalized.omdbApiKey,
+  );
+  if (hasPlaintextSecrets) {
+    const migrate = writes.catch(() => undefined).then(async () => {
+      await Promise.all([
+        normalized.tmdbApiKey ? setSecret(TMDB_API_KEY_SECRET, normalized.tmdbApiKey) : Promise.resolve(),
+        normalized.mdblistApiKey ? setSecret(MDBLIST_API_KEY_SECRET, normalized.mdblistApiKey) : Promise.resolve(),
+        normalized.omdbApiKey ? setSecret(OMDB_API_KEY_SECRET, normalized.omdbApiKey) : Promise.resolve(),
+      ]);
+      await AsyncStorage.setItem(METADATA_PROVIDER_STORAGE_KEY, JSON.stringify(stripSecrets(normalized)));
+    });
+    writes = migrate;
+    await migrate;
+  }
+  return hydrateProviderSecrets(normalized);
 }
 
 export async function saveMetadataProviderSettings(
@@ -128,12 +183,14 @@ export async function saveMetadataProviderSettings(
         current = normalizeMetadataProviderSettings(existing);
       }
     }
+    const hydrated = await hydrateProviderSecrets(current);
     const merged = normalizeMetadataProviderSettings({
-      ...current,
+      ...hydrated,
       ...next,
       schemaVersion: 1,
     });
-    await AsyncStorage.setItem(METADATA_PROVIDER_STORAGE_KEY, JSON.stringify(merged));
+    await persistProviderSecrets(merged);
+    await AsyncStorage.setItem(METADATA_PROVIDER_STORAGE_KEY, JSON.stringify(stripSecrets(merged)));
     saved = merged;
   });
   writes = write;

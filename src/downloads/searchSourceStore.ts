@@ -1,8 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import {deleteSecret, getSecret, setSecret} from '../settings/secureStore';
 import type {JsonSelectorConfig, SearchProtocol, SearchSourceConfig} from './downloadTypes';
 
 export const DOWNLOAD_SOURCES_STORAGE_KEY = '@orvex/download-sources/v1';
+let writes: Promise<void> = Promise.resolve();
+
+function sourceApiKeySecret(id: string): string {
+  return `download.source.apiKey.${id}`;
+}
+
+function stripSourceApiKey(source: SearchSourceConfig): SearchSourceConfig {
+  const copy = {...source};
+  delete copy.apiKey;
+  return copy;
+}
 
 const SAFE_PATH_SEGMENT = /^[a-zA-Z0-9_.\-[\]]+$/;
 
@@ -130,31 +142,97 @@ export function parseCustomSourcesJson(rawJson: string): {ok: true; sources: Sea
 }
 
 export async function loadSearchSources(): Promise<SearchSourceConfig[]> {
+  await writes.catch(() => undefined);
+  let sources: SearchSourceConfig[];
+  let hasPlaintextApiKeys = false;
   try {
     const raw = await AsyncStorage.getItem(DOWNLOAD_SOURCES_STORAGE_KEY);
-    if (!raw) return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
-    const validated = parsed.map(validateSearchSource).filter((item): item is SearchSourceConfig => item !== null);
-    if (validated.length === 0) return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
-    const byId = new Map(validated.map(item => [item.id, item]));
-    for (const preset of DEFAULT_PRESET_SOURCES) {
-      if (!byId.has(preset.id)) validated.push({...preset});
+    if (!raw) {
+      sources = DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+    } else {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        sources = DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+      } else {
+        const validated = parsed.map(validateSearchSource).filter((item): item is SearchSourceConfig => item !== null);
+        if (validated.length === 0) {
+          sources = DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+        } else {
+          hasPlaintextApiKeys = validated.some(item => Boolean(item.apiKey));
+          const byId = new Map(validated.map(item => [item.id, item]));
+          for (const preset of DEFAULT_PRESET_SOURCES) {
+            if (!byId.has(preset.id)) validated.push({...preset});
+          }
+          sources = validated;
+        }
+      }
     }
-    return validated;
   } catch {
-    return DEFAULT_PRESET_SOURCES.map(item => ({...item}));
+    sources = DEFAULT_PRESET_SOURCES.map(item => ({...item}));
   }
+
+  if (hasPlaintextApiKeys) {
+    const migrate = writes.catch(() => undefined).then(async () => {
+      await Promise.all(
+        sources
+          .filter(s => Boolean(s.apiKey))
+          .map(s => setSecret(sourceApiKeySecret(s.id), s.apiKey!)),
+      );
+      await AsyncStorage.setItem(
+        DOWNLOAD_SOURCES_STORAGE_KEY,
+        JSON.stringify(sources.map(stripSourceApiKey)),
+      );
+    });
+    writes = migrate;
+    await migrate;
+  }
+
+  return Promise.all(
+    sources.map(async s => {
+      const stored = await getSecret(sourceApiKeySecret(s.id));
+      const apiKey = stored ?? s.apiKey;
+      return apiKey ? {...s, apiKey} : stripSourceApiKey(s);
+    }),
+  );
 }
 
 export async function saveSearchSources(sources: SearchSourceConfig[]): Promise<SearchSourceConfig[]> {
   const sanitized = sources.map(validateSearchSource).filter((item): item is SearchSourceConfig => item !== null);
-  await AsyncStorage.setItem(DOWNLOAD_SOURCES_STORAGE_KEY, JSON.stringify(sanitized));
+  const write = writes.catch(() => undefined).then(async () => {
+    const rawPrev = await AsyncStorage.getItem(DOWNLOAD_SOURCES_STORAGE_KEY);
+    let prevIds: string[] = [];
+    if (rawPrev) {
+      try {
+        const parsed = JSON.parse(rawPrev);
+        if (Array.isArray(parsed)) {
+          prevIds = parsed
+            .map(validateSearchSource)
+            .filter((item): item is SearchSourceConfig => item !== null)
+            .map(item => item.id);
+        }
+      } catch {
+        prevIds = [];
+      }
+    }
+    const nextIds = new Set(sanitized.map(item => item.id));
+    await Promise.all([
+      ...prevIds.filter(id => !nextIds.has(id)).map(id => deleteSecret(sourceApiKeySecret(id))),
+      ...sanitized.map(item =>
+        item.apiKey ? setSecret(sourceApiKeySecret(item.id), item.apiKey) : deleteSecret(sourceApiKeySecret(item.id)),
+      ),
+    ]);
+    await AsyncStorage.setItem(
+      DOWNLOAD_SOURCES_STORAGE_KEY,
+      JSON.stringify(sanitized.map(stripSourceApiKey)),
+    );
+  });
+  writes = write;
+  await write;
   return sanitized;
 }
 
 export async function resetDefaultSearchSources(): Promise<SearchSourceConfig[]> {
   const defaults = DEFAULT_PRESET_SOURCES.map(item => ({...item}));
-  await AsyncStorage.setItem(DOWNLOAD_SOURCES_STORAGE_KEY, JSON.stringify(defaults));
+  await saveSearchSources(defaults);
   return defaults;
 }

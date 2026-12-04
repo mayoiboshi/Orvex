@@ -1,6 +1,6 @@
 # Orvex RN 数据模型与持久化契约
 
-更新日期：2026-12-03。本文件集中记录 `@orvex/*` `AsyncStorage` 持久化键的数据语义、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界；恢复边界细节同步见 [持久化恢复契约](knowledge/persistence-recovery.md)。
+更新日期：2026-12-04。本文件集中记录 `@orvex/*` `AsyncStorage` 持久化键的数据语义、iOS Keychain 安全存储、原生 `NSUserDefaults` / 文件缓存契约、备份/崩溃恢复机制与重置边界；恢复边界细节同步见 [持久化恢复契约](knowledge/persistence-recovery.md)。
 
 > **自动提取范围说明**：非测试 TS 源码中可静态识别的固定 `@orvex/` 键名清单由 [storage-keys.json](knowledge/generated/storage-keys.json) 通过 TypeScript AST 自动提取（不包含动态构造键、原生 `NSUserDefaults` 与磁盘文件）。
 
@@ -24,10 +24,10 @@
 | 14 | `@orvex/settings/show-continue/v1` | `src/settings/homePreferenceStore.ts` | `'true' \| 'false'` | 默认开启（非 `'false'` 即为 `true`） | 否 |
 | 15 | `@orvex/settings/library-sort/v1` | `src/settings/librarySortPreferenceStore.ts` | `'added:asc' \| 'added:desc' \| 'name:asc' \| 'name:desc'` | 默认 `'added:desc'` | 否 |
 | 16 | `@orvex/settings/home-modules/v1` | `src/homepage/homeModulePreferences.ts` | `{schemaVersion: 1, modules: HomeModule[]}` JSON | 内置 `added`/`watched`/`unwatched`/`rated` + 最多 12 个自定义 `smart` 模块；未成功 load 前拒绝保存，写入失败不覆盖原布局 | 否 |
-| 17 | `@orvex/metadata/providers/v1` | `src/metadata/metadataProviderStore.ts` | `MetadataProviderSettingsV1` (`{schemaVersion: 1, tmdbApiKey, tmdbApiBaseUrl, tmdbImageBaseUrl, mdblistApiKey, omdbApiKey}`) | 仅保存用户可选配置的 TMDB v3 与 MDBList / OMDb 密钥及 HTTPS 反代域名，与媒体库和重置解耦 | 否（单独保留） |
-| 18 | `@orvex/metadata/enrichment/v1` | `src/metadata/tmdbCacheStore.ts` | `{schemaVersion: 1, entries: Record<string, TmdbWorkEnrichment>}` | 按 `tmdbId` 缓存 TMDB 增强资料（7 天 TTL、上限 60 部作品），序列化写入并随读取校验剔除失效条目 | 否（单独保留） |
-| 19 | `@orvex/download-sources/v1` | `src/downloads/searchSourceStore.ts` | `SearchSourceConfig[]` JSON | 保存资源探索页启用的 RSS / Torznab / JSON 搜片源配置，含默认预设（Mikan / Nyaa / DMHY）及安全协议校验 | 否（单独保留） |
-| 20 | `@orvex/download-backends/v1` | `src/downloads/remoteBackendStore.ts` | `RemoteBackendStorePayload`（含 `backends` 与 `selectedTargetId`） | 保存远端 aria2 JSON-RPC、qBittorrent WebUI 与 OpenList 后端地址、可选凭据与默认投递目标，默认 `[]` / `'local'` | 否（单独保留） |
+| 17 | `@orvex/metadata/providers/v1` | `src/metadata/metadataProviderStore.ts` | `MetadataProviderSettingsV1`（`AsyncStorage` 仅保留 `schemaVersion`、`tmdbApiBaseUrl`、`tmdbImageBaseUrl`；`tmdbApiKey`/`mdblistApiKey`/`omdbApiKey` 置空） | 用户可选配置的 HTTPS 反代域名，遇未知 `schemaVersion` 拒写；敏感 API Key 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
+| 18 | `@orvex/metadata/enrichment/v1` | `src/metadata/tmdbCacheStore.ts` | `{schemaVersion: 1, entries: Record<string, TmdbWorkEnrichment>}` | 按 `tmdbId` 缓存 TMDB 增强资料（7 天 TTL、上限 60 部作品），遇未知 `schemaVersion` 拒写 | 否（单独保留） |
+| 19 | `@orvex/download-sources/v1` | `src/downloads/searchSourceStore.ts` | `SearchSourceConfig[]` JSON（落盘剥离 `apiKey`） | 保存资源探索页启用的 RSS / Torznab / JSON 搜片源配置，含默认预设（Mikan / Nyaa / DMHY）及安全协议校验；`apiKey` 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
+| 20 | `@orvex/download-backends/v1` | `src/downloads/remoteBackendStore.ts` | `RemoteBackendStorePayload`（含 `backends` 与 `selectedTargetId`，落盘剥离 `secret`） | 保存远端 aria2 JSON-RPC、qBittorrent WebUI 与 OpenList 后端地址与默认投递目标，默认 `[]` / `'local'`；`secret` 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
 
 ## 核心域实体与跨表不变量
 
@@ -60,3 +60,4 @@
 | 播放信息 HUD 与画面色彩调节 | `NSUserDefaults`: `orvex.player.statsHudEnabled`（默认 `NO`）与 `orvex.videoAdjust.*`（`presetId`、`brightness`、`contrast`、`saturation`、`hue`、`gamma`） | 由 `OrvexPlayerDiagnosticsAndColor.h` 读写；标准档中性状态与「按住对比原画」期间自动关闭 `VLCAdjustFilter` 保证零额外开销，参数按 `VLCFilterParameter` 边界钳位 | 不随「清空媒体记录」重置；画面色彩可在调节面板一键还原标准档 |
 | DLNA 最近已连设备 | `NSUserDefaults`: `orvex.dlna.recentDevices.v1` | 存储最近成功连接的 UPnP 渲染器摘要（`udn`、`locationURL`、`friendlyName`、`lastUsedAt`），供单播发现优先直连探测 | 投屏面板或模块提供 `clearRecentDevices` 清除 |
 | 受管下载目录与下载状态 | `Documents/OrvexDownloads/` 与 `Application Support/Orvex/Downloads/`（或同级 `.orvexpart` / `.orvexpart/` / `.resume` 旁置状态） | `OrvexDiskTruthStore` 管理原子占坑与旁置进度；`Documents/OrvexDownloads/` 作为容器相对身份根目录自动接入媒体库 | 「清空媒体记录」保留 `Documents/OrvexDownloads/` 视频与字幕本体；仅下载队列删除任务（`deleteFiles=YES`）或完成后清理旁置状态 |
+| iOS Keychain 敏感凭据 | `kSecClassGenericPassword`（Service `dev.orvex.orvex.rn.secrets`，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`） | 由 `OrvexSecureStore`（`src/settings/secureStore.ts`）管理 `metadata.*ApiKey`、`download.backend.secret.*`、`download.source.apiKey.*`，首次读取旧明文自动无损迁移并清除 `AsyncStorage` 明文 | 删除对应后端/搜片源或清空字段时同步删除 Keychain 条目 |

@@ -24,9 +24,14 @@ static uint32_t ReadLE32(const uint8_t *p)
   return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static bool LoadMono16kFloatPCM(NSURL *wavURL, std::vector<float> &outPCM, NSError **error)
+struct OrvexMappedWAV {
+  const int16_t *samples = nullptr;
+  uint16_t channels = 0;
+  size_t totalFrames = 0;
+};
+
+static bool ParseMono16kWAV(NSData *data, OrvexMappedWAV &outWAV, NSError **error)
 {
-  NSData *data = [NSData dataWithContentsOfURL:wavURL options:NSDataReadingMappedIfSafe error:error];
   if (!data || data.length < 44) {
     if (error && !*error) *error = OrvexWhisperError(1, @"音频文件无效或过短");
     return false;
@@ -76,22 +81,41 @@ static bool LoadMono16kFloatPCM(NSURL *wavURL, std::vector<float> &outPCM, NSErr
   }
 
   size_t totalFrames = pcmBytes / (2U * (size_t)channels);
-  outPCM.resize(totalFrames);
-  const int16_t *samples = (const int16_t *)pcmPtr;
-  if (channels == 1) {
-    for (size_t i = 0; i < totalFrames; i++) {
-      outPCM[i] = (float)samples[i] / 32768.0f;
+  if (totalFrames == 0) {
+    if (error) *error = OrvexWhisperError(1, @"音频文件无效或过短");
+    return false;
+  }
+  outWAV.samples = (const int16_t *)pcmPtr;
+  outWAV.channels = channels;
+  outWAV.totalFrames = totalFrames;
+  return true;
+}
+
+static void ExtractMono16kFloatSlice(const OrvexMappedWAV &wav,
+                                     size_t startFrame,
+                                     size_t frameCount,
+                                     std::vector<float> &outSlice)
+{
+  if (startFrame >= wav.totalFrames || frameCount == 0) {
+    outSlice.clear();
+    return;
+  }
+  size_t count = std::min(frameCount, wav.totalFrames - startFrame);
+  outSlice.resize(count);
+  const int16_t *src = wav.samples + startFrame * (size_t)wav.channels;
+  if (wav.channels == 1) {
+    for (size_t i = 0; i < count; i++) {
+      outSlice[i] = (float)src[i] / 32768.0f;
     }
   } else {
-    for (size_t i = 0; i < totalFrames; i++) {
+    for (size_t i = 0; i < count; i++) {
       float acc = 0.0f;
-      for (uint16_t c = 0; c < channels; c++) {
-        acc += (float)samples[i * channels + c] / 32768.0f;
+      for (uint16_t c = 0; c < wav.channels; c++) {
+        acc += (float)src[i * wav.channels + c] / 32768.0f;
       }
-      outPCM[i] = acc / (float)channels;
+      outSlice[i] = acc / (float)wav.channels;
     }
   }
-  return !outPCM.empty();
 }
 
 struct OrvexWhisperRunState {
@@ -260,8 +284,9 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
     return nil;
   }
 
-  std::vector<float> pcmf32;
-  if (!LoadMono16kFloatPCM(wavURL, pcmf32, error)) {
+  NSData *wavData = [NSData dataWithContentsOfURL:wavURL options:NSDataReadingMappedIfSafe error:error];
+  OrvexMappedWAV wav;
+  if (!ParseMono16kWAV(wavData, wav, error)) {
     return nil;
   }
 
@@ -273,8 +298,25 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
   int cpuCount = (int)NSProcessInfo.processInfo.activeProcessorCount;
   int nThreads = std::max(2, std::min(4, cpuCount));
 
-  // Run standalone Silero VAD in its own scope so VAD buffers are freed before loading the Whisper model.
-  std::vector<OrvexSpeechChunk> chunks = BuildSpeechChunks(pcmf32, vadModelPath, nThreads);
+  // Stream Silero VAD in bounded 10-minute windows (~36 MB float max) to avoid loading multi-hour PCM into memory.
+  static constexpr size_t kOrvexVADWindowFrames = 16000 * 600;
+  std::vector<OrvexSpeechChunk> chunks;
+  for (size_t windowStart = 0; windowStart < wav.totalFrames; windowStart += kOrvexVADWindowFrames) {
+    if (isCancelled && isCancelled()) {
+      if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
+      return nil;
+    }
+    size_t windowFrames = std::min(kOrvexVADWindowFrames, wav.totalFrames - windowStart);
+    std::vector<float> windowPCM;
+    ExtractMono16kFloatSlice(wav, windowStart, windowFrames, windowPCM);
+    std::vector<OrvexSpeechChunk> windowChunks = BuildSpeechChunks(windowPCM, vadModelPath, nThreads);
+    for (OrvexSpeechChunk &c : windowChunks) {
+      c.startSample += windowStart;
+      c.endSample += windowStart;
+      c.startMs = (int64_t)llround((double)c.startSample / 16.0);
+      chunks.push_back(c);
+    }
+  }
   if (chunks.empty()) {
     if (progress) progress(1.0);
     return @[];
@@ -354,6 +396,10 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
     int nSamples = (int)(chunk.endSample - chunk.startSample);
     if (nSamples <= 0) continue;
 
+    std::vector<float> chunkPCM;
+    ExtractMono16kFloatSlice(wav, chunk.startSample, (size_t)nSamples, chunkPCM);
+    if ((int)chunkPCM.size() != nSamples) continue;
+
     OrvexWhisperRunState runState{isCancelled, progress, cIdx, chunkCount};
     wparams.progress_callback = OrvexWhisperProgressCallback;
     wparams.progress_callback_user_data = &runState;
@@ -362,7 +408,7 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
     wparams.abort_callback = OrvexWhisperAbortCallback;
     wparams.abort_callback_user_data = &runState;
 
-    int rc = whisper_full(ctx, wparams, pcmf32.data() + chunk.startSample, nSamples);
+    int rc = whisper_full(ctx, wparams, chunkPCM.data(), nSamples);
     if (isCancelled && isCancelled()) {
       if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:@{NSLocalizedDescriptionKey: @"已取消生成"}];
       return nil;

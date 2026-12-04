@@ -2,6 +2,14 @@
 
 本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。统一知识索引与各验证层级边界见 [docs/INDEX.md](../INDEX.md) 与 [TESTING.md](../TESTING.md)。
 
+## 2026-12-04：A1/A2/A3 静态风险修复与全局 Code Review 债务清零
+
+- **已合入 `main` 范围**：
+  - `ca7ed37`（`bugfix/fix-static-risks-a1-a2-a3`）：完成 A1（`@orvex/library/v1` 损坏/未知 Schema 拒写保护）、A2（`syncManagedDownloadsFolder` 移除按名称回退）与 A3（AI 字幕异步失败分支前置会话/代次归属校验）。
+  - `86e1af1`（`bugfix/global-review-batch1-native`）：完成原生弹幕 `CADisplayLink` 离屏释放、DLNA `OrvexLocalMediaServer` / `OrvexDLNADiscovery` 析构安全修复与限流/`controlURL` 同源校验、HTTP/HLS 下载引擎 `pwrite` 错误终止 / `HTTP 200` 回退修复 / `AES-128` 缺密钥拒写、播放器 `std::atomic` 令牌 / 音量 KVO 快照 / PiP 代次与弱引用 / 投屏回调归属 / `_statsHUDTimer` 析构清理，以及 RN 大库 `Map` 索引化（O(N)）、异步初始化与写队列收敛、提取器环回过滤与体积限制、Store 未知 Schema 拒写保护。上述两批已由 `iPad Pro 2022`（`00008112-001E68A9112A201E`）与 `iPhone 17 Pro Max`（`00008150-001A1C441E38401C`）真机装机并获用户验收确认通过。
+  - `bugfix/debt-final-cleanup`（待验收合入）：新增 `OrvexSecureStore` 将三大凭据 Store 敏感密钥无损迁移至 iOS Keychain、将 `OrvexWhisperEngine` 改造为 10 分钟窗口分片流式解码以消除长片 WAV OOM 风险，并完成 `contract.native-build` 知识复核（`20/20` 严格通过）与历史分支清理。
+- **自动化验证与真机范围**：`make check`、`npm run knowledge:check -- --strict-review` 及 `OrvexRN-Test` 双物理设备覆盖安装状态以各提交/收尾汇报为准；2 小时以上超长电影 Whisper 实测与 Keychain 跨大版本升级实机迁移属尚未全矩阵覆盖边界。
+
 ## 2026-12-03：播放器 HUD、实时色彩、弹幕增强与原生设置视觉对齐（`feature/player-hud-color-danmaku-polish`）
 
 - **OpenSpec 归档**：已完成 `add-player-hud-color-danmaku-polish` 主规范同步与归档（[归档记录](../../openspec/changes/archive/2026-12-03-add-player-hud-color-danmaku-polish/tasks.md)），同步覆盖播放信息 HUD（1 Hz 脱敏采样与双窗口性能退化守卫）、`VLCAdjustFilter` 实时色彩预设/原画对比、弹幕静态预分轨防跳行、底部转滚动避让字幕、切集取消与瞬时重试、`OrvexSettings` Orvex Glass V2 视觉配色对齐，以及 `prepareForRecycle` 复用状态重置与异步打开占位修复。
