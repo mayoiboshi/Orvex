@@ -856,9 +856,6 @@ didReceiveResponse:(NSURLResponse *)response
                              etag:transfer.etag
                      errorMessage:nil];
   }
-  if (_downloadLimitBps > 0 && transfer.currentRateBps > _downloadLimitBps) {
-    usleep(35000);
-  }
 }
 
 - (void)URLSession:(NSURLSession *)__unused session

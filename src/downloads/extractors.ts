@@ -5,10 +5,21 @@ import type {
 } from './downloadTypes';
 import {getOpenListFileDirectUrl} from './remoteRpcClient';
 
+const MAX_EXTRACTOR_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+function isLoopbackOrLinkLocalHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (host === 'localhost' || host === '::1' || host === '0.0.0.0' || host.endsWith('.localhost')) {
+    return true;
+  }
+  return /^127\./.test(host) || /^169\.254\./.test(host);
+}
+
 function isSafeHttpUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return !isLoopbackOrLinkLocalHost(parsed.hostname);
   } catch {
     return false;
   }
@@ -56,7 +67,15 @@ export async function extractFromHtmlMediaPage(
     if (!res.ok) {
       throw new Error(`网页请求失败（HTTP ${res.status}）`);
     }
-    html = await res.text();
+    const contentLength = Number(res.headers?.get?.('content-length') ?? 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_EXTRACTOR_RESPONSE_BYTES) {
+      throw new Error('网页响应体积过大，已拒绝提取');
+    }
+    const rawHtml = await res.text();
+    if (rawHtml.length > MAX_EXTRACTOR_RESPONSE_BYTES) {
+      throw new Error('网页响应体积过大，已拒绝提取');
+    }
+    html = rawHtml;
   } finally {
     if (timer) clearTimeout(timer);
   }

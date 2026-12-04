@@ -72,20 +72,39 @@ export function useMetadataCatalog(
     };
   }, [metadataController]);
 
+  const latestMediaRef = useRef(libraryMedia);
+  latestMediaRef.current = libraryMedia;
+
   useEffect(() => {
     if (!libraryReady) return;
+    let active = true;
     if (!metadataInitializedRef.current) {
       metadataInitializedRef.current = true;
-      metadataInitPromiseRef.current = metadataController.initialize(libraryMedia)
-        .then(() => { setMetadataReady(true); setMetadataInitError(''); })
+      metadataInitPromiseRef.current = metadataController.initialize(latestMediaRef.current)
+        .then(() => {
+          if (!active) return;
+          setMetadataReady(true);
+          setMetadataInitError('');
+          if (latestMediaRef.current !== libraryMedia) {
+            metadataController.updateMedia(latestMediaRef.current);
+          }
+        })
         .catch(error => {
           metadataInitializedRef.current = false;
           metadataInitPromiseRef.current = null;
+          if (!active) return;
           setMetadataInitError(error instanceof Error ? error.message : '本地资料读取失败。');
         });
-      return;
+      return () => {
+        active = false;
+      };
     }
-    metadataInitPromiseRef.current?.then(() => metadataController.updateMedia(libraryMedia)).catch(() => undefined);
+    metadataInitPromiseRef.current?.then(() => {
+      if (active) metadataController.updateMedia(latestMediaRef.current);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [libraryReady, libraryMedia, metadataController, metadataInitAttempt]);
 
   function openMetadata(media: ImportedMedia[]) {

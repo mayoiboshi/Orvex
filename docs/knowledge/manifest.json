@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "d2fe5c649d9294bc0b41abdb2a9dc818ad8cd5bd98b87f9527111dd4ab06d645",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "778d631a9c4e52ec4377c60090009d666fa7b9f610c9d05838675ddcbb4528c8",
         "content_digest": "36844034ce37e11597b53c4546fb516ac8abbd264d1afd5a3ef4e769d37b4563",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -262,11 +262,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "6f189d155d31392b0a189a459891088fafe1701f4b876b442433d3d46dbb6ac4",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "982f73d290a886085aa53472ff0ad97c69ddbd9a6fd526acc6b49151d9e53990",
         "content_digest": "603d3253c731e9c1702608ad9f4bf77959c53acb4f089298742e38ef4d36b103",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -360,11 +360,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "1b7c9a06312e0928b044b7c93422abeeff169c229b8300f9456d897e8957c009",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "4ca45acc00a77180c5f579e1645ef675aa9c593aad5e5828ed302279cc0dff15",
         "content_digest": "785ec6755020ebf66c41ec2b4ac8c8bf6afb867405cb81a8fdacea0010ca595b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "de589cd6bd40e26cbd36cf53354e80295f4710aece98bf0c5a547352de2885b9",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "bd6fdb400c14ed4d9ecf0588f6c96b5e0ad7e005375b44423a38df7d45f5f3ae",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
       }
     },
     {
@@ -611,11 +611,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "275b045cc3339cfc493b62722f18c741a4bfc611a5f19ab498f3566abd49f347",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "8fb2a2ea4d77e170cadf9c752984d1d49bdda82e3f4eba4d2119d0119afded41",
         "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
-        "note": "核对 metadata-and-work-detail spec、useMetadataCatalog、metadataController 与 WorkDetailScreen"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -777,11 +777,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "bb0f5113ac584687963ccf69e23ed53bbfdf9af9",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "77cc16d4d41722bdfa5b892f92b4531c0ee3f2cdab0964a1f377058de351ebdf",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "8c7d85e66911ae32beb52a5ecebdc15250bc2ba40d637bc97ff89de0c5c4091e",
         "content_digest": "ebeedf81e2dfbc0b27429f8ca5d05b6d9be5bd2243ec5e248378aa00a6912b65",
-        "note": "Synced danmaku-system spec with static track pre-allocation, bottomToScroll, and retry/cancel"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -878,11 +878,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "422224a6352384fa0307f0704ee9265a546dc7ff5e3534de98b83ac0e6ff869a",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "a895e5966cc499ff4d27c0966abfbe3b041668c7a1cd8ea1182d0a422fe92152",
         "content_digest": "3aa192765c1e383950cd421c333d82214caebe14cb9685b416a97db59fe2cc5f",
-        "note": "核对 dlna-casting spec、OrvexLocalMediaServer、OrvexDLNACastManager、+Cast.mm 与 add-dlna-casting 归档验证边界"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -992,11 +992,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "93b2b020f1310c7c19a3403b3644478547fe43b5",
-        "reviewed_on": "2026-12-02",
-        "source_digest": "1bab27327850acd674ab74641ad74e2781be0354728e018634504f8c957301fe",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "a75eded3cbdd5c0bef3aa89e152fa52b7b511bc939c36e83ab2a9cece31fc797",
         "content_digest": "89368ce2db99d72045ef7f625ec21c262763b555be1aa43ea527734d47117c07",
-        "note": "核对 resource-search-and-downloader spec、ExploreDownloadsScreen、useDownloadController、remoteRpcClient 与原生三引擎"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -1077,11 +1077,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "8aed6319d0e8f7587b21945f2730ca9a046d0a705aeb12d3cb2e9c3f20dcb965",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "171e13269c19c4468df9f440ffcee57053f2373e7d5491af95ab1ee0d9c54d4b",
         "content_digest": "d3fcd1f626cf4025bb6b0b3baf040473671b8f84db9fbdd0cb2a25bd9155693b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
       }
     },
     {
@@ -1171,11 +1171,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "bb96382e88297cc12be580203a7ea2fa71099cb31d03a70604f7f1dcc9e8d841",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "a7fcb79bfcc3644b4cb7d602377370e7a0a6d26ba8d1e037137edde260679799",
         "content_digest": "fa7fad1fbbf6719ebbf4a9424b3258f531a71f930b06a7c4bf2ae9d4f3f5e8f7",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -1259,11 +1259,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "b8152a41fce3bc53f592a8737b8cc024279f1c6557d477f0b829822a55a44418",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "f80fedca937cf8fd547aca469f8938d065b9096d7817e0123e41ad45ca2fd8e8",
         "content_digest": "d160f63d88745bd31522b3f2a2567cfb371cb1b0da9b495290a6f7a92f2a36a7",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "b97f32b44d44dc8c4be4d263c4eca09438dd8c53dfd2a2475ca2d15e234e6056",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "99349aff9af93914563ab83266b2b7856f18306bd6da4daeefc277f18d5763fd",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "9d44b5cd165485f8b647390877be23e19385d48f2f9424bb7ca6a74d8b3113aa",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "0ea98f0f40e732721acf1affa25ab877d7b19241edeec700ca446e342b6bab77",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -1585,11 +1585,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "92aa9b483df71d2746ed3e8a1b616def670bbf4e2ace21a2788d34efe1b484bd",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "7c732f6c96b32bb763034592f68e001454d16fb896efb17f2d8b2b8e0311f4bf",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -1661,11 +1661,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "f74aaa67d1597c525d04f00c724081217e202a7e6b90743829a283543228a2e9",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "ee5ff2122572e55940b9dd735f64d9f1eb5190e93dcc6782f0795be5ab5f5aa6",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "d66803de3943dcbdfb7e00df398187433e4615c895860c906a8d400bf0bd75f8",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "57516b234c519899e50d4fc5af776190dc97a58899192a44d8f7db1fd9ef37a5",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "useMediaCatalog 并发目录保存改为 serializeCatalog 并核对源码"
       }
     },
     {
@@ -1876,11 +1876,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "22545d22212235a123b84a9a454170ae66e093e0",
-        "reviewed_on": "2026-12-03",
-        "source_digest": "3d1c7bc594761d61b0d92f6703b28d106db00f4fd47ef4d81862ee102eee51d9",
+        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
+        "reviewed_on": "2026-12-04",
+        "source_digest": "57ff296954da9d0eba13d48bb0f83d5d0939affa83e13114ebf6e55f7219abd1",
         "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "修复 A1/A2/A3 静态风险并核对跨层契约、流程文档与源码"
+        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
       }
     }
   ]

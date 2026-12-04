@@ -297,7 +297,21 @@ export async function searchSingleSource(
         status: {sourceId: source.id, sourceName: source.name, ok: false, count: 0, error: `HTTP ${response.status}`},
       };
     }
+    const MAX_SEARCH_RESPONSE_BYTES = 4 * 1024 * 1024;
+    const contentLength = Number(response.headers?.get?.('content-length') ?? 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_SEARCH_RESPONSE_BYTES) {
+      return {
+        items: [],
+        status: {sourceId: source.id, sourceName: source.name, ok: false, count: 0, error: '搜索响应体积过大'},
+      };
+    }
     const text = await response.text();
+    if (text.length > MAX_SEARCH_RESPONSE_BYTES) {
+      return {
+        items: [],
+        status: {sourceId: source.id, sourceName: source.name, ok: false, count: 0, error: '搜索响应体积过大'},
+      };
+    }
     const items = source.protocol === 'custom-json'
       ? parseCustomJsonResponse(JSON.parse(text), source)
       : parseRssOrTorznabXml(text, source);

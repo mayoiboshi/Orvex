@@ -112,10 +112,20 @@ export async function saveMetadataProviderSettings(
     const raw = await AsyncStorage.getItem(METADATA_PROVIDER_STORAGE_KEY);
     let current = defaultMetadataProviderSettings();
     if (raw !== null) {
+      let existing: unknown;
       try {
-        current = normalizeMetadataProviderSettings(JSON.parse(raw) as unknown);
+        existing = JSON.parse(raw) as unknown;
       } catch {
-        current = defaultMetadataProviderSettings();
+        existing = null;
+      }
+      if (typeof existing === 'object' && existing !== null && !Array.isArray(existing)) {
+        const version = (existing as Record<string, unknown>).schemaVersion;
+        if (version !== undefined && version !== 1) {
+          throw new Error('Metadata provider settings use an unsupported schema; refusing to overwrite it.');
+        }
+      }
+      if (existing !== null) {
+        current = normalizeMetadataProviderSettings(existing);
       }
     }
     const merged = normalizeMetadataProviderSettings({

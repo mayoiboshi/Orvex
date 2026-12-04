@@ -550,7 +550,14 @@ static void OrvexHLSSequenceIV(uint64_t seq, uint8_t outIV[16])
   t.activeCount = MAX(0, t.activeCount - 1);
   [self emitProgressLocked:t force:NO];
   if (_downloadLimitBps > 0 && t.currentRateBps > _downloadLimitBps) {
-    usleep(35000);
+    __weak OrvexHLSDownloadEngine *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(35 * NSEC_PER_MSEC)), _hlsQueue, ^{
+      OrvexHLSDownloadEngine *owner = weakSelf;
+      if (owner && !t.cancelled && !t.finished) {
+        [owner scheduleNextSegmentsLocked:t];
+      }
+    });
+    return;
   }
   [self scheduleNextSegmentsLocked:t];
 }

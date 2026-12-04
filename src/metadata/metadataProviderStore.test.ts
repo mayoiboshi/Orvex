@@ -68,5 +68,10 @@ describe('metadataProviderStore', () => {
     await AsyncStorage.setItem(METADATA_PROVIDER_STORAGE_KEY, '{corrupt');
     expect(await loadMetadataProviderSettings()).toEqual(defaultMetadataProviderSettings());
     expect(normalizeMetadataProviderSettings(null)).toEqual(defaultMetadataProviderSettings());
+
+    const futureSettings = JSON.stringify({schemaVersion: 2, tmdbApiKey: 'future'});
+    await AsyncStorage.setItem(METADATA_PROVIDER_STORAGE_KEY, futureSettings);
+    await expect(saveMetadataProviderSettings({tmdbApiKey: 'overwrite'})).rejects.toThrow('unsupported schema');
+    expect(await AsyncStorage.getItem(METADATA_PROVIDER_STORAGE_KEY)).toBe(futureSettings);
   });
 });

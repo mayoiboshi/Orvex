@@ -5,6 +5,28 @@ export type ReferenceInput = CommonInput & {sourceId: string; proposedMediaId: s
 export type FolderMediaInput = CommonInput & {rootId: string; entryId: string; path: string; available: boolean};
 export type CatalogResult = {state: LibraryStateV1; mediaId: string};
 
+export function buildFolderMediaIdLookup(
+  media: readonly ImportedMedia[],
+  catalogSources?: readonly CatalogSource[],
+): Map<string, string> {
+  const lookup = new Map<string, string>();
+  for (const row of media) {
+    if (row.sourceKind !== 'folder') continue;
+    const rootId = row.folderRootId ?? row.relativePath.split('/')[1];
+    const entryId = row.folderEntryId ?? row.relativePath.split('/')[2];
+    if (rootId && entryId) {
+      const key = `${rootId}:${entryId}`;
+      if (!lookup.has(key)) lookup.set(key, row.id);
+    }
+  }
+  for (const source of catalogSources ?? []) {
+    if (source.kind === 'folder') {
+      lookup.set(`${source.rootId}:${source.entryId}`, source.mediaId);
+    }
+  }
+  return lookup;
+}
+
 export function resolveFolderMediaId(state: LibraryStateV1, rootId: string, entryId: string): string | undefined {
   const source = state.catalogSources?.find(row => row.kind === 'folder' && row.rootId === rootId && row.entryId === entryId);
   if (source) return source.mediaId;
@@ -90,15 +112,102 @@ export function reconcileFolderMediaBatch(
 ): {state: LibraryStateV1; mediaIds: Map<string, string>} {
   const mediaIds = new Map<string, string>();
   if (inputs.length === 0) return {state, mediaIds};
-  let draft = state;
+
+  const mediaById = new Map<string, ImportedMedia>();
+  const legacyFolderLookup = new Map<string, string>();
+  for (const row of state.media) {
+    mediaById.set(row.id, row);
+    if (row.sourceKind === 'folder') {
+      const rId = row.folderRootId ?? row.relativePath.split('/')[1];
+      const eId = row.folderEntryId ?? row.relativePath.split('/')[2];
+      if (rId && eId && !legacyFolderLookup.has(`${rId}:${eId}`)) {
+        legacyFolderLookup.set(`${rId}:${eId}`, row.id);
+      }
+    }
+  }
+
+  const sources: CatalogSource[] = [...(state.catalogSources ?? [])];
+  const folderSourceIndex = new Map<string, number>();
+  const sourcesByIdentity = new Map<string, Set<CatalogSource>>();
+  for (let i = 0; i < sources.length; i += 1) {
+    const s = sources[i];
+    if (s.kind === 'folder') {
+      const key = `${s.rootId}:${s.entryId}`;
+      if (!folderSourceIndex.has(key)) folderSourceIndex.set(key, i);
+    }
+    if (validCanonicalIdentity(s.canonicalIdentity)) {
+      let bucket = sourcesByIdentity.get(s.canonicalIdentity);
+      if (!bucket) {
+        bucket = new Set();
+        sourcesByIdentity.set(s.canonicalIdentity, bucket);
+      }
+      bucket.add(s);
+    }
+  }
+
   for (const input of inputs) {
     const {source, media} = folderSourceAndMedia(input);
-    const existingId = resolveFolderMediaId(draft, input.rootId, input.entryId);
-    const step = applyIngest(draft, input, source, media, existingId);
-    draft = step.draft;
-    mediaIds.set(input.entryId, step.mediaId);
+    const folderKey = `${input.rootId}:${input.entryId}`;
+    const prevIdx = folderSourceIndex.get(folderKey);
+    const previous = prevIdx !== undefined ? sources[prevIdx] : undefined;
+    const existingId = previous?.mediaId ?? legacyFolderLookup.get(folderKey);
+
+    const identity = validCanonicalIdentity(input.canonicalIdentity) ? input.canonicalIdentity : undefined;
+    if (previous?.canonicalIdentity && identity && previous.canonicalIdentity !== identity) {
+      throw new Error('Source identity changed');
+    }
+
+    const candidates: string[] = [];
+    if (identity) {
+      const seenCandidate = new Set<string>();
+      for (const s of sourcesByIdentity.get(identity) ?? []) {
+        const m = mediaById.get(s.mediaId);
+        if (m && Boolean(m.sourceKind) && !seenCandidate.has(s.mediaId)) {
+          seenCandidate.add(s.mediaId);
+          candidates.push(s.mediaId);
+        }
+      }
+    }
+    const verified = input.verifiedMatchMediaId && candidates.length === 1 && candidates[0] === input.verifiedMatchMediaId
+      ? input.verifiedMatchMediaId : undefined;
+    const mediaId = previous?.mediaId ?? existingId ?? verified ?? media.id;
+    const oldMedia = mediaById.get(mediaId);
+    if (oldMedia && !oldMedia.sourceKind) throw new Error('Legacy copy cannot be rebound');
+    if (oldMedia && !previous && !existingId && !verified) throw new Error('Canonical ID collision');
+
+    const expectedIdentity = identity ?? previous?.canonicalIdentity;
+    const nextSource: CatalogSource = {...source, mediaId, ...(expectedIdentity ? {canonicalIdentity: expectedIdentity} : {})};
+    if (prevIdx !== undefined && previous) {
+      if (previous.canonicalIdentity) {
+        sourcesByIdentity.get(previous.canonicalIdentity)?.delete(previous);
+      }
+      sources[prevIdx] = nextSource;
+    } else {
+      folderSourceIndex.set(folderKey, sources.length);
+      sources.push(nextSource);
+    }
+    if (expectedIdentity) {
+      let bucket = sourcesByIdentity.get(expectedIdentity);
+      if (!bucket) {
+        bucket = new Set();
+        sourcesByIdentity.set(expectedIdentity, bucket);
+      }
+      bucket.add(nextSource);
+    }
+
+    const updatedMedia = oldMedia ? (oldMedia.sourceKind === 'folder' &&
+      (oldMedia.folderRootId ?? oldMedia.relativePath.split('/')[1]) === input.rootId &&
+      (oldMedia.folderEntryId ?? oldMedia.relativePath.split('/')[2]) === input.entryId
+      ? {...oldMedia, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
+    mediaById.set(mediaId, {...updatedMedia, id: mediaId});
+    mediaIds.set(input.entryId, mediaId);
   }
-  const parsed = parseLibraryState(draft);
+
+  const parsed = parseLibraryState({
+    ...state,
+    media: [...mediaById.values()],
+    catalogSources: sources,
+  });
   const parsedIds = new Set(parsed.media.map(row => row.id));
   for (const mediaId of mediaIds.values()) {
     if (!parsedIds.has(mediaId)) throw new Error('Invalid reference catalog input');

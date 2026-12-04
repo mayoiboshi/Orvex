@@ -18,6 +18,7 @@ import {
 import {pickBestTvMatch, TmdbClient} from './tmdbClient';
 import type {ExternalRatings, TmdbWorkEnrichment} from './tmdbModels';
 
+const BANGUMI_EPISODES_CACHE_LIMIT = 50;
 const bangumiEpisodesMemoryCache = new Map<number, AnimeEpisode[]>();
 
 function extractSubjectYear(date: string | undefined): number | undefined {
@@ -261,6 +262,10 @@ export function useWorkEnrichment(
       .getEpisodes(subjectId, {limit: 200, offset: 0}, {signal: controller.signal})
       .then(page => {
         if (!active) return;
+        if (bangumiEpisodesMemoryCache.size >= BANGUMI_EPISODES_CACHE_LIMIT && !bangumiEpisodesMemoryCache.has(subjectId)) {
+          const oldestKey = bangumiEpisodesMemoryCache.keys().next().value;
+          if (oldestKey !== undefined) bangumiEpisodesMemoryCache.delete(oldestKey);
+        }
         bangumiEpisodesMemoryCache.set(subjectId, page.data);
         setBangumiEpisodes(page.data);
       })
