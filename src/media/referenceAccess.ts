@@ -1,32 +1,85 @@
-import type {ImportedMedia, LibraryStateV1} from './libraryState';
-import type {FolderEntryV1, FolderLibraryV1} from './folderLibrary';
+import type {CatalogSource, ImportedMedia, LibraryStateV1} from './libraryState';
+import type {FolderEntryV1, FolderLibraryV1, FolderRootV1} from './folderLibrary';
 import type {FileReferenceGrant} from './fileReferenceStore';
+
+export type ReferenceAccessIndex = {
+  sourcesByMediaId: Map<string, CatalogSource[]>;
+  entryByKey: Map<string, FolderEntryV1>;
+  rootById: Map<string, FolderRootV1>;
+};
+
+/** Pre-indexes catalog sources and folder entries so per-media access projection stays O(1). */
+export function createReferenceAccessIndex(
+  catalogSources: readonly CatalogSource[] | undefined,
+  folders: FolderLibraryV1,
+): ReferenceAccessIndex {
+  const sourcesByMediaId = new Map<string, CatalogSource[]>();
+  for (const source of catalogSources ?? []) {
+    const existing = sourcesByMediaId.get(source.mediaId);
+    if (existing) {
+      existing.push(source);
+    } else {
+      sourcesByMediaId.set(source.mediaId, [source]);
+    }
+  }
+  const entryByKey = new Map<string, FolderEntryV1>();
+  for (const entry of folders.entries) {
+    if (!entry.directory) {
+      entryByKey.set(`${entry.rootId}:${entry.id}`, entry);
+    }
+  }
+  const rootById = new Map<string, FolderRootV1>();
+  for (const root of folders.roots) {
+    rootById.set(root.id, root);
+  }
+  return {sourcesByMediaId, entryByKey, rootById};
+}
+
+export function attachReferenceAccessIndexed(
+  media: ImportedMedia,
+  index: ReferenceAccessIndex,
+  grants: Record<string, FileReferenceGrant>,
+): ImportedMedia {
+  if (!media.sourceKind) return media; // Legacy copies are never identity candidates.
+  const sources = index.sourcesByMediaId.get(media.id) ?? [];
+  const reference = sources.find(source => source.kind === 'reference' && grants[source.sourceId]);
+  let matchedFolder: {source: CatalogSource; entry: FolderEntryV1; root: FolderRootV1} | undefined;
+  for (const source of sources) {
+    if (source.kind !== 'folder') continue;
+    const entry = index.entryByKey.get(`${source.rootId}:${source.entryId}`);
+    const root = index.rootById.get(source.rootId);
+    if (entry?.available && root) {
+      matchedFolder = {source, entry, root};
+      break;
+    }
+  }
+  const legacyRoot = media.sourceKind === 'folder' && media.folderRootId
+    ? index.rootById.get(media.folderRootId)
+    : undefined;
+  const legacyEntry = legacyRoot
+    ? index.entryByKey.get(`${legacyRoot.id}:${media.folderEntryId ?? media.id}`)
+    : undefined;
+  const entry = matchedFolder?.entry ?? legacyEntry;
+  const root = matchedFolder?.root ?? legacyRoot;
+  const authorization = reference?.kind === 'reference' ? grants[reference.sourceId] : undefined;
+  return {
+    ...media,
+    fileGrant: authorization?.grant,
+    fileIdentity: reference?.canonicalIdentity ?? matchedFolder?.source.canonicalIdentity ?? entry?.canonicalIdentity,
+    ...(reference?.kind === 'reference' ? {referenceSourceId: reference.sourceId} : {}),
+    folderGrant: entry?.available && root ? root.grant : undefined,
+    folderPath: entry?.path,
+    folderRootId: root?.id,
+    folderEntryId: entry?.id,
+    available: Boolean(authorization || (entry?.available && root)),
+  };
+}
 
 /** Authorization is joined only to already-published catalog sources. */
 export function attachReferenceAccess(media: ImportedMedia, library: LibraryStateV1, folders: FolderLibraryV1,
   grants: Record<string, FileReferenceGrant>): ImportedMedia {
   if (!media.sourceKind) return media; // Legacy copies are never identity candidates.
-  const sources = (library.catalogSources ?? []).filter(source => source.mediaId === media.id);
-  const reference = sources.find(source => source.kind === 'reference' && grants[source.sourceId]);
-  const folderSources = sources.filter(source => source.kind === 'folder');
-  const folder = folderSources.map(source => {
-    const entry = folders.entries.find(row => row.rootId === source.rootId && row.id === source.entryId && !row.directory);
-    const root = folders.roots.find(row => row.id === source.rootId);
-    return {source, entry, root};
-  }).find(row => row.entry?.available && row.root);
-  const legacyRoot = media.sourceKind === 'folder' ? folders.roots.find(root => root.id === media.folderRootId) : undefined;
-  const legacyEntry = legacyRoot ? folders.entries.find(entry => entry.rootId === legacyRoot.id && entry.id === (media.folderEntryId ?? media.id)) : undefined;
-  const entry = folder?.entry ?? legacyEntry;
-  const root = folder?.root ?? legacyRoot;
-  const authorization = reference?.kind === 'reference' ? grants[reference.sourceId] : undefined;
-  return {...media,
-    fileGrant: authorization?.grant,
-    fileIdentity: reference?.canonicalIdentity ?? folder?.source.canonicalIdentity ?? entry?.canonicalIdentity,
-    ...(reference?.kind === 'reference' ? {referenceSourceId: reference.sourceId} : {}),
-    folderGrant: entry?.available && root ? root.grant : undefined,
-    folderPath: entry?.path, folderRootId: root?.id, folderEntryId: entry?.id,
-    available: Boolean(authorization || (entry?.available && root)),
-  };
+  return attachReferenceAccessIndexed(media, createReferenceAccessIndex(library.catalogSources, folders), grants);
 }
 export function mediaForFolderEntry(media: ImportedMedia[], entry: FolderEntryV1): ImportedMedia | undefined {
   const row = media.find(item => item.id === (entry.mediaId ?? entry.id));

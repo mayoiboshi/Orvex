@@ -175,7 +175,19 @@ export async function saveFolderLibrary(state: FolderLibraryV1): Promise<void> {
   const write = writeQueue
     .catch(() => undefined)
     .then(async () => {
-      const current = parseStoredFolderLibrary(await AsyncStorage.getItem(FOLDER_LIBRARY_KEY));
+      const raw = await AsyncStorage.getItem(FOLDER_LIBRARY_KEY);
+      if (raw !== null) {
+        let existing: unknown;
+        try {
+          existing = JSON.parse(raw) as unknown;
+        } catch {
+          existing = null;
+        }
+        if (isObject(existing) && existing.schemaVersion !== 1) {
+          throw new Error('Folder library uses an unsupported schema; refusing to overwrite it.');
+        }
+      }
+      const current = parseStoredFolderLibrary(raw);
       // Never replace the only recoverable copy with a corrupt/unknown primary.
       if (current) {
         await AsyncStorage.setItem(FOLDER_LIBRARY_BACKUP_KEY, JSON.stringify(current));

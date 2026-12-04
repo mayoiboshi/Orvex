@@ -19,6 +19,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
   id _autoMiniObserver;
   id _resignActiveObserver;
   NSTimeInterval _manualPiPRequestedUntil;
+  NSUInteger _bindingGeneration;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -145,6 +146,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 - (void)bindPlayer:(nullable VLCMediaPlayer *)player
 {
   if (_player != player) {
+    _bindingGeneration += 1;
     if (_pipActive) {
       [_pipController stopPictureInPicture];
     }
@@ -196,6 +198,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 
 - (void)retire
 {
+  _bindingGeneration += 1;
   if (_pipController != nil) {
     if (_pipActive) {
       [_pipController stopPictureInPicture];
@@ -234,22 +237,28 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 - (void (^)(id<VLCPictureInPictureWindowControlling>))pictureInPictureReady
 {
   __weak OrvexNativePiPDrawable *weakSelf = self;
+  NSUInteger expectedGeneration = _bindingGeneration;
   return ^(id<VLCPictureInPictureWindowControlling> controller) {
     dispatch_async(dispatch_get_main_queue(), ^{
       OrvexNativePiPDrawable *strongSelf = weakSelf;
-      if (strongSelf == nil) return;
+      if (strongSelf == nil || strongSelf->_bindingGeneration != expectedGeneration) return;
       strongSelf->_pipController.stateChangeEventHandler = nil;
       strongSelf->_pipController = controller;
       [strongSelf syncAutoStartToController];
       if (controller != nil) {
+        __weak id<VLCPictureInPictureWindowControlling> weakController = controller;
         controller.stateChangeEventHandler = ^(BOOL isStarted) {
           dispatch_async(dispatch_get_main_queue(), ^{
             OrvexNativePiPDrawable *owner = weakSelf;
-            if (owner == nil) return;
+            id<VLCPictureInPictureWindowControlling> currentController = weakController;
+            if (owner == nil || owner->_bindingGeneration != expectedGeneration ||
+                currentController == nil || owner->_pipController != currentController) {
+              return;
+            }
             if (isStarted && !owner->_autoStartPictureInPictureFromInline &&
                 CACurrentMediaTime() > owner->_manualPiPRequestedUntil) {
               owner->_pipActive = NO;
-              [controller stopPictureInPicture];
+              [currentController stopPictureInPicture];
               [owner notifyStateChanged];
               return;
             }

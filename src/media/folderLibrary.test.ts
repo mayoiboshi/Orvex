@@ -334,3 +334,10 @@ test('managed downloads root matching never falls back to display name', () => {
     }),
   ).toEqual(externalNamelessIdentity);
 });
+
+test('saveFolderLibrary refuses to overwrite an unsupported future schema', async () => {
+  const futurePayload = JSON.stringify({schemaVersion: 2, roots: [root], entries: []});
+  await AsyncStorage.setItem('@orvex/folders/v1', futurePayload);
+  await expect(saveFolderLibrary(emptyFolderLibrary())).rejects.toThrow('unsupported schema');
+  expect(await AsyncStorage.getItem('@orvex/folders/v1')).toBe(futurePayload);
+});

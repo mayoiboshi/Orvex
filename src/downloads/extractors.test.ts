@@ -83,4 +83,20 @@ describe('idempotent extractors', () => {
     expect(refreshed.uri).toBe('https://cdn-signed.example.com/dl/frieren01.mkv?exp=999');
     expect(refreshed.headers).toEqual({Referer: 'https://pan.example.com/'});
   });
+
+  it('rejects loopback/link-local targets and oversized HTML responses', async () => {
+    const mockFetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: {get: () => String(5 * 1024 * 1024)},
+      text: async () => '',
+    })) as unknown as typeof fetch;
+
+    await expect(extractFromHtmlMediaPage('http://127.0.0.1:8080/play', mockFetch)).rejects.toThrow();
+    await expect(extractFromHtmlMediaPage('http://localhost/play', mockFetch)).rejects.toThrow();
+    await expect(extractFromHtmlMediaPage('http://169.254.169.254/latest', mockFetch)).rejects.toThrow();
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await expect(extractFromHtmlMediaPage('https://video.example.com/huge', mockFetch)).rejects.toThrow('体积过大');
+  });
 });

@@ -745,8 +745,19 @@ didReceiveResponse:(NSURLResponse *)response
   BOOL compressed = encoding.length > 0 && ![encoding.lowercaseString isEqualToString:@"identity"];
   if (code == 200) {
     if (transfer.segments.count > 1 || seg.cursor > seg.start) {
-      // Server ignored Range and restarted from 0: collapse cleanly to single stream from byte 0.
-      [self cancelTransferWorkersLocked:transfer];
+      // Server ignored Range and restarted from 0: collapse cleanly to single stream from byte 0 without cancelling current dataTask.
+      [transfer.probeTask cancel];
+      transfer.probeTask = nil;
+      for (OrvexHTTPSegmentState *other in transfer.segments) {
+        if (other != seg && other.dataTask != nil && other.dataTask != dataTask) {
+          NSNumber *otherKey = @(other.dataTask.taskIdentifier);
+          [_taskIdByDataTaskId removeObjectForKey:otherKey];
+          [_segmentByDataTaskId removeObjectForKey:otherKey];
+          [other.dataTask cancel];
+          other.dataTask = nil;
+          other.active = NO;
+        }
+      }
       transfer.cancelled = NO;
       transfer.supportsRange = NO;
       seg.start = 0;
@@ -802,7 +813,18 @@ didReceiveResponse:(NSURLResponse *)response
   size_t writtenTotal = 0;
   while (writtenTotal < writable) {
     ssize_t n = pwrite(transfer.fd, bytes + writtenTotal, writable - writtenTotal, (off_t)(seg.cursor + (int64_t)writtenTotal));
-    if (n <= 0) break;
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      int errCode = errno;
+      [self failTransferLocked:transfer
+                         state:OrvexDownloadStateError
+                  errorMessage:[NSString stringWithFormat:@"写入磁盘失败 (%s)", strerror(errCode)]];
+      return;
+    }
+    if (n == 0) {
+      [self failTransferLocked:transfer state:OrvexDownloadStateError errorMessage:@"写入磁盘返回 0 字节"];
+      return;
+    }
     writtenTotal += (size_t)n;
   }
   seg.cursor += (int64_t)writtenTotal;
@@ -833,9 +855,6 @@ didReceiveResponse:(NSURLResponse *)response
                    activeSegments:[transfer activeSegmentCount]
                              etag:transfer.etag
                      errorMessage:nil];
-  }
-  if (_downloadLimitBps > 0 && transfer.currentRateBps > _downloadLimitBps) {
-    usleep(35000);
   }
 }
 

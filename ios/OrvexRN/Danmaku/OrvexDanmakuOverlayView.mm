@@ -143,6 +143,10 @@ CGFloat EstimateDanmakuTextWidth(NSString *text, CGFloat fontSize)
 - (void)didMoveToWindow
 {
   [super didMoveToWindow];
+  if (self.window == nil && _displayLink != nil) {
+    [_displayLink invalidate];
+    _displayLink = nil;
+  }
   [self updateDisplayLinkState];
 }
 
@@ -249,6 +253,10 @@ CGFloat EstimateDanmakuTextWidth(NSString *text, CGFloat fontSize)
   _anchorMediaTimeSec = 0;
   _anchorHostTime = 0;
   [self clearActiveLayers];
+  if (_displayLink != nil) {
+    [_displayLink invalidate];
+    _displayLink = nil;
+  }
   [self updateDisplayLinkState];
 }
 

@@ -891,6 +891,8 @@ using namespace facebook::react;
         ? change[NSKeyValueChangeOldKey] : nil;
     NSNumber *newNumber = [change[NSKeyValueChangeNewKey] respondsToSelector:@selector(doubleValue)]
         ? change[NSKeyValueChangeNewKey] : nil;
+    NSUInteger observationEpoch = _volumeObservationEpoch.load();
+    NSUInteger generation = _viewGeneration;
     __weak __typeof__(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
       __strong __typeof__(weakSelf) strongSelf = weakSelf;
@@ -898,12 +900,9 @@ using namespace facebook::react;
       double currentVolume = strongSelf->_audioSession.outputVolume;
       double oldValue = oldNumber != nil ? oldNumber.doubleValue : currentVolume;
       double newValue = newNumber != nil ? newNumber.doubleValue : currentVolume;
-      NSUInteger observationEpoch = strongSelf->_volumeObservationEpoch;
-      NSUInteger generation = strongSelf->_viewGeneration;
-      NSString *session = [strongSelf->_sessionId copy];
       if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-          !OrvexVolumeCallbackCurrent(strongSelf->_observingSystemVolume, strongSelf->_volumeObservationEpoch, observationEpoch,
-              strongSelf->_viewGeneration, generation, [session isEqualToString:strongSelf->_sessionId],
+          !OrvexVolumeCallbackCurrent(strongSelf->_observingSystemVolume, strongSelf->_volumeObservationEpoch.load(), observationEpoch,
+              strongSelf->_viewGeneration, generation, strongSelf->_sessionId.length > 0,
               [strongSelf phoneVolumeObservationAllowed])) return;
       if (strongSelf->_playerVisible && strongSelf->_sessionId.length > 0) {
         [strongSelf emitDisplayLevelChanged:@"systemVolume"

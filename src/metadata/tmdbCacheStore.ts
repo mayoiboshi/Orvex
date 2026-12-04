@@ -71,7 +71,24 @@ export async function saveWorkEnrichmentCache(
   nowMs = Date.now(),
 ): Promise<void> {
   const write = writes.catch(() => undefined).then(async () => {
-    const store = readStore(await AsyncStorage.getItem(WORK_ENRICHMENT_CACHE_KEY), nowMs);
+    const raw = await AsyncStorage.getItem(WORK_ENRICHMENT_CACHE_KEY);
+    if (raw !== null) {
+      let existing: unknown;
+      try {
+        existing = JSON.parse(raw) as unknown;
+      } catch {
+        existing = null;
+      }
+      if (
+        typeof existing === 'object' &&
+        existing !== null &&
+        !Array.isArray(existing) &&
+        (existing as Record<string, unknown>).schemaVersion !== 1
+      ) {
+        throw new Error('Work enrichment cache uses an unsupported schema; refusing to overwrite it.');
+      }
+    }
+    const store = readStore(raw, nowMs);
     store.entries[workKey] = enrichment;
     const pruned = Object.entries(store.entries)
       .sort((left, right) => right[1].fetchedAtMs - left[1].fetchedAtMs)

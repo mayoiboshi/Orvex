@@ -133,8 +133,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
                                              forceRefresh:forceRefresh
                                                tokenCheck:^BOOL{
     RCTOrvexVLCPlayer *owner = weakSelf;
-    return owner && owner->_danmakuLoadToken == token &&
-        owner->_viewGeneration == generation && [owner->_sessionId isEqualToString:session];
+    return owner && owner->_danmakuLoadToken.load() == token && owner->_viewGeneration == generation;
   } completion:^(OrvexDanmakuLoadResult *result, NSString *errorMessage) {
     RCTOrvexVLCPlayer *owner = weakSelf;
     if (!owner || owner->_danmakuLoadToken != token ||

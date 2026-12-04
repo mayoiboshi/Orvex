@@ -160,4 +160,18 @@ describe('library state schema v1', () => {
       expect(await loadLibrary()).toEqual(emptyLibraryState());
     }
   });
+
+  it('rejects structurally incomplete v1 library snapshots lacking media or history arrays', async () => {
+    const incomplete = JSON.stringify({schemaVersion: 1});
+    await AsyncStorage.setItem('@orvex/library/v1', incomplete);
+
+    await expect(loadLibrary()).rejects.toMatchObject({
+      name: 'LibraryStorageProtectionError',
+      reason: 'corruptSnapshot',
+    });
+    await expect(saveLibrary({...emptyLibraryState(), media: [media]})).rejects.toBeInstanceOf(
+      LibraryStorageProtectionError,
+    );
+    expect(await AsyncStorage.getItem('@orvex/library/v1')).toBe(incomplete);
+  });
 });

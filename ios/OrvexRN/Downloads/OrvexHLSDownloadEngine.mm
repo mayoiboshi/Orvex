@@ -399,6 +399,10 @@ static void OrvexHLSSequenceIV(uint64_t seq, uint8_t outIV[16])
         curMethod = method;
         NSString *rawURI = attrs[@"URI"];
         NSURL *kURL = rawURI.length > 0 ? [NSURL URLWithString:rawURI relativeToURL:baseURL].absoluteURL : nil;
+        if (kURL.absoluteString.length == 0) {
+          [self failTransferLocked:t state:OrvexDownloadStateError error:@"HLS AES-128 密钥地址无效或缺失"];
+          return;
+        }
         curKeyURI = kURL.absoluteString;
         curKeyIV = attrs[@"IV"];
       } else {
@@ -501,7 +505,13 @@ static void OrvexHLSSequenceIV(uint64_t seq, uint8_t outIV[16])
 - (void)decryptAndSaveSegment:(OrvexHLSSegmentItem *)seg rawData:(NSData *)raw keyData:(NSData * _Nullable)keyData transfer:(OrvexHLSTransferState *)t
 {
   NSData *payload = raw;
-  if ([seg.keyMethod isEqualToString:@"AES-128"] && keyData.length == kCCKeySizeAES128) {
+  if ([seg.keyMethod isEqualToString:@"AES-128"]) {
+    if (keyData.length != kCCKeySizeAES128) {
+      t.activeCount = MAX(0, t.activeCount - 1);
+      seg.inFlight = NO;
+      [self failTransferLocked:t state:OrvexDownloadStateError error:@"HLS 分片缺少有效的 AES-128 解密密钥"];
+      return;
+    }
     uint8_t iv[16];
     if (!(seg.keyIVHex.length > 0 && OrvexHLSParseHexIV(seg.keyIVHex, iv))) {
       OrvexHLSSequenceIV(seg.sequenceNumber, iv);
@@ -540,7 +550,14 @@ static void OrvexHLSSequenceIV(uint64_t seq, uint8_t outIV[16])
   t.activeCount = MAX(0, t.activeCount - 1);
   [self emitProgressLocked:t force:NO];
   if (_downloadLimitBps > 0 && t.currentRateBps > _downloadLimitBps) {
-    usleep(35000);
+    __weak OrvexHLSDownloadEngine *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(35 * NSEC_PER_MSEC)), _hlsQueue, ^{
+      OrvexHLSDownloadEngine *owner = weakSelf;
+      if (owner && !t.cancelled && !t.finished) {
+        [owner scheduleNextSegmentsLocked:t];
+      }
+    });
+    return;
   }
   [self scheduleNextSegmentsLocked:t];
 }
@@ -574,7 +591,13 @@ static void OrvexHLSSequenceIV(uint64_t seq, uint8_t outIV[16])
       return;
     }
 
-    if ([seg.keyMethod isEqualToString:@"AES-128"] && seg.keyURI.length > 0) {
+    if ([seg.keyMethod isEqualToString:@"AES-128"]) {
+      if (seg.keyURI.length == 0) {
+        t.activeCount = MAX(0, t.activeCount - 1);
+        seg.inFlight = NO;
+        [self failTransferLocked:t state:OrvexDownloadStateError error:@"HLS 分片缺少 AES-128 密钥地址"];
+        return;
+      }
       NSData *cachedKey = t.keyCache[seg.keyURI];
       if (cachedKey.length == kCCKeySizeAES128) {
         [self decryptAndSaveSegment:seg rawData:data keyData:cachedKey transfer:t];

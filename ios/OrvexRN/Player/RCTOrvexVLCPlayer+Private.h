@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreText/CoreText.h>
 #import <MediaPlayer/MediaPlayer.h>
+#include <atomic>
 #import <React/RCTViewComponentView.h>
 #import <react/renderer/components/OrvexNativeSpec/RCTComponentViewHelpers.h>
 #import "../Native/OrvexNativeCommon.h"
@@ -128,7 +129,7 @@
   BOOL _phonePauseRequested;
   BOOL _phoneAudioInterrupted;
   NSTimeInterval _volumeRouteFeedbackUntil;
-  NSUInteger _volumeObservationEpoch;
+  std::atomic<NSUInteger> _volumeObservationEpoch;
   NSUInteger _volumeHUDGeneration;
   CGSize _gestureLayoutSize;
   BOOL _gestureLongPressActive;
@@ -329,7 +330,7 @@
   UIVisualEffectView *_danmakuGlass;
   UIButton *_danmakuButton;
   double _danmakuTimeOffsetSec;
-  NSUInteger _danmakuLoadToken;
+  std::atomic<NSUInteger> _danmakuLoadToken;
   NSString *_danmakuEpisodeTitle;
   NSString *_danmakuSourceSummary;
   NSArray<OrvexDanmakuEpisodeCandidate *> *_danmakuCandidates;

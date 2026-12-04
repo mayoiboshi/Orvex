@@ -20,8 +20,9 @@ import {
 } from '../media/folderLibrary';
 import {emptyLibraryState, type LibraryStateV1} from '../media/libraryState';
 import {LibraryStorageProtectionError, saveLibrary} from '../media/libraryStore';
-import {attachReferenceAccess, folderCanonicalHint} from '../media/referenceAccess';
+import {attachReferenceAccess, attachReferenceAccessIndexed, createReferenceAccessIndex, folderCanonicalHint} from '../media/referenceAccess';
 import {
+  buildFolderMediaIdLookup,
   canonicalCandidates,
   type FolderMediaInput,
   ingestReference,
@@ -76,17 +77,17 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
 
-  const libraryMediaWithFolderGrants = useMemo(
-    () => library.media.map(media => attachReferenceAccess(media, library, folderIndex, referenceGrants)),
-    [folderIndex, library, referenceGrants],
-  );
-  const joinedFolderEntries = useMemo(
-    () => folderIndex.entries.map(entry => ({
+  const libraryMediaWithFolderGrants = useMemo(() => {
+    const index = createReferenceAccessIndex(library.catalogSources, folderIndex);
+    return library.media.map(media => attachReferenceAccessIndexed(media, index, referenceGrants));
+  }, [folderIndex, library.catalogSources, library.media, referenceGrants]);
+  const joinedFolderEntries = useMemo(() => {
+    const mediaIdLookup = buildFolderMediaIdLookup(library.media, library.catalogSources);
+    return folderIndex.entries.map(entry => ({
       ...entry,
-      mediaId: resolveFolderMediaId(library, entry.rootId, entry.id) ?? entry.id,
-    })),
-    [folderIndex.entries, library],
-  );
+      mediaId: mediaIdLookup.get(`${entry.rootId}:${entry.id}`) ?? entry.id,
+    }));
+  }, [folderIndex.entries, library.catalogSources, library.media]);
   const availableLibraryMedia = useMemo(
     () => libraryMediaWithFolderGrants.filter(media => media.available !== false),
     [libraryMediaWithFolderGrants],
@@ -125,13 +126,6 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     libraryRef.current = next;
     setLibrary(next);
     persistSnapshot(next);
-  }
-
-  function updateFolderIndex(next: FolderLibraryV1) {
-    if (catalogResetLock.current) return;
-    folderIndexRef.current = next;
-    setFolderIndex(next);
-    saveFolderLibrary(next).catch(() => setFolderIssue('文件夹索引保存失败，请检查设备可用空间。'));
   }
 
   function serializeCatalog<T>(action: () => Promise<T>): Promise<T> {
@@ -308,7 +302,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   }, []);
 
   async function syncManagedDownloadsFolder(targetPathHint?: string) {
-    if (catalogResetLock.current || !downloadBridge.isSupported()) return undefined;
+    if (catalogResetLock.current || !libraryReadyRef.current || !downloadBridge.isSupported()) return undefined;
     const managed = await downloadBridge.ensureManagedDownloadsBookmark().catch(() => null);
     if (!managed) return undefined;
 
@@ -442,6 +436,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   async function scanFolderRoot(root: FolderRootV1, showImportToast = false) {
     if (catalogResetLock.current) return;
     const operation = ++folderOperationRef.current;
+    const scanEpoch = catalogEpochRef.current;
     folderCancellationRef.current = null;
     setFolderBusy(true);
     setFolderIssue('');
@@ -532,11 +527,16 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     } catch (error) {
       if (folderOperationRef.current === operation) {
         const message = error instanceof Error ? error.message : '目录访问失败';
-        const nextIndex = {
-          ...folderIndexRef.current,
-          roots: folderIndexRef.current.roots.map(item => item.id === root.id ? {...item, issue: message} : item),
-        };
-        updateFolderIndex(nextIndex);
+        await serializeCatalog(async () => {
+          if (scanEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+          const nextIndex = {
+            ...folderIndexRef.current,
+            roots: folderIndexRef.current.roots.map(item => item.id === root.id ? {...item, issue: message} : item),
+          };
+          await saveFolderLibrary(nextIndex);
+          folderIndexRef.current = nextIndex;
+          setFolderIndex(nextIndex);
+        }).catch(() => setFolderIssue('文件夹索引保存失败，请检查设备可用空间。'));
         setFolderIssue(`${root.name} 无法访问，请重新授权：${message}`);
       }
     } finally {
@@ -574,9 +574,19 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
         grant: selected.grant,
         ...(selected.identity ? {identity: selected.identity} : {}),
       };
-      const nextIndex = {...folderIndexRef.current, roots: [...folderIndexRef.current.roots, root]};
-      updateFolderIndex(nextIndex);
-      await scanFolderRoot(root, true);
+      const persistedRoot = await serializeCatalog(async () => {
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return undefined;
+        const existing = findExistingFolderRoot(folderIndexRef.current.roots, selected);
+        if (existing) return existing;
+        const nextIndex = {...folderIndexRef.current, roots: [...folderIndexRef.current.roots, root]};
+        await saveFolderLibrary(nextIndex);
+        folderIndexRef.current = nextIndex;
+        setFolderIndex(nextIndex);
+        return root;
+      });
+      if (persistedRoot && operationEpoch === catalogEpochRef.current && !catalogResetLock.current) {
+        await scanFolderRoot(persistedRoot, true);
+      }
     } catch (error) {
       setFolderIssue(error instanceof Error ? error.message : '无法添加文件夹');
     }
@@ -594,9 +604,29 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
       }
       await revokeSubtitleDirectoryRootTrust(root.id);
       if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
-      const updated = {...root, name: selected.name, grant: selected.grant, ...(selected.identity ? {identity: selected.identity} : {}), issue: undefined};
-      updateFolderIndex({...folderIndexRef.current, roots: folderIndexRef.current.roots.map(item => item.id === root.id ? updated : item)});
-      await scanFolderRoot(updated);
+      const updated = await serializeCatalog(async () => {
+        if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return undefined;
+        const currentRoot = folderIndexRef.current.roots.find(item => item.id === root.id);
+        if (!currentRoot) return undefined;
+        const nextRoot: FolderRootV1 = {
+          ...currentRoot,
+          name: selected.name,
+          grant: selected.grant,
+          ...(selected.identity ? {identity: selected.identity} : {}),
+          issue: undefined,
+        };
+        const nextIndex = {
+          ...folderIndexRef.current,
+          roots: folderIndexRef.current.roots.map(item => (item.id === root.id ? nextRoot : item)),
+        };
+        await saveFolderLibrary(nextIndex);
+        folderIndexRef.current = nextIndex;
+        setFolderIndex(nextIndex);
+        return nextRoot;
+      });
+      if (updated && operationEpoch === catalogEpochRef.current && !catalogResetLock.current) {
+        await scanFolderRoot(updated);
+      }
     } catch (error) {
       setFolderIssue(error instanceof Error ? error.message : '重新授权失败');
     }

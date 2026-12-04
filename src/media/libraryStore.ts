@@ -39,6 +39,10 @@ function inspectStoredLibrary(raw: string | null): StoredLibraryInspection {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || (parsed as {schemaVersion?: unknown}).schemaVersion !== 1) {
     return {kind: 'unsupportedSchema'};
   }
+  const record = parsed as {media?: unknown; history?: unknown};
+  if (!Array.isArray(record.media) || !Array.isArray(record.history)) {
+    return {kind: 'corrupt'};
+  }
   return {kind: 'valid', state: parseLibraryState(parsed)};
 }
 
