@@ -171,19 +171,31 @@ export function WorkDetailPage({
   const genreText = enrichment && enrichment.genres.length > 0 ? enrichment.genres.slice(0, 3).join(', ') : '';
   const contentRating = enrichment?.contentRating ?? '';
 
+  const isMovie =
+    !work.episodeBased ||
+    enrichment?.mediaType === 'movie' ||
+    /剧场版|电影|movie/i.test(work.subject?.platform ?? '');
   const totalEpisodesCount = enrichment?.totalEpisodes ?? work.subject?.totalEpisodes ?? null;
   const runtimeMinutes = enrichment?.episodeRuntimeMinutes ?? null;
-  const specParts = [
-    totalEpisodesCount !== null
-      ? `共 ${totalEpisodesCount} 集（找到 ${work.files.length} 集）`
-      : `找到 ${work.files.length} 集`,
-    runtimeMinutes ? `${runtimeMinutes} 分钟` : null,
-  ].filter(Boolean);
+  const specParts = isMovie
+    ? [
+        work.subject?.platform || '剧场版',
+        runtimeMinutes ? `${runtimeMinutes} 分钟` : null,
+        work.files.length > 1 ? `${work.files.length} 个文件` : null,
+      ].filter(Boolean)
+    : [
+        totalEpisodesCount !== null
+          ? `共 ${totalEpisodesCount} 集（找到 ${work.files.length} 集）`
+          : `找到 ${work.files.length} 集`,
+        runtimeMinutes ? `${runtimeMinutes} 分钟` : null,
+      ].filter(Boolean);
 
   const continueEpisode = continueTarget ? parseAnimeFilename(continueTarget.name).episode : undefined;
-  const primaryLabel = latestContinueRecord
-    ? (continueEpisode !== undefined ? `继续第 ${continueEpisode} 集` : '继续播放')
-    : '播放第一集';
+  const primaryLabel = isMovie
+    ? (latestContinueRecord ? '继续播放' : '立即播放')
+    : latestContinueRecord
+      ? (continueEpisode !== undefined ? `继续第 ${continueEpisode} 集` : '继续播放')
+      : '播放第一集';
   const continuePositionLabel =
     latestContinueRecord && latestContinueRecord.positionMs > 0
       ? `上次播放到：${formatTime(latestContinueRecord.positionMs)}`
@@ -196,8 +208,9 @@ export function WorkDetailPage({
   const targetBgmEp = findBangumiEpisode(bangumiEpisodes, targetEpNum);
   const targetEpSummary = targetTmdbEp?.overview?.trim() || targetBgmEp?.summary?.trim() || '';
   const workSummary = enrichment?.overview?.trim() || work.subject?.summary?.trim() || '';
+  const showFilesSection = !isMovie || work.files.length > 1;
   const synopsisText =
-    targetEpNum !== undefined && targetEpSummary
+    !isMovie && targetEpNum !== undefined && targetEpSummary
       ? `「${displayTitle} · 第 ${targetSeasonNum} 季 · 第 ${targetEpNum} 集」${targetEpSummary}`
       : workSummary;
 
@@ -422,14 +435,16 @@ export function WorkDetailPage({
           </Text>
         ) : null}
 
-        <SectionHeading
-          title={work.episodeBased ? '剧集' : '文件'}
-          action={`已看 ${watchedCount}/${work.files.length}`}
-          foreground={foreground}
-          secondary={secondary}
-        />
+        {showFilesSection ? (
+          <>
+            <SectionHeading
+              title={work.episodeBased ? '剧集' : '文件'}
+              action={`已看 ${watchedCount}/${work.files.length}`}
+              foreground={foreground}
+              secondary={secondary}
+            />
 
-        {work.episodeBased && availableSeasons.length > 1 ? (
+            {work.episodeBased && availableSeasons.length > 1 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -555,12 +570,14 @@ export function WorkDetailPage({
               );
             })}
           </View>
-        ) : activeRemoteEpisodes.length > 0 ? (
-          <View style={detailStyles.remoteSeasonNotice}>
-            <Text style={[detailStyles.remoteSeasonNoticeText, {color: secondary}]}>
-              本季本地暂无已导入视频文件（TMDB 收录 {activeRemoteEpisodes.length} 集）。
-            </Text>
-          </View>
+            ) : activeRemoteEpisodes.length > 0 ? (
+              <View style={detailStyles.remoteSeasonNotice}>
+                <Text style={[detailStyles.remoteSeasonNoticeText, {color: secondary}]}>
+                  本季本地暂无已导入视频文件（TMDB 收录 {activeRemoteEpisodes.length} 集）。
+                </Text>
+              </View>
+            ) : null}
+          </>
         ) : null}
 
         {enrichment && enrichment.cast.length > 0 ? (
