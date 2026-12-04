@@ -7,6 +7,7 @@ import {emptyAnimeMetadataState} from '../metadata/animeModels';
 import type {AnimeLibraryWork} from '../metadata/metadataLibrary';
 import {saveMetadataProviderSettings} from '../metadata/metadataProviderStore';
 import {saveWorkEnrichmentCache} from '../metadata/tmdbCacheStore';
+import {clearFallbackSecretStoreForTests} from '../settings/secureStore';
 import {WorkDetailPage} from './WorkDetailScreen';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -78,6 +79,7 @@ function allTextContent(tree: TestRenderer.ReactTestRenderer): string {
 describe('WorkDetailPage', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
+    clearFallbackSecretStoreForTests();
   });
 
   it('renders Clearlogo, meta details, multi-source ratings bar, localized episode titles, and cast from TMDB cache', async () => {
@@ -226,6 +228,59 @@ describe('WorkDetailPage', () => {
       expect(text).toContain('共 28 集（找到 2 集）');
       expect(text).toContain('第 1 集');
       expect(text).toContain('未配置');
+      expect(tree.root.findAllByProps({accessibilityLabel: '匹配或更正番剧资料'})).toHaveLength(0);
+      expect(tree.root.findAllByProps({accessibilityLabel: '刷新 TMDB 与评分'})).toHaveLength(0);
+    } finally {
+      if (tree) act(() => tree.unmount());
+    }
+  });
+
+  it('shows TMDB refresh button alongside play CTA when TMDB credentials are configured, without duplicate metadata match button', async () => {
+    const work = buildFrierenWork();
+    await saveMetadataProviderSettings({tmdbApiKey: 'test_tmdb_key'});
+    await saveWorkEnrichmentCache(work.key, {
+      tmdbId: 209867,
+      mediaType: 'tv',
+      title: '葬送的芙莉莲',
+      originalTitle: '葬送のフリーレン',
+      overview: '概览',
+      firstAirDate: '2023-09-29',
+      originCountries: ['JP'],
+      genres: ['动画'],
+      contentRating: 'TV-14',
+      totalEpisodes: 28,
+      episodeRuntimeMinutes: 25,
+      posterUrl: null,
+      backdropUrl: null,
+      clearlogoUrl: null,
+      imdbId: null,
+      seasons: [],
+      episodesBySeason: {1: []},
+      cast: [],
+      ratings: {fetchedAtMs: Date.now()},
+      fetchedAtMs: Date.now(),
+    });
+    let tree!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = TestRenderer.create(
+          <WorkDetailPage
+            work={work}
+            metadataRecords={emptyAnimeMetadataState().records}
+            dark
+            foreground="#F3F5FA"
+            secondary="#9AA4B8"
+            accent="#6E9BFF"
+            onPlayMedia={jest.fn()}
+            onOpenMetadata={jest.fn()}
+          />,
+        );
+        await new Promise<void>(resolve => setImmediate(resolve));
+      });
+      expect(tree.root.findAllByProps({accessibilityLabel: '匹配或更正番剧资料'})).toHaveLength(0);
+      expect(
+        tree.root.findAllByProps({accessibilityLabel: '刷新 TMDB 与评分'}).length,
+      ).toBeGreaterThan(0);
     } finally {
       if (tree) act(() => tree.unmount());
     }

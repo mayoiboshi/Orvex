@@ -51,6 +51,7 @@ export const ORVEX_MATERIAL_ICON_MAP = {
   'safari': {name: 'explore_outlined', codePoint: 0xf037},
   'safari.fill': {name: 'explore_rounded', codePoint: 0xf724},
   'arrow.down.circle': {name: 'download_rounded', codePoint: 0xf6df},
+  'arrow.clockwise': {name: 'refresh_rounded', codePoint: 0xf00e9},
   'link': {name: 'link_rounded', codePoint: 0xf85a},
 } as const;
 
