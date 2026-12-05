@@ -1,5 +1,6 @@
 import React from 'react';
 import {Alert, Pressable, StyleSheet, Text} from 'react-native';
+import {orvexType} from './designTokens';
 import type {SettingsOptionMenuProps} from './SettingsOptionMenu.types';
 
 export function SettingsOptionMenu({
@@ -31,5 +32,5 @@ export function SettingsOptionMenu({
 
 const styles = StyleSheet.create({
   trigger: {minHeight: 34, justifyContent: 'center', alignItems: 'flex-end', flexShrink: 0},
-  valueText: {fontSize: 13},
+  valueText: {...orvexType.footnote},
 });

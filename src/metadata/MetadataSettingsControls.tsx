@@ -1,5 +1,6 @@
 import React from 'react';
 import {Pressable, StyleSheet, Switch, Text, View} from 'react-native';
+import {orvexDarkPalette, orvexLightPalette, orvexType} from '../ui/designTokens';
 import type {MetadataControllerSnapshot} from './metadataController';
 
 export function MetadataSettingsControls({snapshot, ready, initializationError, providerSummary, dark, foreground, secondary, accent, onAutomaticChange, onRetry, onRetryInitialization, onOpenProviderSettings}: {
@@ -28,7 +29,7 @@ export function MetadataSettingsControls({snapshot, ready, initializationError, 
         <Text style={[styles.label, {color: foreground}]}>自动匹配番剧</Text>
         <Text style={[styles.detail, {color: secondary}]}>{status}</Text>
       </View>
-      <Switch accessibilityLabel="自动匹配番剧" disabled={!ready} value={snapshot.state.automatic} onValueChange={onAutomaticChange} trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}} />
+      <Switch accessibilityLabel="自动匹配番剧" disabled={!ready} value={snapshot.state.automatic} onValueChange={onAutomaticChange} trackColor={{false: dark ? orvexDarkPalette.fill : orvexLightPalette.fill, true: accent}} />
     </View>
     {!ready && initializationError ? <>
       <Text accessibilityRole="alert" style={[styles.error, dark ? styles.errorDark : styles.errorLight]}>{initializationError}</Text>
@@ -43,8 +44,8 @@ export function MetadataSettingsControls({snapshot, ready, initializationError, 
 
 const styles = StyleSheet.create({
   row: {minHeight: 66, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 16},
-  copy: {flex: 1}, label: {fontSize: 16, fontWeight: '600'}, detail: {fontSize: 13, lineHeight: 18, marginTop: 3},
-  error: {fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 10}, errorDark: {color: '#FFB4AB'}, errorLight: {color: '#B42318'},
+  copy: {flex: 1}, label: {...orvexType.callout, fontWeight: '600'}, detail: {...orvexType.footnote, lineHeight: 18, marginTop: 3},
+  error: {...orvexType.footnote, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 10}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger},
   retry: {minHeight: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  retryText: {fontSize: 15, fontWeight: '600'}, chevron: {fontSize: 18}, note: {fontSize: 13, lineHeight: 19, paddingHorizontal: 16, paddingBottom: 12},
+  retryText: {...orvexType.subhead, fontWeight: '600'}, chevron: {...orvexType.headline}, note: {...orvexType.footnote, lineHeight: 19, paddingHorizontal: 16, paddingBottom: 12},
 });

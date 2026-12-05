@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {orvexDarkPalette, orvexLightPalette, orvexRadius} from '../ui/designTokens';
+import {getOrvexTheme, orvexDarkPalette, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
+import {SheetHeaderV2} from '../ui/V2Chrome';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -288,17 +289,19 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
       ? pageIndex + 1 < totalPages
       : !exhaustedAtEnd && currentResults.length >= PAGE_SIZE
   );
+  const theme = getOrvexTheme(dark);
   const showPagination = currentResults.length > 0 && (hasPrev || hasNext);
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" visible={visible} onRequestClose={onClose}>
       <View style={[styles.root, dark ? styles.rootDark : styles.rootLight, {paddingBottom: Math.max(insets.bottom, 12)}]}>
         <OrvexGlassSurface style={StyleSheet.absoluteFill} />
-        <View style={[styles.header, {paddingTop: Math.max(insets.top, 12)}]}>
-          <Text accessibilityRole="header" style={[styles.title, {color: foreground}]}>番剧资料</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="关闭番剧资料" onPress={onClose} style={styles.done}>
-            <Text style={[styles.doneText, {color: accent}]}>完成</Text>
-          </Pressable>
+        <View style={{paddingTop: Math.max(insets.top, 12)}}>
+          <SheetHeaderV2
+            title="番剧资料"
+            dark={dark}
+            rightAction={{label: '完成', accessibilityLabel: '关闭番剧资料', onPress: onClose}}
+          />
         </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.scope, {color: foreground}]}>{label}</Text>
@@ -309,7 +312,7 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
             return counts;
           }, {})).map(([status, count]) => `${statusText[status as AnimeMetadataRecord['status']]} ${count}`).join(' · ') || '暂无匹配记录'}</Text> : null}
           {existing ? (
-            <View style={styles.card}>
+            <View style={[styles.card, {backgroundColor: theme.fillSecondary}]}>
               <Text style={[styles.copyStrong, {color: foreground}]}>{statusText[existing.status]}</Text>
               {existing.subject ? <Text numberOfLines={2} style={[styles.copy, {color: secondary}]}>{existing.subject.nameCn || existing.subject.name} · Bangumi ID {existing.subject.id}</Text> : null}
               {existing.error ? <Text style={[styles.copy, {color: secondary}]}>{existing.error}</Text> : null}
@@ -438,25 +441,24 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1}, rootDark: {backgroundColor: orvexDarkPalette.canvas}, rootLight: {backgroundColor: orvexLightPalette.canvas}, header: {minHeight: 54, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  title: {fontSize: 20, fontWeight: '700'}, done: {minWidth: 56, minHeight: 40, alignItems: 'flex-end', justifyContent: 'center'}, doneText: {fontSize: 16, fontWeight: '600'},
-  content: {paddingHorizontal: 20, paddingBottom: 24, gap: 10}, scope: {fontSize: 16, fontWeight: '700'}, section: {fontSize: 15, fontWeight: '600'},
-  copy: {fontSize: 14, lineHeight: 20}, caption: {fontSize: 12, lineHeight: 17}, copyStrong: {fontSize: 15, lineHeight: 20, fontWeight: '600'}, card: {padding: 12, borderRadius: orvexRadius.m, gap: 4, backgroundColor: 'rgba(128,140,160,0.10)'},
-  searchGroup: {gap: 8}, searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 42, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, paddingHorizontal: 12, fontSize: 15}, inputDark: {borderColor: orvexDarkPalette.separator}, inputLight: {borderColor: orvexLightPalette.separator},
-  searchButton: {minWidth: 64, minHeight: 42, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: '#FFFFFF', fontWeight: '600'},
-  secondarySearchButton: {borderWidth: StyleSheet.hairlineWidth, backgroundColor: 'rgba(128,140,160,0.10)'}, secondarySearchButtonText: {fontWeight: '600'},
-  spinner: {paddingVertical: 10}, error: {fontSize: 14, lineHeight: 20}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger}, candidate: {flexDirection: 'row', gap: 10, padding: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.m, alignItems: 'center'}, candidateMatched: {borderWidth: 1.5}, candidateDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface}, candidateLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
-  matchedBadge: {height: 24, borderRadius: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center'}, matchedBadgeText: {color: '#FFFFFF', fontSize: 12, fontWeight: '700'},
+  root: {flex: 1}, rootDark: {backgroundColor: orvexDarkPalette.canvas}, rootLight: {backgroundColor: orvexLightPalette.canvas},
+  content: {paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 10}, scope: {...orvexType.callout, fontWeight: '700'}, section: {...orvexType.subhead, fontWeight: '600'},
+  copy: {...orvexType.footnote, lineHeight: 20}, caption: {...orvexType.caption, lineHeight: 17}, copyStrong: {...orvexType.subhead, lineHeight: 20, fontWeight: '600'}, card: {padding: 12, borderRadius: orvexRadius.m, gap: 4},
+  searchGroup: {gap: 8}, searchRow: {flexDirection: 'row', gap: 8, alignItems: 'center'}, input: {flex: 1, minHeight: 42, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, paddingHorizontal: 12, ...orvexType.subhead}, inputDark: {borderColor: orvexDarkPalette.separator}, inputLight: {borderColor: orvexLightPalette.separator},
+  searchButton: {minWidth: 64, minHeight: 42, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12}, searchButtonText: {color: orvexDarkPalette.onMedia, fontWeight: '600'},
+  secondarySearchButton: {borderWidth: StyleSheet.hairlineWidth, backgroundColor: orvexLightPalette.fillSecondary}, secondarySearchButtonText: {fontWeight: '600'},
+  spinner: {paddingVertical: 10}, error: {...orvexType.footnote, lineHeight: 20}, errorDark: {color: orvexDarkPalette.danger}, errorLight: {color: orvexLightPalette.danger}, candidate: {flexDirection: 'row', gap: 10, padding: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.m, alignItems: 'center'}, candidateMatched: {borderWidth: 1.5}, candidateDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface}, candidateLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
+  matchedBadge: {height: 24, borderRadius: orvexRadius.s, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center'}, matchedBadgeText: {color: orvexDarkPalette.onMedia, ...orvexType.caption, fontWeight: '700'},
   posterFrame: {width: 52, height: 72, borderRadius: orvexRadius.xs}, posterImage: {width: 52, height: 72, borderRadius: orvexRadius.xs}, placeholder: {alignItems: 'center', justifyContent: 'center'}, placeholderDark: {backgroundColor: orvexDarkPalette.artworkPlaceholder}, placeholderLight: {backgroundColor: orvexLightPalette.artworkPlaceholder}, candidateCopy: {flex: 1, gap: 2}, retry: {minHeight: 36, alignItems: 'flex-start', justifyContent: 'center'},
-  paginationRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8}, pageButton: {minWidth: 74, minHeight: 38, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'}, pageButtonDisabled: {opacity: 0.45}, pageButtonText: {fontSize: 14, fontWeight: '600'}, pageMeta: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  paginationRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8}, pageButton: {minWidth: 74, minHeight: 38, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'}, pageButtonDisabled: {opacity: 0.45}, pageButtonText: {...orvexType.footnote, fontWeight: '600'}, pageMeta: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   ignore: {minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center', marginTop: 4},
   toastPosition: {position: 'absolute', left: 20, right: 20, zIndex: 20, alignItems: 'center'},
-  toastCard: {maxWidth: 380, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, overflow: 'hidden', borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 11, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: {width: 0, height: 6}},
-  toastCardDark: {borderColor: orvexDarkPalette.separator, backgroundColor: 'rgba(28,32,38,0.88)'},
-  toastCardLight: {borderColor: orvexLightPalette.separator, backgroundColor: 'rgba(255,255,255,0.92)'},
-  toastIcon: {width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center'},
-  toastIconText: {color: '#FFFFFF', fontSize: 13, fontWeight: '700'},
+  toastCard: {maxWidth: 380, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, overflow: 'hidden', borderRadius: orvexRadius.l, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 11, shadowColor: orvexLightPalette.label, shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: {width: 0, height: 6}},
+  toastCardDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surfaceElevated},
+  toastCardLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surfaceElevated},
+  toastIcon: {width: 24, height: 24, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'},
+  toastIconText: {color: orvexDarkPalette.onMedia, ...orvexType.footnote, fontWeight: '700'},
   toastCopy: {flex: 1, gap: 2},
-  toastTitle: {fontSize: 14, fontWeight: '700'},
-  toastDetail: {fontSize: 12, lineHeight: 16},
+  toastTitle: {...orvexType.footnote, fontWeight: '700'},
+  toastDetail: {...orvexType.caption, lineHeight: 16},
 });

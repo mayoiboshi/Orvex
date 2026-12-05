@@ -3,6 +3,7 @@ import Renderer, {act} from 'react-test-renderer';
 import {Button, Host, Image, Menu} from '@expo/ui/swift-ui';
 import {LibraryImportMenu} from './LibraryImportMenu.ios';
 import {OrvexGlassSurface, OrvexGlassSurfaceProvider} from '../native/OrvexGlassSurface';
+import {orvexRadius} from './designTokens';
 
 
 jest.mock('@expo/ui/swift-ui', () => {
@@ -24,7 +25,7 @@ test('single-tap plus shows two native choices in fixed order, each calling only
     expect(menu.props.label.type).toBe(Image);
     expect(menu.props.label.props.systemName).toBe('plus');
     expect(menu.props.label.props.modifiers).toContainEqual({name: 'frame', value: {width: 44, height: 44}});
-    expect(renderer.root.findByType(OrvexGlassSurface).props.style).toEqual(expect.objectContaining({width: 40, height: 40, borderRadius: 20}));
+    expect(renderer.root.findByType(OrvexGlassSurface).props.style).toEqual(expect.objectContaining({width: 40, height: 40, borderRadius: orvexRadius.capsule}));
     expect(menu.props.onPrimaryAction).toBeUndefined();
     expect(menu.props.label.props.modifiers[1]).toEqual({name: 'contentShape', value: {type: 'rectangle'}});
     expect(menu.props.modifiers).toEqual(expect.arrayContaining([
