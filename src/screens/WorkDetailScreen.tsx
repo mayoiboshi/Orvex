@@ -37,7 +37,7 @@ import {useWorkEnrichment} from '../metadata/useWorkEnrichment';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {OrvexSymbol} from '../native/OrvexSymbol';
 import {ThumbnailVisibilityItem} from '../native/thumbnailVisibility';
-import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
+import {getOrvexTheme, orvexDarkPalette, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
 import {MediaCover, PrimaryButton, SectionHeading} from '../ui/mediaComponents';
 import {GroupedListV2, GroupedRowDivider, GroupedRowIcon} from '../ui/V2Chrome';
 
@@ -464,9 +464,7 @@ export function WorkDetailPage({
                     {
                       backgroundColor: selected
                         ? accent
-                        : dark
-                          ? 'rgba(255,255,255,0.08)'
-                          : 'rgba(13,18,32,0.06)',
+                        : theme.fillSecondary,
                     },
                   ]}
                 >
@@ -812,7 +810,7 @@ const detailStyles = StyleSheet.create({
   heroPosterShadow: {
     borderRadius: orvexRadius.m,
     overflow: 'hidden',
-    shadowColor: '#000000',
+    shadowColor: orvexLightPalette.label,
     shadowOpacity: 0.3,
     shadowRadius: 16,
     shadowOffset: {width: 0, height: 8},
@@ -827,11 +825,11 @@ const detailStyles = StyleSheet.create({
   heroSpecs: {...orvexType.caption},
   contentRatingBadge: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 4,
+    borderRadius: orvexRadius.tick,
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  contentRatingText: {fontSize: 10, fontWeight: '700', letterSpacing: 0.4},
+  contentRatingText: {...orvexType.caption2, fontWeight: '700', letterSpacing: 0.4},
   body: {gap: 16},
   ctaSection: {gap: 6},
   actionRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
@@ -839,9 +837,9 @@ const detailStyles = StyleSheet.create({
   continueCaption: {...orvexType.caption, textAlign: 'center'},
   actionCircle: {width: 44, height: 44, borderRadius: orvexRadius.capsule, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
   actionCircleLight: {
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    backgroundColor: orvexLightPalette.surfaceElevated,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(20, 30, 60, 0.08)',
+    borderColor: orvexLightPalette.border,
   },
   actionCircleGlyph: {width: 19, height: 19},
   summary: {...orvexType.subhead, lineHeight: 22},
@@ -854,11 +852,11 @@ const detailStyles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: orvexRadius.xs,
   },
-  ratingPillDark: {backgroundColor: 'rgba(255,255,255,0.06)'},
-  ratingPillLight: {backgroundColor: 'rgba(13,18,32,0.04)'},
-  ratingBadge: {borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1},
-  ratingBadgeText: {fontSize: 10, fontWeight: '800'},
-  ratingEmoji: {fontSize: 13},
+  ratingPillDark: {backgroundColor: orvexDarkPalette.fillSecondary},
+  ratingPillLight: {backgroundColor: orvexLightPalette.fillSecondary},
+  ratingBadge: {borderRadius: orvexRadius.tick, paddingHorizontal: 5, paddingVertical: 1},
+  ratingBadgeText: {...orvexType.caption2, fontWeight: '700'},
+  ratingEmoji: {...orvexType.footnote},
   ratingScore: {...orvexType.footnote, fontWeight: '700'},
   ratingSourceHint: {...orvexType.caption2},
   enrichmentNotice: {...orvexType.caption},
@@ -880,21 +878,21 @@ const detailStyles = StyleSheet.create({
     height: 22,
     paddingHorizontal: 8,
     borderRadius: orvexRadius.capsule,
-    backgroundColor: 'rgba(0,0,0,0.48)',
+    backgroundColor: orvexDarkPalette.mediaScrim,
     justifyContent: 'center',
   },
-  watchedBadgeText: {fontSize: 11, fontWeight: '700', color: '#FFFFFF'},
+  watchedBadgeText: {...orvexType.caption2, fontWeight: '700', color: orvexDarkPalette.onMedia},
   episodeProgressTrack: {
     position: 'absolute',
     left: 8,
     right: 8,
     bottom: 8,
     height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    borderRadius: orvexRadius.hair,
+    backgroundColor: orvexDarkPalette.border,
     overflow: 'hidden',
   },
-  episodeProgressFill: {height: '100%', backgroundColor: '#FFFFFF', borderRadius: 2},
+  episodeProgressFill: {height: '100%', backgroundColor: orvexDarkPalette.onMedia, borderRadius: orvexRadius.hair},
   episodeTitle: {...orvexType.footnote, fontWeight: '600'},
   episodeCaption: {...orvexType.caption},
   remoteSeasonNotice: {paddingVertical: 12},
@@ -905,13 +903,13 @@ const detailStyles = StyleSheet.create({
   castAvatar: {
     width: 68,
     height: 68,
-    borderRadius: 34,
+    borderRadius: orvexRadius.capsule,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  castAvatarDark: {backgroundColor: 'rgba(255,255,255,0.08)'},
-  castAvatarLight: {backgroundColor: 'rgba(13,18,32,0.07)'},
+  castAvatarDark: {backgroundColor: orvexDarkPalette.fillSecondary},
+  castAvatarLight: {backgroundColor: orvexLightPalette.fillSecondary},
   castInitial: {...orvexType.headline},
   castName: {...orvexType.caption, fontWeight: '600', textAlign: 'center'},
   castCharacter: {...orvexType.caption2, textAlign: 'center'},

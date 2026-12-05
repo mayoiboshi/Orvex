@@ -14,7 +14,7 @@ import {
   ThumbnailVisibilityItem,
   ThumbnailVisibilityViewport,
 } from '../native/thumbnailVisibility';
-import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
+import {getOrvexTheme, orvexDarkPalette, orvexRadius, orvexType} from '../ui/designTokens';
 import {MediaCover, PrimaryButton} from '../ui/mediaComponents';
 import {SurfaceCard} from '../ui/surfaces';
 import {styles} from '../ui/styles';
@@ -223,11 +223,11 @@ const historyStyles = StyleSheet.create({
     right: 6,
     bottom: 6,
     height: 3,
-    borderRadius: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    borderRadius: orvexRadius.hair,
+    backgroundColor: orvexDarkPalette.border,
     overflow: 'hidden',
   },
-  thumbProgressFill: {height: '100%', backgroundColor: '#FFFFFF', borderRadius: 1.5},
+  thumbProgressFill: {height: '100%', backgroundColor: orvexDarkPalette.onMedia, borderRadius: orvexRadius.hair},
   copy: {flex: 1, minWidth: 0, gap: 3},
   rowTitle: {...orvexType.subhead, fontWeight: '600'},
   rowSub: {...orvexType.footnote},
