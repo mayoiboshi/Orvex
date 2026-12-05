@@ -66,7 +66,7 @@ function applyIngest(
   const updatedMedia = oldMedia ? (oldMedia.sourceKind === 'folder' && source.kind === 'folder' &&
     (oldMedia.folderRootId ?? oldMedia.relativePath.split('/')[1]) === source.rootId &&
     (oldMedia.folderEntryId ?? oldMedia.relativePath.split('/')[2]) === source.entryId
-    ? {...oldMedia, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
+    ? {...oldMedia, name: media.name, relativePath: media.relativePath, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
   const nextMedia = oldMedia ? state.media.map(row => row.id === mediaId ? {...updatedMedia, id: mediaId} : row)
     : [...state.media, {...updatedMedia, id: mediaId}];
   return {
@@ -198,7 +198,7 @@ export function reconcileFolderMediaBatch(
     const updatedMedia = oldMedia ? (oldMedia.sourceKind === 'folder' &&
       (oldMedia.folderRootId ?? oldMedia.relativePath.split('/')[1]) === input.rootId &&
       (oldMedia.folderEntryId ?? oldMedia.relativePath.split('/')[2]) === input.entryId
-      ? {...oldMedia, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
+      ? {...oldMedia, name: media.name, relativePath: media.relativePath, folderPath: media.folderPath, available: media.available} : oldMedia) : media;
     mediaById.set(mediaId, {...updatedMedia, id: mediaId});
     mediaIds.set(input.entryId, mediaId);
   }

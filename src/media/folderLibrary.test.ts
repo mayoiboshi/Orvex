@@ -341,3 +341,20 @@ test('saveFolderLibrary refuses to overwrite an unsupported future schema', asyn
   await expect(saveFolderLibrary(emptyFolderLibrary())).rejects.toThrow('unsupported schema');
   expect(await AsyncStorage.getItem('@orvex/folders/v1')).toBe(futurePayload);
 });
+
+test('reconcileFolderScan does not reuse location-based identity when size or mtime changed', () => {
+  const existing = {
+    ...rootEntry('00000000-0000-4000-8000-000000000081', 'Show.mkv'),
+    identity: 'location:app:Show.mkv',
+    size: 1024,
+    modifiedAtMs: 1000,
+  };
+  const result = reconcileFolderScan(
+    root.id,
+    [existing],
+    [{path: 'Show.mkv', raw: {name: 'Show.mkv', directory: false, identity: 'location:app:Show.mkv', size: 2048, modifiedAtMs: 2000}}],
+    [],
+    () => '00000000-0000-4000-8000-000000000082',
+  );
+  expect(result.map(entry => entry.id)).toEqual(['00000000-0000-4000-8000-000000000082']);
+});

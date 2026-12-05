@@ -137,3 +137,26 @@ test('reconcileFolderMediaBatch produces the same state and IDs as sequential re
   expect(batched.mediaIds.get(folder.entryId)).toBe(folder.entryId);
   expect(batched.mediaIds.get(second.entryId)).toBe(second.entryId);
 });
+
+test('reconcileFolderMedia updates display name and relativePath on rename and prunes orphaned history', () => {
+  const initial = reconcileFolderMedia(emptyLibraryState(), {
+    ...folder,
+    canonicalIdentity: identity,
+  });
+  const withHistory = {
+    ...initial.state,
+    history: [{mediaId: initial.mediaId, positionMs: 12000, durationMs: 60000, updatedAtMs: 500}],
+  };
+  const renamed = reconcileFolderMedia(withHistory, {
+    ...folder,
+    path: 'Season 1/Correct E02.mkv',
+    name: 'Correct E02.mkv',
+    canonicalIdentity: identity,
+  });
+  expect(renamed.mediaId).toBe(initial.mediaId);
+  expect(renamed.state.media[0].name).toBe('Correct E02.mkv');
+  expect(renamed.state.media[0].folderPath).toBe('Season 1/Correct E02.mkv');
+  const pruned = pruneRemovedFolderEntries(renamed.state, folder.rootId, new Set());
+  expect(pruned.media).toEqual([]);
+  expect(pruned.history).toEqual([]);
+});

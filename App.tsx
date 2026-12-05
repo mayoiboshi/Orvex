@@ -154,6 +154,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
       const queued = queuedEventsRef.current.splice(0);
       queued.forEach(event => handlePlaybackEventRef.current(event));
     },
+    onHistoryCleared: () => { latestFrameRef.current = null; setMiniPlaybackFrame(null); },
   });
 
   const metadata = useMetadataCatalog(
@@ -512,11 +513,10 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   }
 
   async function playDownloadedTask(task: DownloadTaskSnapshot) {
-    const item = await catalog.syncManagedDownloadsFolder(task.savePath);
-    if (item) {
-      openPlayer(item, undefined, undefined, undefined, false, item.folderRootId ? 'folder-directory' : undefined);
-      return;
-    }
+    const doneVideo = task.files.find(f => f.isVideo && f.progress >= 0.999);
+    const hintPath = doneVideo?.path ? `${task.savePath.replace(/\/$/, '')}/${doneVideo.path.replace(/^\//, '')}` : task.savePath;
+    const item = await catalog.syncManagedDownloadsFolder(hintPath);
+    if (item) { openPlayer(item, undefined, undefined, undefined, false, item.folderRootId ? 'folder-directory' : undefined); return; }
     Alert.alert('未找到可播放视频', '已刷新下载目录，请确认任务包含有效视频文件后从媒体库播放。');
   }
 
@@ -822,6 +822,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   media={catalog.libraryMediaWithFolderGrants}
                   history={catalog.library.history}
                   onPlayMedia={(item, positionMs) => openPlayer(item, positionMs)}
+                  onRemoveHistoryItem={mediaId => catalog.applyHistoryMutation(prev => ({...prev, history: prev.history.filter(row => row.mediaId !== mediaId)}))}
                   libraryReady={catalog.libraryReady}
                 />
               ) : (
@@ -917,7 +918,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   pageInset={pageInset}
                   history={catalog.library.history}
                   folderRoots={catalog.folderIndex.roots}
-                  onPlayMedia={(item, queue) => openPlayer(item, undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
+                  onPlayMedia={(item, queue, explicitPosMs) => openPlayer(item, prefs.reopenBehavior === 'restart' ? explicitPosMs : undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   onOpenProviderSettings={() => metadata.setProviderModalVisible(true)}
                   onSearchResources={title => {

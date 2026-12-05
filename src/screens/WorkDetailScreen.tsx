@@ -90,7 +90,7 @@ export function WorkDetailPage({
   pageInset?: number;
   history?: LibraryStateV1['history'];
   folderRoots?: FolderRootV1[];
-  onPlayMedia: (media: ImportedMedia, queue?: ImportedMedia[]) => void;
+  onPlayMedia: (media: ImportedMedia, queue?: ImportedMedia[], explicitPositionMs?: number) => void;
   onOpenMetadata: (media: ImportedMedia[]) => void;
   onOpenProviderSettings?: () => void;
   onSearchResources?: (title: string) => void;
@@ -361,7 +361,7 @@ export function WorkDetailPage({
                 accent={accent}
                 labelColor={theme.onAccent}
                 style={detailStyles.primaryCta}
-                onPress={() => onPlayMedia(continueTarget, confirmedQueue)}
+                onPress={() => onPlayMedia(continueTarget, confirmedQueue, latestContinueRecord?.positionMs)}
               />
               {tmdbConfigured ? (
                 <Pressable

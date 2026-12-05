@@ -30,6 +30,7 @@ export function HistoryPage({
   media,
   history,
   onPlayMedia,
+  onRemoveHistoryItem,
   libraryReady,
 }: {
   dark: boolean;
@@ -42,6 +43,7 @@ export function HistoryPage({
   media: ImportedMedia[];
   history: LibraryStateV1['history'];
   onPlayMedia: (media: ImportedMedia, startPositionMs: number) => void;
+  onRemoveHistoryItem?: (mediaId: string) => void;
   libraryReady: boolean;
 }) {
   const theme = getOrvexTheme(dark);
@@ -121,6 +123,24 @@ export function HistoryPage({
                                 {formatHistoryClock(record.updatedAtMs)}
                               </Text>
                             </View>
+                            {onRemoveHistoryItem ? (
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`移除观看记录 ${animeDisplayTitle(item.name)}`}
+                                onPress={() => onRemoveHistoryItem(item.id)}
+                                style={historyStyles.trailingAction}
+                              >
+                                <OrvexSymbol
+                                  accessibilityElementsHidden
+                                  importantForAccessibility="no"
+                                  symbolName="xmark.circle"
+                                  pointSize={16}
+                                  weight={1}
+                                  tintHex={theme.labelSecondary}
+                                  style={historyStyles.deleteIcon}
+                                />
+                              </Pressable>
+                            ) : null}
                             <Pressable
                               accessibilityRole="button"
                               accessibilityLabel={actionLabel}
@@ -240,4 +260,5 @@ const historyStyles = StyleSheet.create({
     flexShrink: 0,
   },
   chevron: {width: 14, height: 14},
+  deleteIcon: {width: 16, height: 16},
 });
