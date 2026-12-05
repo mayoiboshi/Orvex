@@ -425,8 +425,8 @@ export function LibraryPage({
                         : setBrowsingPath(browsingPath ? `${browsingPath}/${name}` : name)}
                       style={[styles.folderEntryRow, dark ? styles.folderEntryRowDark : styles.folderEntryRowLight]}
                     >
-                      <Text style={[styles.settingLabel, {color: entry.available ? foreground : secondary}]}>{entry.directory ? '▸ ' : '▶ '}{name}</Text>
-                      <Text style={[styles.settingLabel, {color: secondary}]}>{video ? (entry.available ? formatBytes(entry.size) : '不可用') : ''}</Text>
+                      <Text numberOfLines={2} style={[styles.settingLabel, styles.folderEntryName, {color: entry.available ? foreground : secondary}]}>{entry.directory ? '▸ ' : '▶ '}{name}</Text>
+                      <Text style={[styles.settingLabel, styles.folderEntrySize, {color: secondary}]}>{video ? (entry.available ? formatBytes(entry.size) : '不可用') : ''}</Text>
                     </Pressable>
                   );
                 })}

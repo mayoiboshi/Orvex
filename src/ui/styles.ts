@@ -336,11 +336,14 @@ export const styles = StyleSheet.create({
   folderEntryRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
     minHeight: 42,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
+  folderEntryName: {flex: 1, minWidth: 0},
+  folderEntrySize: {flexShrink: 0},
   folderEntryRowDark: {borderTopColor: orvexDarkPalette.separator},
   folderEntryRowLight: {borderTopColor: orvexLightPalette.separator},
   libraryDisplayControls: {

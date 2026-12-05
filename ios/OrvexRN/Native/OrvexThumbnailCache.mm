@@ -132,7 +132,7 @@
                           size:(unsigned long long)size
                  modifiedAtSec:(NSTimeInterval)modifiedAtSec
 {
-  NSString *material = [NSString stringWithFormat:@"orvex-thumbnail-v1\n%@\n%@\n%llu\n%.6f",
+  NSString *material = [NSString stringWithFormat:@"orvex-thumbnail-v2\n%@\n%@\n%llu\n%.6f",
       mediaId, relativePath, size, modifiedAtSec];
   NSData *data = [material dataUsingEncoding:NSUTF8StringEncoding];
   unsigned char digest[CC_SHA256_DIGEST_LENGTH];
@@ -236,7 +236,7 @@
     double seconds = MIN(durationSeconds * 0.15, 90.0);
     AVAssetImageGenerator *generator = [[AVAssetImageGenerator alloc] initWithAsset:asset];
     generator.appliesPreferredTrackTransform = YES;
-    generator.maximumSize = CGSizeMake(480, 270);
+    generator.maximumSize = CGSizeMake(1280, 720);
     OrvexThumbnailWaiter *waiter = [OrvexThumbnailWaiter new];
     waiter.folderScope = folderScope;
     waiter.assetGenerator = generator;
@@ -292,8 +292,8 @@
     thumbnailer.sourceScope = folderScope;
     thumbnailer.completionOwner = waiter;
   }
-  rawThumbnailer.thumbnailWidth = 480;
-  rawThumbnailer.thumbnailHeight = 270;
+  rawThumbnailer.thumbnailWidth = 1280;
+  rawThumbnailer.thumbnailHeight = 720;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   // Prefer the precise bounded time over a float position for long media.
   int64_t snapshotTimeMs = OrvexModernThumbnailTimeMs(durationMs);

@@ -1,7 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -160,7 +162,10 @@ export function MetadataProviderModal({
       visible={visible}
       onRequestClose={onClose}
     >
-      <View style={[styles.container, {backgroundColor: canvasBg}]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.container, {backgroundColor: canvasBg}]}
+      >
         <SheetHeaderV2
           title="TMDB 与评分数据源"
           dark={dark}
@@ -173,7 +178,12 @@ export function MetadataProviderModal({
           }}
         />
 
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
+        >
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, {color: secondary}]}>
               TMDB v3（海报 / Clearlogo / 中文分集 / 剧照 / 演职员）
@@ -301,7 +311,7 @@ export function MetadataProviderModal({
             所有 API Key 仅保存在本机 AsyncStorage 中，仅用于直接请求所配置的 HTTPS 数据源；未配置时详情页仍会使用 Bangumi 与本地缩略图正常展示。
           </Text>
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
