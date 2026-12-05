@@ -379,4 +379,58 @@ describe('MetadataController', () => {
     expect(controller.getSnapshot().state.records[media.id]).toMatchObject({status: 'notFound', manual: false});
     controller.cancel();
   });
+
+  it('bypasses cached empty negative query results on manual retry', async () => {
+    const now = Date.now();
+    const state: AnimeMetadataStateV1 = {
+      ...emptyAnimeMetadataState(),
+      automatic: false,
+      records: {[media.id]: {
+        mediaId: media.id, query: 'Show', status: 'notFound', updatedAtMs: 1, matcherVersion: 2,
+        subject: null, candidates: [], manual: false,
+      }},
+      queryCache: {
+        show: {query: 'show', subjects: [], total: 0, offset: 0, fetchedAtMs: now, expiresAtMs: now + 100_000},
+      },
+    };
+    const {controller, client} = createController({state, subjects: [subject()]});
+    await controller.initialize([media]);
+    await controller.retry(media.id);
+    await waitUntil(() => controller.getSnapshot().state.records[media.id]?.status === 'matched');
+    expect(client.searchSubjects).toHaveBeenCalledTimes(1);
+    controller.cancel();
+  });
+
+  it('preserves manual Bangumi matches and ignore decisions across media catalog clears while pruning automatic records', async () => {
+    const manualIgnored: ImportedMedia = {...media, id: '5268b1a8-7c2b-4052-a7a5-3c5ef806cc64', name: 'Ignored.mkv'};
+    const autoMatched: ImportedMedia = {...media, id: 'c8f4b211-8d3e-4b2a-91d2-6b9011223344', name: 'Auto.mkv'};
+    const now = Date.now();
+    const state: AnimeMetadataStateV1 = {
+      ...emptyAnimeMetadataState(),
+      automatic: false,
+      records: {
+        [media.id]: {
+          mediaId: media.id, query: 'Show', status: 'matched', updatedAtMs: now, matcherVersion: 2,
+          subject: subject(90, 'Manual match'), candidates: [], manual: true,
+        },
+        [manualIgnored.id]: {
+          mediaId: manualIgnored.id, query: 'Ignored', status: 'ignored', updatedAtMs: now, matcherVersion: 2,
+          subject: null, candidates: [], manual: true,
+        },
+        [autoMatched.id]: {
+          mediaId: autoMatched.id, query: 'Auto', status: 'matched', updatedAtMs: now, matcherVersion: 2,
+          subject: subject(12, 'Auto match'), candidates: [], manual: false,
+        },
+      },
+    };
+    const {controller} = createController({state});
+    await controller.initialize([media, manualIgnored, autoMatched]);
+    await controller.updateMedia([]);
+    const records = controller.getSnapshot().state.records;
+    expect(records[media.id]?.manual).toBe(true);
+    expect(records[media.id]?.subject?.id).toBe(90);
+    expect(records[manualIgnored.id]?.status).toBe('ignored');
+    expect(records[autoMatched.id]).toBeUndefined();
+    controller.cancel();
+  });
 });

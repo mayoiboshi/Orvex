@@ -74,38 +74,39 @@ export function useMetadataCatalog(
 
   const latestMediaRef = useRef(libraryMedia);
   latestMediaRef.current = libraryMedia;
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!libraryReady) return;
-    let active = true;
-    if (!metadataInitializedRef.current) {
-      metadataInitializedRef.current = true;
-      metadataInitPromiseRef.current = metadataController.initialize(latestMediaRef.current)
-        .then(() => {
-          if (!active) return;
-          setMetadataReady(true);
-          setMetadataInitError('');
-          if (latestMediaRef.current !== libraryMedia) {
-            metadataController.updateMedia(latestMediaRef.current);
-          }
-        })
-        .catch(error => {
-          metadataInitializedRef.current = false;
-          metadataInitPromiseRef.current = null;
-          if (!active) return;
-          setMetadataInitError(error instanceof Error ? error.message : '本地资料读取失败。');
-        });
-      return () => {
-        active = false;
-      };
-    }
-    metadataInitPromiseRef.current?.then(() => {
-      if (active) metadataController.updateMedia(latestMediaRef.current);
-    }).catch(() => undefined);
+    mountedRef.current = true;
     return () => {
-      active = false;
+      mountedRef.current = false;
     };
-  }, [libraryReady, libraryMedia, metadataController, metadataInitAttempt]);
+  }, []);
+
+  useEffect(() => {
+    if (!libraryReady || metadataInitializedRef.current) return;
+    metadataInitializedRef.current = true;
+    metadataInitPromiseRef.current = metadataController.initialize(latestMediaRef.current)
+      .then(() => {
+        if (!mountedRef.current) return;
+        setMetadataReady(true);
+        setMetadataInitError('');
+        metadataController.updateMedia(latestMediaRef.current).catch(() => undefined);
+      })
+      .catch(error => {
+        metadataInitializedRef.current = false;
+        metadataInitPromiseRef.current = null;
+        if (!mountedRef.current) return;
+        setMetadataInitError(error instanceof Error ? error.message : '本地资料读取失败。');
+      });
+  }, [libraryReady, metadataController, metadataInitAttempt]);
+
+  useEffect(() => {
+    if (!libraryReady || !metadataReady) return;
+    metadataInitPromiseRef.current?.then(() => {
+      if (mountedRef.current) metadataController.updateMedia(libraryMedia).catch(() => undefined);
+    }).catch(() => undefined);
+  }, [libraryReady, libraryMedia, metadataReady, metadataController]);
 
   function openMetadata(media: ImportedMedia[]) {
     if (!metadataReady) {

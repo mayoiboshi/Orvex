@@ -226,6 +226,10 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
   async function confirmSubject(subject: AnimeSubject, epoch = sheetEpoch.current) {
     const result = await controller.confirmMany(media.map(item => item.id), subject);
     if (epoch !== sheetEpoch.current) return;
+    if (result.appliedCount === 0) {
+      showToast('关联未更改', `${result.preservedManualCount} 个已有单独人工选择的视频保持原关联。`);
+      return;
+    }
     const detail = result.preservedManualCount > 0
       ? `已关联 ${result.appliedCount} 个视频；${result.preservedManualCount} 个已有单独人工选择的视频保持原关联。`
       : `已将 ${result.appliedCount} 个视频关联到此作品。`;
@@ -257,6 +261,10 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
     try {
       const result = await controller.ignoreMany(media.map(item => item.id));
       if (epoch !== sheetEpoch.current) return;
+      if (result.appliedCount === 0) {
+        showToast('关联未更改', `${result.preservedManualCount} 个已有单独人工选择的视频保持不变。`);
+        return;
+      }
       const detail = result.preservedManualCount > 0
         ? `已取消 ${result.appliedCount} 个视频的关联；${result.preservedManualCount} 个已有单独人工选择的视频保持不变。`
         : `已取消 ${result.appliedCount} 个视频的作品关联。`;

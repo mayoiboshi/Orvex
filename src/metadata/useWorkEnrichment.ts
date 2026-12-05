@@ -16,7 +16,7 @@ import {
   saveWorkEnrichmentCache,
 } from './tmdbCacheStore';
 import {pickBestTvMatch, TmdbClient} from './tmdbClient';
-import type {ExternalRatings, TmdbWorkEnrichment} from './tmdbModels';
+import type {ExternalRatings, TmdbEpisodeDetail, TmdbWorkEnrichment} from './tmdbModels';
 
 const BANGUMI_EPISODES_CACHE_LIMIT = 50;
 const bangumiEpisodesMemoryCache = new Map<number, AnimeEpisode[]>();
@@ -114,9 +114,16 @@ export function useWorkEnrichment(
     const forceRefresh = forceRefreshRef.current;
     forceRefreshRef.current = false;
 
+    const workSubjectId = work.subject?.id ?? null;
+
     async function run() {
-      const cached = await loadWorkEnrichmentCache(work.key);
+      const rawCached = await loadWorkEnrichmentCache(work.key);
       if (!active) return;
+      const cached =
+        rawCached &&
+        (rawCached.bangumiSubjectId === undefined || rawCached.bangumiSubjectId === workSubjectId)
+          ? rawCached
+          : null;
       if (cached) {
         setEnrichment(cached);
       } else {
@@ -151,6 +158,7 @@ export function useWorkEnrichment(
           if (!active) return;
           const updated: TmdbWorkEnrichment = {
             ...cached,
+            bangumiSubjectId: workSubjectId,
             episodesBySeason: {
               ...cached.episodesBySeason,
               [activeSeason]: episodes,
@@ -208,11 +216,16 @@ export function useWorkEnrichment(
         const detail = resolvedType === 'movie'
           ? await client.getMovieDetail(match.id, {signal: controller.signal})
           : await client.getTvDetail(match.id, {signal: controller.signal});
-        const seasonEpisodes = resolvedType === 'tv'
-          ? await client
-              .getTvSeason(match.id, activeSeason, {signal: controller.signal})
-              .catch(() => [])
-          : [];
+        let seasonEpisodes: TmdbEpisodeDetail[] | null = null;
+        if (resolvedType === 'tv') {
+          try {
+            seasonEpisodes = await client.getTvSeason(match.id, activeSeason, {signal: controller.signal});
+          } catch {
+            if (controller.signal.aborted || !active) return;
+            // Do not cache transient season fetch errors as an empty season for 7 days.
+            seasonEpisodes = null;
+          }
+        }
         const ratings = await fetchExternalRatings({
           tmdbId: detail.tmdbId,
           imdbId: detail.imdbId,
@@ -226,17 +239,19 @@ export function useWorkEnrichment(
           signal: controller.signal,
         });
         if (!active) return;
+        const episodesBySeason = seasonEpisodes !== null
+          ? {...detail.episodesBySeason, [activeSeason]: seasonEpisodes}
+          : detail.episodesBySeason;
         const enriched: TmdbWorkEnrichment = resolvedType === 'movie'
           ? {
               ...detail,
+              bangumiSubjectId: workSubjectId,
               ratings,
             }
           : {
               ...detail,
-              episodesBySeason: {
-                ...detail.episodesBySeason,
-                [activeSeason]: seasonEpisodes,
-              },
+              bangumiSubjectId: workSubjectId,
+              episodesBySeason,
               ratings,
             };
         setEnrichment(enriched);
@@ -262,6 +277,7 @@ export function useWorkEnrichment(
     settingsLoaded,
     work.episodeBased,
     work.key,
+    work.subject?.id,
     work.subject?.date,
     work.subject?.name,
     work.subject?.nameCn,
@@ -274,7 +290,11 @@ export function useWorkEnrichment(
   // Zero-key fallback: load Bangumi episode metadata for confirmed Bangumi subjects.
   useEffect(() => {
     const subjectId = work.subject?.id;
-    if (!subjectId || (enrichment && (enrichment.episodesBySeason[activeSeason]?.length ?? 0) > 0)) {
+    if (!subjectId) {
+      setBangumiEpisodes([]);
+      return;
+    }
+    if (enrichment && (enrichment.episodesBySeason[activeSeason]?.length ?? 0) > 0) {
       return;
     }
     const cached = bangumiEpisodesMemoryCache.get(subjectId);
@@ -285,18 +305,31 @@ export function useWorkEnrichment(
     let active = true;
     const controller = new AbortController();
     const client = new BangumiClient({});
-    client
-      .getEpisodes(subjectId, {limit: 200, offset: 0}, {signal: controller.signal})
-      .then(page => {
+    const loadAllEpisodes = async () => {
+      const pageSize = 200;
+      const maxPages = 20;
+      const allEpisodes: AnimeEpisode[] = [];
+      let offset = 0;
+      for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+        const page = await client.getEpisodes(subjectId, {limit: pageSize, offset}, {signal: controller.signal});
         if (!active) return;
-        if (bangumiEpisodesMemoryCache.size >= BANGUMI_EPISODES_CACHE_LIMIT && !bangumiEpisodesMemoryCache.has(subjectId)) {
-          const oldestKey = bangumiEpisodesMemoryCache.keys().next().value;
-          if (oldestKey !== undefined) bangumiEpisodesMemoryCache.delete(oldestKey);
-        }
-        bangumiEpisodesMemoryCache.set(subjectId, page.data);
-        setBangumiEpisodes(page.data);
-      })
-      .catch(() => undefined);
+        allEpisodes.push(...page.data);
+        const nextOffset = offset + pageSize;
+        const reachedEnd = page.total !== null
+          ? nextOffset >= page.total
+          : page.data.length < pageSize;
+        if (reachedEnd || page.data.length === 0) break;
+        offset = nextOffset;
+      }
+      if (!active) return;
+      if (bangumiEpisodesMemoryCache.size >= BANGUMI_EPISODES_CACHE_LIMIT && !bangumiEpisodesMemoryCache.has(subjectId)) {
+        const oldestKey = bangumiEpisodesMemoryCache.keys().next().value;
+        if (oldestKey !== undefined) bangumiEpisodesMemoryCache.delete(oldestKey);
+      }
+      bangumiEpisodesMemoryCache.set(subjectId, allEpisodes);
+      setBangumiEpisodes(allEpisodes);
+    };
+    loadAllEpisodes().catch(() => undefined);
     return () => {
       active = false;
       controller.abort();

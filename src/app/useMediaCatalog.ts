@@ -798,7 +798,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     const confirmedEpoch = catalogEpochRef.current;
     Alert.alert(
       '清空媒体记录（保留视频）？',
-      '不创建备份。将清空媒体库列表、单文件引用授权、文件夹来源与恢复副本、目录字幕确认及播放历史（并同步移除对应作品的本地 Bangumi 匹配记录，查询缓存与其余设置保留），不可撤销。Orvex 内已导入的视频及原始视频均不会删除。重新添加可能产生新记录，旧播放进度不会自动匹配。',
+      '不创建备份。将清空媒体库列表、单文件引用授权、文件夹来源与恢复副本、目录字幕确认及播放历史（已手动确认/忽略的 Bangumi 匹配记录、查询缓存与其余设置保留），不可撤销。Orvex 内已导入的视频及原始视频均不会删除。重新添加可能产生新记录，旧播放进度不会自动匹配。',
       [{text: '取消', style: 'cancel'}, {text: '清空记录', style: 'destructive', onPress: () => {if (confirmedEpoch === catalogEpochRef.current) {clearCatalogRecords();}}}],
     );
   }
