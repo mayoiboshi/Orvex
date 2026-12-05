@@ -1,12 +1,12 @@
 # ui-token-unification：iOS UI 风格统一（令牌收敛与弹窗 Chrome 规范化）
 
 - 等级及依据：M（沿用 Orvex Glass V2 现有架构与分层规范，跨模块收敛圆角、字阶、语义色板与弹窗样式；不改信息架构与原生玻璃分层；若需改造导航结构或新增原生玻璃组件则升级为 L 并走双关卡）
-- 状态：待验收
-- 当前阶段：Acceptance（B0–B5 均已完成，待双端真机视觉验收后合入 `main`）
+- 状态：已完成
+- 当前阶段：Acceptance（双端真机视觉验收通过并合入 `main`）
 - 工作树/分支/基线：`/Users/wanzhenyu/AntiGravityProjects/orvex_rn-ui-unification` / `chores/ui-token-unification`（基于 `main` `9e0ed72`）
 - 负责人及并发占用：主智能体；与 `feature/emby-jellyfin-library` 主工作区通过独立 worktree 隔离
 - 阻碍：无
-- 下一步：用户在 iPhone 与 iPad 真机验收浅/深色、降低透明度、大字体、各弹窗与横竖屏表现；确认后合入 `main`
+- 下一步：—
 
 ## 需求与验收标准
 
@@ -54,4 +54,4 @@
 | B2 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
 | B3 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
 | B4+B5 静态、ESLint 防回退与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（`typecheck`、`lint` 含 `no-restricted-syntax`、106 suites / 584 tests、`knowledge:check`、`git diff --check`） | — |
-| 双端真机视觉验收 | iOS 26 iPhone & iPad | 浅/深色 × 降低透明度 × 大字体 × 横竖屏 | 未验证 | — |
+| 双端真机视觉验收 | iOS 26 iPhone & iPad | 浅/深色 × 降低透明度 × 大字体 × 横竖屏 | 通过（用户确认验收通过） | — |

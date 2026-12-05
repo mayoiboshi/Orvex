@@ -6,7 +6,7 @@
 
 | 任务 | 等级 | 状态 | 当前阶段 | 下一步 |
 | --- | --- | --- | --- | --- |
-| [iOS UI 风格统一（令牌收敛与弹窗规范化）](ui-token-unification/task.md) | M | 待验收 | Acceptance（B0–B5 已完成） | 待双端真机视觉验收后合入 `main` |
+| [iOS UI 风格统一（令牌收敛与弹窗规范化）](ui-token-unification/task.md) | M | 已完成 | Acceptance（已合入 `main`） | — |
 | [仓库知识索引建设（K0—K6）](repository-knowledge-index/task.md) | M | 已完成 | Acceptance（已合入 `main`） | — |
 | [播放器字幕系统重构与增强](subtitle-system-v2/task.md) | L | 已完成 | Acceptance（真机验收通过并合入 `main`） | — |
 | [端侧离线 AI 字幕生成与翻译](ai-local-subtitles/task.md) | L | 已完成 | Acceptance（真机验收通过并合入 `main`） | 后续按需优化识别与翻译效果 |
