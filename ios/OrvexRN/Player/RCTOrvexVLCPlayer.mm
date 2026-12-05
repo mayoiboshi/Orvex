@@ -493,6 +493,16 @@ using namespace facebook::react;
   NSUInteger request=++_sourceOpenRequest;
   NSUInteger generation=_viewGeneration;
   NSString *previousSession=[_sessionId copy];
+  NSString *lowerPath = relativePath.lowercaseString;
+  if ([lowerPath hasPrefix:@"http://"] || [lowerPath hasPrefix:@"https://"]) {
+    NSURL *remoteUrl = [NSURL URLWithString:relativePath];
+    BOOL validRemote = (remoteUrl != nil && remoteUrl.host.length > 0);
+    NSError *remoteError = validRemote ? nil : [NSError errorWithDomain:@"OrvexRemoteStream" code:1 userInfo:@{NSLocalizedDescriptionKey: @"远端视频直链无效"}];
+    [self openResolvedURL:(validRemote ? remoteUrl : nil) scope:nil sourceError:remoteError relativePath:relativePath
+                    mediaId:mediaId sessionId:sessionId startPositionMs:startPositionMs
+               externalSource:NO memoryScope:nil];
+    return;
+  }
   if(fileGrant.length || folderGrant.length) {
     _sourceOpeningPending = YES;
     if (_player.media == nil) {
@@ -599,8 +609,13 @@ using namespace facebook::react;
   _mediaName = url.lastPathComponent;
   const auto &memoryProps = *std::static_pointer_cast<const OrvexVLCPlayerProps>(_props);
   NSString *identity = [NSString stringWithUTF8String:memoryProps.sourceFileIdentity.c_str()];
-  NSDictionary *revision = [url resourceValuesForKeys:@[NSURLFileSizeKey, NSURLContentModificationDateKey] error:nil];
-  NSNumber *size = revision[NSURLFileSizeKey]; NSDate *modified = revision[NSURLContentModificationDateKey];
+  NSNumber *size = nil;
+  NSDate *modified = nil;
+  if (url.isFileURL) {
+    NSDictionary *revision = [url resourceValuesForKeys:@[NSURLFileSizeKey, NSURLContentModificationDateKey] error:nil];
+    size = revision[NSURLFileSizeKey];
+    modified = revision[NSURLContentModificationDateKey];
+  }
   _subtitleMemoryKey = OrvexSubtitleMediaMemoryKey(mediaId, identity, relativePath, externalSource,
       nextFolderScope ? memoryScope : nil, size, modified);
   _subtitleRestoreRecord = _subtitleMemoryKey ? OrvexSubtitleMemoryRead(_subtitleMemoryKey) : nil;
@@ -628,6 +643,8 @@ using namespace facebook::react;
   if (url.isFileURL) {
     [media addOption:@":file-caching=300"];
     [media addOption:@":clock-jitter=0"];
+  } else {
+    [media addOption:@":network-caching=1500"];
   }
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   media.delegate = self;
@@ -1024,6 +1041,30 @@ using namespace facebook::react;
       [self acceptSubtitleDirectoryResult:[value isKindOfClass:NSString.class] ? value : @"{}"];
       self->_activeControlType = type;
       [self emitControlEvent:@"controlApplied" requestId:requestId value:@"received" error:nil]; return;
+    }
+    if ([type isEqualToString:@"addRemoteSubtitles"]) {
+      id decoded = value;
+      if ([value isKindOfClass:NSString.class]) {
+        NSData *subData = [(NSString *)value dataUsingEncoding:NSUTF8StringEncoding];
+        decoded = subData ? [NSJSONSerialization JSONObjectWithData:subData options:0 error:nil] : nil;
+      }
+      NSArray *entries = [decoded isKindOfClass:NSArray.class] ? (NSArray *)decoded : @[];
+      NSInteger added = 0;
+      for (id entry in entries) {
+        if (![entry isKindOfClass:NSDictionary.class]) continue;
+        NSString *rawUrl = [entry[@"url"] isKindOfClass:NSString.class] ? entry[@"url"] : @"";
+        NSString *lower = rawUrl.lowercaseString;
+        if (![lower hasPrefix:@"http://"] && ![lower hasPrefix:@"https://"]) continue;
+        NSURL *subUrl = [NSURL URLWithString:rawUrl];
+        if (subUrl == nil || subUrl.host.length == 0) continue;
+        BOOL enforce = [entry[@"isDefault"] isKindOfClass:NSNumber.class] ? [entry[@"isDefault"] boolValue] : NO;
+        if ([self->_player addPlaybackSlave:subUrl type:VLCMediaPlaybackSlaveTypeSubtitle enforce:enforce] == 0) {
+          added += 1;
+        }
+      }
+      [self emitControlEvent:@"controlApplied" requestId:requestId
+                       value:[NSString stringWithFormat:@"%ld", (long)added] error:nil];
+      return;
     }
     if ([self handleDanmakuControlCommand:type value:value requestId:requestId]) return;
     if ([self handleCastControlCommand:type value:value requestId:requestId]) return;

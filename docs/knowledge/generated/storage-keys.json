@@ -11,7 +11,7 @@
     "静态扫描不读取应用沙盒、设备数据库或动态拼接键名的运行期结果；动态表达式仅列出前缀与源码位置",
     "本清单不推断重置、恢复、保留或凭据策略，相关语义由 docs/DATA_MODEL.md 与 persistence-recovery 解释"
   ],
-  "key_count": 20,
+  "key_count": 21,
   "keys": [
     {
       "key": "@orvex/catalog-reset/pending-v1",
@@ -121,6 +121,22 @@
           "path": "src/media/libraryStore.ts",
           "line": 9,
           "declaration": "LIBRARY_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/media-servers/v1",
+      "primary_declaration": {
+        "path": "src/mediaServer/mediaServerStore.ts",
+        "line": 10,
+        "declaration": "MEDIA_SERVERS_STORAGE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/mediaServer/mediaServerStore.ts",
+          "line": 10,
+          "declaration": "MEDIA_SERVERS_STORAGE_KEY"
         }
       ],
       "duplicate_references": false

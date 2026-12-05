@@ -58,3 +58,27 @@ test('native plus follows the app’s reduced-transparency preference', async ()
     expect(renderer.root.findByType(OrvexGlassSurface).findAll(node => node.props.reduceTransparency === true).length).toBeGreaterThan(0);
   } finally {await act(() => renderer.unmount());}
 });
+
+test('shows Emby / Jellyfin server option when onManageMediaServers is provided', async () => {
+  const manage = jest.fn();
+  let renderer!: Renderer.ReactTestRenderer;
+  await act(() => {
+    renderer = Renderer.create(
+      <LibraryImportMenu
+        dark={false}
+        tintColor="#123"
+        onImportVideo={jest.fn()}
+        onImportFolder={jest.fn()}
+        onManageMediaServers={manage}
+      />,
+    );
+  });
+  try {
+    const items = renderer.root.findByType(Menu).findAllByType(Button);
+    expect(items.map(node => node.props.label)).toEqual(['导入视频', '导入文件夹', '添加 Emby / Jellyfin']);
+    await act(() => items[2].props.onPress());
+    expect(manage).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});

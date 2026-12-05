@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
         "reviewed_on": "2026-12-05",
-        "source_digest": "aa4d9fe962d3063af2b95c9bc63af82fafbc230894d27c66e0251bc3abef09f6",
+        "source_digest": "8146a697b27c451c02d599e5314afe143c8c9b1e9f6a47b80f0f37a812c8213f",
         "content_digest": "473b2f1281e5a0d8dc5cbc2260c55f7e102506a3aecca29f05cb8f00d51ef1e4",
-        "note": "已同步 openspec/specs/video-playback/spec.md 为永久旁路 VLCAdjustFilter、改由 OrvexVideoColorOverlayView 提供色彩预设与调节"
+        "note": "App.tsx 为首页与媒体库右上角 + 菜单透传 onManageMediaServers 入口，未改播放与入库链路"
       }
     },
     {
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "7545346b423043991841796c42214a81601f582d1b4eded7f0d65357a69f67a4",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "d03de2099650895045dd4ebea930f2ed1ab77729da8f6ad0f718ef51712ec0c2",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
+        "note": "libraryState 为 ImportedMedia 增加瞬态 remote 字段（validMedia 拒收落盘），本地安全书签与目录契约未变"
       }
     },
     {
@@ -535,11 +535,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "1ff305eaf331a7437c5ed411a5a72fea2afa30bb48726ece243b89a9b4ed663b",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "d105678041c0c46b04d831ecf6ea996ca162e85610d39396ea179ffe990464e9",
         "content_digest": "9c19f4ad0d0d0fa9f2b70dd89f27cca1e09f8322fe0c118ebb00f8a47536875b",
-        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
+        "note": "HomePage 接入远程服务器续播点击打开详情并同步，保留本地继续观看与历史规格"
       }
     },
     {
@@ -696,11 +696,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "bcaa3b94b00cddaded6abfa478878349db2cad866568b4cd5404706ae5a0821b",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "34109025f30fecc85124245ee8102f3dc5780bc349a8fd43cb2ae5a0d9c36e6b",
         "content_digest": "42fb9e7368030eef4b4b00d5500c087c37470d561df887b64807ca8eb2a33055",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "LibraryImportMenu 为右上角 + 原生菜单新增可选的「添加 Emby / Jellyfin」入口，不改变七大设置分类、Liquid Glass 边界与 App.tsx 1200 行护栏"
       }
     },
     {
@@ -1077,11 +1077,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "54c9ccb2fccf49a6f5d7a279545576505e3546861bc77bd3c2efaeb1c824a671",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "4e3833c53a5d07e98ddbcd99addf303af643e2f5b082a40be4542c1a913a3532",
         "content_digest": "d3fcd1f626cf4025bb6b0b3baf040473671b8f84db9fbdd0cb2a25bd9155693b",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "DATA_MODEL.md 补充 @orvex/media-servers/v1 与 mediaServer.token.* Keychain 隔离，本地文件身份五类标识未变"
       }
     },
     {
@@ -1171,11 +1171,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "a7fcb79bfcc3644b4cb7d602377370e7a0a6d26ba8d1e037137edde260679799",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "a6c65033c2b6f97896f29b8852697df37038c1743cc4ca905ac6c41882545053",
         "content_digest": "fa7fad1fbbf6719ebbf4a9424b3258f531a71f930b06a7c4bf2ae9d4f3f5e8f7",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "PlayerScreen 与 RCTOrvexVLCPlayer 使用 JSON 字符串透传 addRemoteSubtitles 外挂字幕列表，满足 sendCommand 类型约束"
       }
     },
     {
@@ -1259,11 +1259,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "1215de56fdb5a322b64678db9973a386f05ea91c07cda3a3e9b011dca3f24142",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "6fe9ab6d523d5b431e11a16db99df942cea9480c95730270c5243046e9047cf4",
         "content_digest": "d160f63d88745bd31522b3f2a2567cfb371cb1b0da9b495290a6f7a92f2a36a7",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "DATA_MODEL.md 与 libraryState 明确 remote 为瞬态条目且不进入 @orvex/library/v1，confirmCatalogReset 保留远端服务器配置"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
         "reviewed_on": "2026-12-05",
-        "source_digest": "9e0e3651e0c4519b2cd2736d6f864940e94cfee7b18d966a4dddbb828f4cdc65",
+        "source_digest": "576acf56496c7aaa185b052757361f5148d749898b36b3b6c69f26b89a2d0858",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
+        "note": "LibraryScreen 未改动本地文件/文件夹导入与授权流程"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
         "reviewed_on": "2026-12-05",
-        "source_digest": "d4d15c0a4f976f91d4926dbce6cb83b558994b75189aded4629d3f3d223ce0c2",
+        "source_digest": "6fe2c66352b2b2be73fcdecf8fee64cadb1dfa57ffdb21b146d4184db3a6234a",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "已同步 docs/knowledge/flows.md 中 _videoView 挂载 OrvexVideoColorOverlayView 并旁路 VLCAdjustFilter 的说明"
+        "note": "App.tsx 为首页与媒体库右上角 + 菜单透传 onManageMediaServers 入口，未改播放与入库链路"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
         "reviewed_on": "2026-12-05",
-        "source_digest": "52f7398c97c49cd6b585f553c736cff9398f846c838b651053241b898ee90ac7",
+        "source_digest": "fdc54d61252658356135d7d38f2d1b9b9542ae48aba0f98d928f00e603ce3238",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
+        "note": "App.tsx 为首页与媒体库右上角 + 菜单透传 onManageMediaServers 入口，未改播放与入库链路"
       }
     },
     {
@@ -1876,11 +1876,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
         "reviewed_on": "2026-12-05",
-        "source_digest": "97fca439481f199a0dd82fffd3588b9d8ecc669e8862c2dffab3dc902b4a22fb",
+        "source_digest": "960472aee0fb928f508b56738aaa3a6a3ef16a7045b384bbdb31084f90129299",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
+        "note": "PlayerScreen 与 RCTOrvexVLCPlayer 使用 JSON 字符串透传 addRemoteSubtitles 外挂字幕列表，满足 sendCommand 类型约束"
       }
     }
   ]

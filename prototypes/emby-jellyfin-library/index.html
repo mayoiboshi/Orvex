@@ -1,0 +1,1146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orvex · Emby &amp; Jellyfin 远程媒体库交互原型（关卡 A）</title>
+  <style>
+    :root {
+      --bg-stage: #0d1016;
+      --bg-canvas: #0b0e13;
+      --bg-surface: rgba(26, 31, 42, 0.78);
+      --bg-card: rgba(34, 41, 54, 0.74);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --fg: #f4f7fb;
+      --fg-muted: #98a4b8;
+      --accent: #3b82f6;
+      --emby: #52b54b;
+      --jellyfin: #8b5cf6;
+      --local: #38bdf8;
+      --danger: #f43f5e;
+      --warn: #f59e0b;
+      --radius-s: 10px;
+      --radius-m: 16px;
+      --radius-l: 22px;
+      --safe-top: 52px;
+      --safe-bottom: 24px;
+      --safe-left: 0px;
+      --safe-right: 0px;
+    }
+
+    body.light {
+      --bg-stage: #dce3ee;
+      --bg-canvas: #f2f5fa;
+      --bg-surface: rgba(255, 255, 255, 0.84);
+      --bg-card: rgba(255, 255, 255, 0.88);
+      --glass-border: rgba(15, 23, 42, 0.11);
+      --glass-highlight: rgba(255, 255, 255, 0.7);
+      --fg: #0f172a;
+      --fg-muted: #64748b;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: radial-gradient(circle at 20% 0%, #1c273b 0%, var(--bg-stage) 60%);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    body.light {
+      background: radial-gradient(circle at 20% 0%, #e9eef7 0%, var(--bg-stage) 65%);
+    }
+
+    /* Prototype Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: rgba(10, 13, 20, 0.76);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      color: #f4f7fb;
+    }
+    .toolbar-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+    .gate-pill {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2);
+      border: 1px solid rgba(59, 130, 246, 0.5);
+      color: #93c5fd;
+    }
+    .toolbar-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tb-group {
+      display: inline-flex;
+      background: rgba(255,255,255,0.08);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .tb-btn {
+      border: 0;
+      background: transparent;
+      color: #cbd5e1;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tb-btn.active { background: var(--accent); color: #fff; }
+    .tb-toggle {
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .tb-toggle.active { border-color: var(--warn); color: #fde68a; background: rgba(245, 158, 11, 0.16); }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px 16px 40px;
+      overflow: auto;
+    }
+    .device {
+      position: relative;
+      background: var(--bg-canvas);
+      border-radius: 44px;
+      border: 8px solid #1e2430;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .device.iphone-portrait {
+      width: 390px;
+      height: 820px;
+      --safe-top: 48px;
+      --safe-bottom: 24px;
+      --safe-left: 0px;
+      --safe-right: 0px;
+    }
+    .device.iphone-landscape {
+      width: 820px;
+      height: 390px;
+      --safe-top: 16px;
+      --safe-bottom: 18px;
+      --safe-left: 44px;
+      --safe-right: 44px;
+    }
+    .device.ipad-wide {
+      width: 980px;
+      height: 700px;
+      border-radius: 28px;
+      --safe-top: 24px;
+      --safe-bottom: 18px;
+      --safe-left: 0px;
+      --safe-right: 0px;
+    }
+
+    /* Safe Area overlay */
+    .safe-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+    }
+    .device.show-safe .safe-overlay { display: block; }
+    .safe-top, .safe-bottom, .safe-left, .safe-right {
+      position: absolute;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px dashed rgba(245, 158, 11, 0.7);
+      font-size: 10px;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .safe-top { top: 0; left: 0; right: 0; height: var(--safe-top); }
+    .safe-bottom { bottom: 0; left: 0; right: 0; height: var(--safe-bottom); }
+    .safe-left { top: 0; bottom: 0; left: 0; width: var(--safe-left); }
+    .safe-right { top: 0; bottom: 0; right: 0; width: var(--safe-right); }
+
+    /* Dynamic island notch visual */
+    .notch {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 28px;
+      border-radius: 999px;
+      background: #000;
+      z-index: 80;
+      pointer-events: none;
+    }
+    .device.iphone-landscape .notch {
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 112px;
+    }
+    .device.ipad-wide .notch { display: none; }
+
+    /* Main viewport inside device */
+    .app-shell {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+    }
+    .ipad-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    .sidebar {
+      display: none;
+      width: 210px;
+      padding: 24px 12px 16px;
+      border-right: 1px solid var(--glass-border);
+      background: var(--bg-surface);
+      backdrop-filter: blur(22px);
+      flex-direction: column;
+      gap: 6px;
+    }
+    .device.ipad-wide .sidebar { display: flex; }
+    .sidebar-brand { font-size: 18px; font-weight: 800; padding: 6px 10px 14px; letter-spacing: -0.3px; }
+    .side-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 0;
+      background: transparent;
+      color: var(--fg-muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .side-item.active {
+      background: rgba(59, 130, 246, 0.16);
+      color: var(--fg);
+    }
+
+    .scroll-viewport {
+      flex: 1;
+      overflow-y: auto;
+      padding: calc(var(--safe-top) + 6px) 18px calc(var(--safe-bottom) + 84px);
+    }
+    .device.ipad-wide .scroll-viewport { padding-bottom: 28px; }
+    .device.iphone-landscape .scroll-viewport { padding-bottom: calc(var(--safe-bottom) + 70px); }
+
+    /* Header */
+    .page-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+    .page-title { font-size: 28px; font-weight: 800; letter-spacing: -0.4px; margin: 0; }
+    .device.iphone-landscape .page-title { font-size: 22px; }
+    .glass-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-highlight);
+      backdrop-filter: blur(18px);
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .glass-btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    /* Section heading */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 18px 0 10px;
+    }
+    .sec-title { font-size: 17px; font-weight: 700; margin: 0; }
+    .sec-action { border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+
+    /* Horizontal continuing row */
+    .h-scroll {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .cont-card {
+      width: 220px;
+      flex: 0 0 auto;
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-m);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .cont-card:active { transform: scale(0.98); }
+    .cont-thumb {
+      height: 116px;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      padding: 8px;
+      background-size: cover;
+    }
+    .src-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: #fff;
+      backdrop-filter: blur(10px);
+    }
+    .src-emby { background: rgba(82, 181, 75, 0.88); }
+    .src-jellyfin { background: rgba(139, 92, 246, 0.88); }
+    .src-local { background: rgba(14, 165, 233, 0.85); }
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.25);
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: #fff; border-radius: 999px; }
+    .cont-body { padding: 9px 11px 11px; }
+    .cont-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cont-sub { font-size: 12px; color: var(--fg-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Grouped source list */
+    .grouped-card {
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-m);
+      overflow: hidden;
+    }
+    .source-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      gap: 12px;
+      cursor: pointer;
+    }
+    .source-row + .source-row { border-top: 1px solid var(--glass-border); }
+    .source-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .source-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      flex: 0 0 auto;
+    }
+    .source-name { font-size: 14px; font-weight: 600; }
+    .source-meta { font-size: 12px; color: var(--fg-muted); margin-top: 2px; }
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    .dot-ok { background: #22c55e; }
+    .dot-err { background: var(--danger); }
+
+    /* Library source pills & category pills */
+    .pill-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+    .pill {
+      border: 1px solid var(--glass-border);
+      background: var(--bg-surface);
+      color: var(--fg-muted);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .pill.active {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+    }
+    .search-box {
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: var(--radius-s);
+      border: 1px solid var(--glass-border);
+      background: var(--bg-card);
+      color: var(--fg);
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+
+    /* Poster Grid */
+    .poster-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .device.iphone-landscape .poster-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .device.ipad-wide .poster-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .poster-card { cursor: pointer; }
+    .poster-art {
+      aspect-ratio: 2 / 3;
+      border-radius: var(--radius-s);
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--glass-border);
+      display: flex;
+      align-items: flex-end;
+      padding: 8px;
+    }
+    .poster-tag {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.58);
+      color: #fff;
+    }
+    .poster-title { font-size: 13px; font-weight: 700; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .poster-sub { font-size: 11px; color: var(--fg-muted); margin-top: 1px; }
+
+    /* Work Detail */
+    .detail-hero {
+      border-radius: var(--radius-l);
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--glass-border);
+      margin-bottom: 14px;
+    }
+    .detail-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .btn-play {
+      flex: 1;
+      min-width: 150px;
+      padding: 12px 16px;
+      border-radius: 999px;
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.14);
+      margin-right: 6px;
+      margin-top: 6px;
+    }
+    .ep-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 13px;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .ep-row + .ep-row { border-top: 1px solid var(--glass-border); }
+
+    /* Floating Tab Bar (iPhone) */
+    .tabbar-wrap {
+      position: absolute;
+      left: calc(16px + var(--safe-left));
+      right: calc(16px + var(--safe-right));
+      bottom: calc(var(--safe-bottom) + 4px);
+      z-index: 40;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .device.ipad-wide .tabbar-wrap { display: none; }
+    .tabbar {
+      pointer-events: auto;
+      display: flex;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--glass-highlight);
+      backdrop-filter: blur(22px);
+    }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--fg-muted);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: rgba(59, 130, 246, 0.18); color: var(--accent); }
+
+    /* Sheet / Modal & Player Simulator */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(6px);
+      z-index: 60;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%;
+      max-height: 86%;
+      background: var(--bg-canvas);
+      border-top-left-radius: 26px;
+      border-top-right-radius: 26px;
+      border-top: 1px solid var(--glass-border);
+      padding: 16px 18px calc(var(--safe-bottom) + 16px);
+      overflow-y: auto;
+    }
+    .device.ipad-wide .modal-backdrop { align-items: center; }
+    .device.ipad-wide .sheet {
+      width: 520px;
+      border-radius: 24px;
+      border: 1px solid var(--glass-border);
+    }
+    .form-row { margin-top: 10px; }
+    .form-label { font-size: 12px; color: var(--fg-muted); margin-bottom: 5px; display: block; }
+    .input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--glass-border);
+      background: var(--bg-card);
+      color: var(--fg);
+      font-size: 14px;
+    }
+    .player-sim {
+      position: absolute;
+      inset: 0;
+      background: #05070b;
+      color: #f8fafc;
+      z-index: 70;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: calc(var(--safe-top) + 10px) calc(20px + var(--safe-right)) calc(var(--safe-bottom) + 16px) calc(20px + var(--safe-left));
+    }
+    .player-sim.open { display: flex; }
+    .player-video-stage {
+      flex: 1;
+      margin: 12px 0;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: radial-gradient(circle at 50% 45%, #1e293b 0%, #090d14 75%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      text-align: center;
+      gap: 8px;
+    }
+    .url-box {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.14);
+      padding: 8px 12px;
+      border-radius: 10px;
+      max-width: 100%;
+      word-break: break-all;
+    }
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: calc(var(--safe-bottom) + 64px);
+      transform: translateX(-50%);
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(20px);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 85;
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-title">
+      <span>Orvex · Emby &amp; Jellyfin 远程媒体库交互原型</span>
+      <span class="gate-pill">关卡 A · 纯模拟数据</span>
+    </div>
+    <div class="toolbar-controls">
+      <div class="tb-group" role="group" aria-label="设备形态">
+        <button class="tb-btn active" onclick="setViewport('iphone-portrait', this)">iPhone 竖屏</button>
+        <button class="tb-btn" onclick="setViewport('iphone-landscape', this)">iPhone 横屏</button>
+        <button class="tb-btn" onclick="setViewport('ipad-wide', this)">iPad 宽屏</button>
+      </div>
+      <button class="tb-toggle" id="safeBtn" onclick="toggleSafeArea()">Safe Area 边界</button>
+      <button class="tb-toggle" id="themeBtn" onclick="toggleTheme()">切换浅色</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="device iphone-portrait" id="device">
+      <div class="notch"></div>
+      <div class="safe-overlay">
+        <div class="safe-top">SafeTop</div>
+        <div class="safe-bottom">SafeBottom</div>
+        <div class="safe-left">L</div>
+        <div class="safe-right">R</div>
+      </div>
+
+      <div class="app-shell">
+        <div class="ipad-body">
+          <aside class="sidebar">
+            <div class="sidebar-brand">Orvex</div>
+            <button class="side-item active" data-tab="home" onclick="switchTab('home')">首页</button>
+            <button class="side-item" data-tab="library" onclick="switchTab('library')">媒体库</button>
+            <button class="side-item" onclick="openServerSheet()">媒体服务器（Emby / Jellyfin）</button>
+            <div style="margin-top:auto; font-size:11px; color:var(--fg-muted); padding:8px;">
+              Phase 1：Emby / Jellyfin<br/>Phase 2：OpenList / WebDAV
+            </div>
+          </aside>
+
+          <main class="scroll-viewport" id="viewport"></main>
+        </div>
+
+        <div class="tabbar-wrap">
+          <nav class="tabbar">
+            <button class="tab-btn active" data-tab="home" onclick="switchTab('home')">首页</button>
+            <button class="tab-btn" data-tab="library" onclick="switchTab('library')">媒体库</button>
+            <button class="tab-btn" onclick="openServerSheet()">服务器</button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Server Management Sheet -->
+      <div class="modal-backdrop" id="serverModal">
+        <div class="sheet">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:18px;">媒体服务器（Emby / Jellyfin）</strong>
+            <button class="glass-btn" onclick="closeServerSheet()">完成</button>
+          </div>
+          <p style="font-size:12px; color:var(--fg-muted); margin:8px 0 12px;">
+            Token 与 API Key 隔离存于 iOS Keychain（OrvexSecureStore），清本地媒体记录不影响服务器连接。
+          </p>
+          <div class="grouped-card" id="serverList"></div>
+
+          <div style="margin-top:16px; font-size:14px; font-weight:700;">添加新服务器（模拟测试）</div>
+          <div class="form-row">
+            <label class="form-label">服务端类型</label>
+            <div class="tb-group" style="background:var(--bg-card); border:1px solid var(--glass-border);">
+              <button class="tb-btn active" id="kindEmby" onclick="setNewKind('emby')">Emby</button>
+              <button class="tb-btn" id="kindJellyfin" onclick="setNewKind('jellyfin')">Jellyfin</button>
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="form-label">显示名称</label>
+            <input class="input" id="srvName" value="书房 Jellyfin NAS" />
+          </div>
+          <div class="form-row">
+            <label class="form-label">服务器地址</label>
+            <input class="input" id="srvUrl" value="https://nas.home.arpa:8920" />
+          </div>
+          <div class="form-row">
+            <label class="form-label">用户名 / API Key</label>
+            <input class="input" id="srvUser" value="orvex_user" />
+          </div>
+          <div style="display:flex; gap:10px; margin-top:14px;">
+            <button class="glass-btn" style="flex:1; justify-content:center;" onclick="testConnection()">测试连接</button>
+            <button class="glass-btn primary" style="flex:1; justify-content:center;" onclick="addMockServer()">保存并接入</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direct Play Simulator -->
+      <div class="player-sim" id="playerSim">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <button class="glass-btn" onclick="closePlayer()">← 退出并同步进度</button>
+          <div style="font-size:13px; font-weight:700;" id="playerTitle">正在直链播放</div>
+          <button class="glass-btn" onclick="seekSimulated()">模拟快进 +12m</button>
+        </div>
+        <div class="player-video-stage">
+          <div style="font-size:12px; color:#38bdf8; font-weight:700;">VLCKit 4.x · Direct Play 原画直链流播（非转码）</div>
+          <div style="font-size:20px; font-weight:800;" id="playerCenterTitle">剧场版 MyGO!!!!!</div>
+          <div class="url-box" id="playerStreamUrl"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px;">
+            <button class="glass-btn" onclick="cycleAudio()">音轨：<span id="audioLabel">日语 FLAC 5.1</span></button>
+            <button class="glass-btn" onclick="cycleSub()">外挂字幕：<span id="subLabel">简繁特效 .ass</span></button>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; font-size:12px;">
+          <span id="playerPos">41:00</span>
+          <div class="progress-track" style="flex:1;"><div class="progress-fill" id="playerBar" style="width:35%;"></div></div>
+          <span>118:00</span>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      tab: 'home',
+      selectedWorkId: null,
+      sourceFilter: 'all',
+      categoryFilter: '全部',
+      search: '',
+      newKind: 'emby',
+      servers: [
+        { id: 'emby-1', kind: 'emby', name: '客厅 Emby', url: 'http://192.168.1.20:8096', ok: true, enabled: true, items: 1280, user: 'alex' },
+        { id: 'jf-1', kind: 'jellyfin', name: '工作室 Jellyfin', url: 'https://media.example.org', ok: true, enabled: true, items: 642, user: 'studio' },
+      ],
+      works: [
+        {
+          id: 'emby-frieren',
+          serverId: 'emby-1',
+          kind: 'emby',
+          sourceLabel: 'Emby 客厅',
+          category: '动画',
+          title: '葬送的芙莉莲',
+          subtitle: '第 18 集 · 一级魔法使选拔',
+          progress: 0.62,
+          posText: '14:52 / 24:00',
+          rating: '9.4',
+          color: 'linear-gradient(155deg, #214e4a, #0e1d26)',
+          episodes: [
+            { num: 17, title: '保重', dur: '24:00', pos: 1.0 },
+            { num: 18, title: '一级魔法使测验', dur: '24:00', pos: 0.62 },
+            { num: 19, title: '周密计划', dur: '24:00', pos: 0.0 },
+          ],
+          audio: ['日语 AAC 2.0', '英语 EAC3 5.1'],
+          subs: ['简繁特效 .ass', '日文字幕 .srt', '关闭字幕'],
+          streamUrl: 'http://192.168.1.20:8096/Videos/88412/stream?Static=true&MediaSourceId=ms88412&api_key=***',
+        },
+        {
+          id: 'jf-dune',
+          serverId: 'jf-1',
+          kind: 'jellyfin',
+          sourceLabel: '工作室 Jellyfin',
+          category: '电影',
+          title: '沙丘 2 (4K HDR)',
+          subtitle: '继续播放 · 01:12:40',
+          progress: 0.44,
+          posText: '72:40 / 166:00',
+          rating: '8.7',
+          color: 'linear-gradient(155deg, #7c4a21, #1e130b)',
+          episodes: [
+            { num: 1, title: '正片 · HEVC 10bit Dolby Atmos', dur: '166:00', pos: 0.44 },
+          ],
+          audio: ['英语 TrueHD Atmos', '国语配音 AC3'],
+          subs: ['简中官方 .srt', '双语外挂 .ass'],
+          streamUrl: 'https://media.example.org/Videos/4091/stream?Static=true&MediaSourceId=jf4091&api_key=***',
+        },
+        {
+          id: 'local-mygo',
+          serverId: 'local',
+          kind: 'local',
+          sourceLabel: '本地文件夹',
+          category: '动画',
+          title: '剧场版 BanG Dream! It\'s MyGO!!!!!',
+          subtitle: '本地 MKV · 41:00',
+          progress: 0.35,
+          posText: '41:00 / 118:00',
+          rating: '8.1',
+          color: 'linear-gradient(155deg, #274a7a, #0e1624)',
+          episodes: [{ num: 1, title: '前篇 春日向阳，迷途野猫', dur: '118:00', pos: 0.35 }],
+          audio: ['日语 FLAC 5.1'],
+          subs: ['简中内置 .ass'],
+          streamUrl: 'file:///Documents/Imports/MyGO_Movie.mkv',
+        },
+        {
+          id: 'emby-bocchi',
+          serverId: 'emby-1',
+          kind: 'emby',
+          sourceLabel: 'Emby 客厅',
+          category: '动画',
+          title: '孤独摇滚！',
+          subtitle: '12 集全 · 1080p BDRip',
+          progress: 0,
+          posText: '未观看',
+          rating: '9.1',
+          color: 'linear-gradient(155deg, #832b5e, #1a0d1b)',
+          episodes: [
+            { num: 1, title: '孤独的吉他手', dur: '24:00', pos: 0 },
+            { num: 2, title: '明天见', dur: '24:00', pos: 0 },
+          ],
+          audio: ['日语 FLAC 2.0'],
+          subs: ['诸神字幕组 .ass'],
+          streamUrl: 'http://192.168.1.20:8096/Videos/77102/stream?Static=true&api_key=***',
+        },
+      ],
+      playingWork: null,
+      playingProgress: 0.35,
+      audioIdx: 0,
+      subIdx: 0,
+    };
+
+    function setViewport(cls, btn) {
+      const dev = document.getElementById('device');
+      dev.classList.remove('iphone-portrait', 'iphone-landscape', 'ipad-wide');
+      dev.classList.add(cls);
+      btn.parentElement.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function toggleSafeArea() {
+      document.getElementById('device').classList.toggle('show-safe');
+      document.getElementById('safeBtn').classList.toggle('active');
+    }
+
+    function toggleTheme() {
+      const light = document.body.classList.toggle('light');
+      document.getElementById('themeBtn').textContent = light ? '切换深色' : '切换浅色';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      state.selectedWorkId = null;
+      document.querySelectorAll('[data-tab]').forEach(el => {
+        el.classList.toggle('active', el.getAttribute('data-tab') === tab);
+      });
+      render();
+    }
+
+    function badgeClass(kind) {
+      if (kind === 'emby') return 'src-emby';
+      if (kind === 'jellyfin') return 'src-jellyfin';
+      return 'src-local';
+    }
+
+    function openDetail(workId) {
+      state.selectedWorkId = workId;
+      render();
+    }
+
+    function renderHome() {
+      const continuing = state.works.filter(w => w.progress > 0);
+      return `
+        <div class="page-head">
+          <h1 class="page-title">首页</h1>
+          <button class="glass-btn" onclick="openServerSheet()">+ 管理服务器</button>
+        </div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">继续观看（多端断点已同步）</h2>
+          <button class="sec-action" onclick="switchTab('library')">全部 ›</button>
+        </div>
+        <div class="h-scroll">
+          ${continuing.map(w => `
+            <div class="cont-card" onclick="openDetail('${w.id}')">
+              <div class="cont-thumb" style="background:${w.color};">
+                <span class="src-badge ${badgeClass(w.kind)}">${w.sourceLabel}</span>
+                <div class="progress-track"><div class="progress-fill" style="width:${Math.round(w.progress * 100)}%"></div></div>
+              </div>
+              <div class="cont-body">
+                <div class="cont-title">${w.title}</div>
+                <div class="cont-sub">${w.subtitle}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">媒体来源</h2>
+          <button class="sec-action" onclick="openServerSheet()">配置 ›</button>
+        </div>
+        <div class="grouped-card">
+          <div class="source-row" onclick="state.sourceFilter='local'; switchTab('library')">
+            <div class="source-left">
+              <div class="source-icon" style="background:#0ea5e9;">📁</div>
+              <div>
+                <div class="source-name">本地文件夹 &amp; 下载目录</div>
+                <div class="source-meta"><span class="status-dot dot-ok"></span>已授权 · 本地文件</div>
+              </div>
+            </div>
+            <span style="color:var(--fg-muted); font-size:13px;">›</span>
+          </div>
+          ${state.servers.map(s => `
+            <div class="source-row" onclick="state.sourceFilter='${s.id}'; switchTab('library')">
+              <div class="source-left">
+                <div class="source-icon" style="background:${s.kind === 'emby' ? '#52b54b' : '#8b5cf6'};">${s.kind === 'emby' ? 'E' : 'J'}</div>
+                <div>
+                  <div class="source-name">${s.name}</div>
+                  <div class="source-meta">
+                    <span class="status-dot ${s.ok ? 'dot-ok' : 'dot-err'}"></span>
+                    ${s.ok ? `在线 · ${s.items} 项 · ${s.user}` : '连接超时 · 点按重连'}
+                  </div>
+                </div>
+              </div>
+              <span style="color:var(--fg-muted); font-size:13px;">›</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderLibrary() {
+      const filters = [
+        { id: 'all', label: '全部来源' },
+        { id: 'local', label: '本地媒体' },
+        ...state.servers.filter(s => s.enabled).map(s => ({ id: s.id, label: s.name })),
+      ];
+      const categories = ['全部', '动画', '电影'];
+      const list = state.works.filter(w => {
+        if (state.sourceFilter !== 'all' && w.serverId !== state.sourceFilter) return false;
+        if (state.categoryFilter !== '全部' && w.category !== state.categoryFilter) return false;
+        if (state.search && !w.title.toLowerCase().includes(state.search.toLowerCase())) return false;
+        return true;
+      });
+      return `
+        <div class="page-head">
+          <h1 class="page-title">媒体库</h1>
+          <button class="glass-btn" onclick="openServerSheet()">服务器 (${state.servers.length})</button>
+        </div>
+
+        <div class="pill-row">
+          ${filters.map(f => `<button class="pill ${state.sourceFilter === f.id ? 'active' : ''}" onclick="state.sourceFilter='${f.id}'; render()">${f.label}</button>`).join('')}
+        </div>
+
+        <input class="search-box" placeholder="搜索片名 / 剧集（本地与已连接服务器）..." value="${state.search}" oninput="state.search=this.value; render()" />
+
+        <div class="pill-row">
+          ${categories.map(c => `<button class="pill ${state.categoryFilter === c ? 'active' : ''}" onclick="state.categoryFilter='${c}'; render()">${c}</button>`).join('')}
+        </div>
+
+        <div class="poster-grid">
+          ${list.map(w => `
+            <div class="poster-card" onclick="openDetail('${w.id}')">
+              <div class="poster-art" style="background:${w.color};">
+                <span class="src-badge ${badgeClass(w.kind)}" style="top:6px; left:6px;">${w.kind.toUpperCase()}</span>
+                <span class="poster-tag">★ ${w.rating}</span>
+                ${w.progress > 0 ? `<div class="progress-track"><div class="progress-fill" style="width:${Math.round(w.progress * 100)}%"></div></div>` : ''}
+              </div>
+              <div class="poster-title">${w.title}</div>
+              <div class="poster-sub">${w.sourceLabel} · ${w.posText}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderDetail() {
+      const w = state.works.find(x => x.id === state.selectedWorkId);
+      if (!w) return renderLibrary();
+      return `
+        <div class="page-head" style="margin-bottom:10px;">
+          <button class="glass-btn" onclick="state.selectedWorkId=null; render()">‹ 返回</button>
+          <span class="src-badge ${badgeClass(w.kind)}" style="position:static;">${w.sourceLabel}</span>
+        </div>
+
+        <div class="detail-hero" style="background:${w.color};">
+          <div style="font-size:22px; font-weight:800; color:#fff;">${w.title}</div>
+          <div style="font-size:13px; color:rgba(255,255,255,0.82); margin-top:4px;">★ ${w.rating} · ${w.category} · Direct Play 原画直链</div>
+          <div>
+            <span class="chip-meta">音轨 ${w.audio.length}</span>
+            <span class="chip-meta">外挂/内嵌字幕 ${w.subs.length}</span>
+            <span class="chip-meta">${w.kind === 'local' ? '本地持久化' : '进度双向同步'}</span>
+          </div>
+          <div class="detail-actions">
+            <button class="btn-play" onclick="openPlayer('${w.id}')">${w.progress > 0 ? '▶ 继续播放' : '▶ 立即播放'}</button>
+            <button class="glass-btn" onclick="showToast('已拉取服务器最新断点：' + '${w.posText}')">刷新进度</button>
+          </div>
+        </div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">分集与播放源</h2>
+          <span style="font-size:12px; color:var(--fg-muted);">${w.episodes.length} 项</span>
+        </div>
+        <div class="grouped-card">
+          ${w.episodes.map(ep => `
+            <div class="ep-row" onclick="openPlayer('${w.id}')">
+              <div>
+                <div style="font-size:14px; font-weight:600;">第 ${ep.num} 集 · ${ep.title}</div>
+                <div style="font-size:12px; color:var(--fg-muted);">时长 ${ep.dur} · ${ep.pos > 0 ? `已看 ${Math.round(ep.pos * 100)}%` : '未看'}</div>
+              </div>
+              <span style="color:var(--accent); font-size:13px; font-weight:700;">直链起播 ›</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function render() {
+      const vp = document.getElementById('viewport');
+      if (state.selectedWorkId) vp.innerHTML = renderDetail();
+      else if (state.tab === 'home') vp.innerHTML = renderHome();
+      else vp.innerHTML = renderLibrary();
+    }
+
+    function renderServers() {
+      document.getElementById('serverList').innerHTML = state.servers.map((s, idx) => `
+        <div class="source-row">
+          <div class="source-left">
+            <div class="source-icon" style="background:${s.kind === 'emby' ? '#52b54b' : '#8b5cf6'};">${s.kind === 'emby' ? 'E' : 'J'}</div>
+            <div>
+              <div class="source-name">${s.name}</div>
+              <div class="source-meta">${s.url} · ${s.ok ? '连接正常' : '连接异常'}</div>
+            </div>
+          </div>
+          <button class="glass-btn" onclick="state.servers[${idx}].enabled=!state.servers[${idx}].enabled; renderServers(); render(); showToast('${s.name} 状态已切换')">
+            ${s.enabled ? '已启用' : '已停用'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function openServerSheet() {
+      renderServers();
+      document.getElementById('serverModal').classList.add('open');
+    }
+    function closeServerSheet() {
+      document.getElementById('serverModal').classList.remove('open');
+    }
+    function setNewKind(k) {
+      state.newKind = k;
+      document.getElementById('kindEmby').classList.toggle('active', k === 'emby');
+      document.getElementById('kindJellyfin').classList.toggle('active', k === 'jellyfin');
+    }
+    function testConnection() {
+      showToast(`✓ 连接成功：${state.newKind.toUpperCase()} 10.9.x · 认证通过`);
+    }
+    function addMockServer() {
+      const name = document.getElementById('srvName').value.trim() || '新服务器';
+      const url = document.getElementById('srvUrl').value.trim() || 'https://media.local';
+      const user = document.getElementById('srvUser').value.trim() || 'user';
+      const id = `${state.newKind}-${Date.now()}`;
+      state.servers.push({ id, kind: state.newKind, name, url, ok: true, enabled: true, items: 320, user });
+      renderServers();
+      render();
+      showToast(`已接入 ${name}（Token 已存入 Keychain 模拟域）`);
+    }
+
+    function openPlayer(workId) {
+      const w = state.works.find(x => x.id === workId);
+      if (!w) return;
+      state.playingWork = w;
+      state.playingProgress = w.progress || 0.08;
+      state.audioIdx = 0;
+      state.subIdx = 0;
+      document.getElementById('playerTitle').textContent = `${w.sourceLabel} · Direct Play`;
+      document.getElementById('playerCenterTitle').textContent = w.title;
+      document.getElementById('playerStreamUrl').textContent = w.streamUrl;
+      document.getElementById('audioLabel').textContent = w.audio[0];
+      document.getElementById('subLabel').textContent = w.subs[0];
+      updatePlayerProgressUI();
+      document.getElementById('playerSim').classList.add('open');
+    }
+    function updatePlayerProgressUI() {
+      const mins = Math.round(state.playingProgress * 118);
+      document.getElementById('playerPos').textContent = `${String(mins).padStart(2, '0')}:00`;
+      document.getElementById('playerBar').style.width = `${Math.round(state.playingProgress * 100)}%`;
+    }
+    function seekSimulated() {
+      state.playingProgress = Math.min(0.95, state.playingProgress + 0.12);
+      updatePlayerProgressUI();
+      showToast('已模拟上报服务端 Sessions/Progress 断点');
+    }
+    function cycleAudio() {
+      const w = state.playingWork;
+      state.audioIdx = (state.audioIdx + 1) % w.audio.length;
+      document.getElementById('audioLabel').textContent = w.audio[state.audioIdx];
+    }
+    function cycleSub() {
+      const w = state.playingWork;
+      state.subIdx = (state.subIdx + 1) % w.subs.length;
+      document.getElementById('subLabel').textContent = w.subs[state.subIdx];
+    }
+    function closePlayer() {
+      const w = state.playingWork;
+      if (w) {
+        w.progress = state.playingProgress;
+        const mins = Math.round(w.progress * 118);
+        w.posText = `${mins}:00 / 118:00`;
+        w.subtitle = `继续播放 · ${mins}:00`;
+      }
+      document.getElementById('playerSim').classList.remove('open');
+      render();
+      if (w && w.kind !== 'local') {
+        showToast(`✓ 已向 ${w.sourceLabel} 回写播放进度`);
+      } else {
+        showToast('✓ 已保存本地断点');
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>

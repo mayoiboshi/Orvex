@@ -6,6 +6,7 @@
 
 | 任务 | 等级 | 状态 | 当前阶段 | 下一步 |
 | --- | --- | --- | --- | --- |
+| [Emby / Jellyfin 远程媒体库接入](emby-jellyfin-library/task.md) | L | 待验收 | Acceptance（阶段 1–4 均已实现） | 待用户在双端真机端到端验收后合入 `main` |
 | [仓库知识索引建设（K0—K6）](repository-knowledge-index/task.md) | M | 已完成 | Acceptance（已合入 `main`） | — |
 | [播放器字幕系统重构与增强](subtitle-system-v2/task.md) | L | 已完成 | Acceptance（真机验收通过并合入 `main`） | — |
 | [端侧离线 AI 字幕生成与翻译](ai-local-subtitles/task.md) | L | 已完成 | Acceptance（真机验收通过并合入 `main`） | 后续按需优化识别与翻译效果 |

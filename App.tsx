@@ -38,6 +38,10 @@ import {nextExplicitEpisodeIndex} from './src/media/playbackQueue';
 import {attachReferenceAccess} from './src/media/referenceAccess';
 import {AnimeMetadataSheet} from './src/metadata/AnimeMetadataSheet';
 import {MetadataProviderModal} from './src/metadata/MetadataProviderModal';
+import {MediaServerOverlays} from './src/mediaServer/MediaServerOverlays';
+import type {RemoteMediaItem} from './src/mediaServer/mediaServerTypes';
+import {isRemotePlaybackMedia} from './src/mediaServer/remotePlaybackSync';
+import {useMediaServers} from './src/mediaServer/useMediaServers';
 import {useDanmakuSettingsSummary} from './src/danmaku/danmakuBridge';
 import {DanmakuSettingsModal} from './src/danmaku/DanmakuSettingsModal';
 import {OrvexEdgeBackView} from './src/native/OrvexEdgeBackView';
@@ -158,6 +162,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     catalog.availableLibraryMedia,
   );
   const danmaku = useDanmakuSettingsSummary();
+  const mediaServers = useMediaServers();
+  const [mediaServerModalVisible, setMediaServerModalVisible] = useState(false);
+  const [selectedRemoteServerId, setSelectedRemoteServerId] = useState<string | null>(null);
+  const [selectedRemoteItem, setSelectedRemoteItem] = useState<RemoteMediaItem | null>(null);
+  const openRemoteServerInLibrary = (serverId: string) => { setSelectedRemoteServerId(serverId); setTab('library'); };
   const [danmakuModalVisible, setDanmakuModalVisible] = useState(false);
   const [exploreSearchRequest, setExploreSearchRequest] = useState<{query: string; seq: number} | null>(null);
   const syncDownloadedRef = useRef(catalog.syncManagedDownloadsFolder);
@@ -183,6 +192,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     const latest = latestFrameRef.current;
     if (
       !request || !latest || latest.type === 'ended' ||
+      isRemotePlaybackMedia(request.media) ||
       latest.sessionId !== currentSessionIdRef.current ||
       latest.mediaId !== request.media.id ||
       latest.positionMs === undefined || latest.durationMs === undefined ||
@@ -256,23 +266,28 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     if (!Number.isFinite(event.positionMs) || !Number.isFinite(event.durationMs) ||
         event.positionMs < 0 || (event.durationMs <= 0 && event.type !== 'ended')) return;
     latestFrameRef.current = event;
+    mediaServers.syncPlaybackEvent(event);
 
     const ended = event.type === 'ended';
+    const isRemote = isRemotePlaybackMedia(playbackRequest?.media) ||
+      event.mediaId?.startsWith('emby:') || event.mediaId?.startsWith('jellyfin:');
     const now = Date.now();
     const shouldPersist =
-      ended || event.type === 'paused' || now - lastPersistAtRef.current >= 5000;
-    const next = checkpointPlayback(catalog.libraryRef.current, {
-      mediaId: event.mediaId!,
-      positionMs: event.positionMs,
-      durationMs: event.durationMs,
-      updatedAtMs: now,
-      ended,
-    });
-    catalog.libraryRef.current = next;
-    if (shouldPersist) {
-      lastPersistAtRef.current = now;
-      catalog.setLibrary(next);
-      catalog.persistSnapshot(next);
+      !isRemote && (ended || event.type === 'paused' || now - lastPersistAtRef.current >= 5000);
+    if (!isRemote) {
+      const next = checkpointPlayback(catalog.libraryRef.current, {
+        mediaId: event.mediaId!,
+        positionMs: event.positionMs,
+        durationMs: event.durationMs,
+        updatedAtMs: now,
+        ended,
+      });
+      catalog.libraryRef.current = next;
+      if (shouldPersist) {
+        lastPersistAtRef.current = now;
+        catalog.setLibrary(next);
+        catalog.persistSnapshot(next);
+      }
     }
 
     const queue = playbackRequest?.queue;
@@ -317,6 +332,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
         return;
       }
       if (latest.type === 'ended' || completedSessionRef.current === latest.sessionId) return;
+      if (latest.mediaId.startsWith('emby:') || latest.mediaId.startsWith('jellyfin:')) return;
       const mediaId = latest.mediaId;
       const positionMs = latest.positionMs;
       const durationMs = latest.durationMs;
@@ -379,8 +395,12 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     }
     if (playbackRequest && playbackRequest.media.id !== media.id) {
       checkpointPlaybackBeforeSwitch();
+      if (isRemotePlaybackMedia(playbackRequest.media)) {
+        mediaServers.endPlaybackSession(playbackRequest.sessionId, latestFrameRef.current?.positionMs);
+      }
     }
-    const previous = catalog.libraryRef.current.history.find(row => row.mediaId === media.id);
+    const isRemote = isRemotePlaybackMedia(media);
+    const previous = isRemote ? undefined : catalog.libraryRef.current.history.find(row => row.mediaId === media.id);
     const resumable = previous && isContinuingPlayback(previous) ? previous : undefined;
     const validQueue = queue && queueIndex !== undefined &&
       queueIndex >= 0 && queueIndex < queue.length &&
@@ -431,6 +451,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     setMiniPlaybackFrame(null);
     setMiniTransportRequest(null);
     setActivePlayerMedia(media);
+    if (isRemote) mediaServers.beginPlaybackSession(sessionId, media, startPositionMs);
     setPlaybackRequest({
       media,
       positionMs: startPositionMs,
@@ -452,7 +473,10 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   function closePlayer() {
     catalog.referenceOpenSequence.current += 1;
     const latest = latestFrameRef.current;
-    if (latest?.type !== 'ended' && latest?.mediaId && latest.durationMs && latest.positionMs !== undefined) {
+    const activeIsRemote = isRemotePlaybackMedia(activePlayerMedia) || isRemotePlaybackMedia(playbackRequest?.media);
+    if (activeIsRemote) {
+      mediaServers.endPlaybackSession(currentSessionIdRef.current, latest?.positionMs);
+    } else if (latest?.type !== 'ended' && latest?.mediaId && latest.durationMs && latest.positionMs !== undefined) {
       const mediaId = latest.mediaId;
       const positionMs = latest.positionMs;
       const durationMs = latest.durationMs;
@@ -626,6 +650,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                                   tintColor={foreground}
                                   onImportVideo={() => {catalog.pickVideoReference();}}
                                   onImportFolder={catalog.addFolderRoot}
+                                  onManageMediaServers={() => setMediaServerModalVisible(true)}
                                 />
                               </View>
                             ),
@@ -648,6 +673,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                             tintColor={foreground}
                             onImportVideo={() => {catalog.pickVideoReference();}}
                             onImportFolder={catalog.addFolderRoot}
+                            onManageMediaServers={() => setMediaServerModalVisible(true)}
                           />
                         </View>
                       ) : null
@@ -703,6 +729,9 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   folderRoots={catalog.folderIndex.roots}
                   folderEntries={catalog.joinedFolderEntries}
                   onReauthorizeFolderRoot={catalog.reauthorizeFolderRoot}
+                  mediaServers={mediaServers.servers} mediaServerRuntimeById={mediaServers.runtimeById} remoteResumeItems={mediaServers.resumeItems}
+                  onSelectRemoteItem={setSelectedRemoteItem} onOpenRemoteServerInLibrary={openRemoteServerInLibrary}
+                  mediaServerCount={mediaServers.servers.filter(s => s.enabled).length} onOpenMediaServers={() => setMediaServerModalVisible(true)}
                   onResume={item => {
                     if (
                       activePlayerMedia?.id === item.id &&
@@ -743,6 +772,8 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   onCancelFolderScan={catalog.cancelFolderScan}
                   onScanFolderRoot={catalog.scanFolderRoot}
                   onReauthorizeFolderRoot={catalog.reauthorizeFolderRoot}
+                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client}
+                  selectedRemoteServerId={selectedRemoteServerId} onSelectRemoteServerId={setSelectedRemoteServerId} onSelectRemoteItem={setSelectedRemoteItem} onOpenMediaServers={() => setMediaServerModalVisible(true)}
                   onRemoveFolderRoot={catalog.removeFolderRoot}
                   media={catalog.availableLibraryMedia}
                   works={metadata.currentWorks}
@@ -1134,41 +1165,15 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
             />
           ) : null}
           <ErrorBoundary dark={dark} title="资料面板遇到问题" actionLabel="关闭" onRecover={() => metadata.setMetadataTarget(null)}>
-            <AnimeMetadataSheet
-              visible={metadata.metadataTarget !== null}
-              media={metadata.metadataTarget ?? []}
-              records={metadata.metadataSnapshot.state.records}
-              controller={metadata.metadataController}
-              dark={dark}
-              foreground={foreground}
-              secondary={secondary}
-              accent={accent}
-              onClose={() => metadata.setMetadataTarget(null)}
-            />
+            <AnimeMetadataSheet visible={metadata.metadataTarget !== null} media={metadata.metadataTarget ?? []} records={metadata.metadataSnapshot.state.records} controller={metadata.metadataController} dark={dark} foreground={foreground} secondary={secondary} accent={accent} onClose={() => metadata.setMetadataTarget(null)} />
           </ErrorBoundary>
           <ErrorBoundary dark={dark} title="数据源设置遇到问题" actionLabel="关闭" onRecover={() => metadata.setProviderModalVisible(false)}>
-            <MetadataProviderModal
-              visible={metadata.providerModalVisible}
-              dark={dark}
-              foreground={foreground}
-              secondary={secondary}
-              accent={accent}
-              onClose={() => metadata.setProviderModalVisible(false)}
-            />
+            <MetadataProviderModal visible={metadata.providerModalVisible} dark={dark} foreground={foreground} secondary={secondary} accent={accent} onClose={() => metadata.setProviderModalVisible(false)} />
           </ErrorBoundary>
           <ErrorBoundary dark={dark} title="弹幕设置遇到问题" actionLabel="关闭" onRecover={() => setDanmakuModalVisible(false)}>
-            <DanmakuSettingsModal
-              visible={danmakuModalVisible}
-              dark={dark}
-              foreground={foreground}
-              secondary={secondary}
-              accent={accent}
-              onClose={() => {
-                setDanmakuModalVisible(false);
-                danmaku.reload();
-              }}
-            />
+            <DanmakuSettingsModal visible={danmakuModalVisible} dark={dark} foreground={foreground} secondary={secondary} accent={accent} onClose={() => { setDanmakuModalVisible(false); danmaku.reload(); }} />
           </ErrorBoundary>
+          <MediaServerOverlays mediaServers={mediaServers} modalVisible={mediaServerModalVisible} onCloseModal={() => setMediaServerModalVisible(false)} selectedItem={selectedRemoteItem} onCloseItem={() => setSelectedRemoteItem(null)} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx)} dark={dark} foreground={foreground} secondary={secondary} accent={accent} />
         </View>
       </ThumbnailVisibilityProvider>
     </OrvexGlassSurfaceProvider>

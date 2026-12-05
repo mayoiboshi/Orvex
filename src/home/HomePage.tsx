@@ -1,5 +1,5 @@
 import React, {useMemo} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {getOrvexTheme} from '../ui/designTokens';
 import {OrvexSymbol} from '../native/OrvexSymbol';
 import {ThumbnailVisibilityItem, ThumbnailVisibilityViewport} from '../native/thumbnailVisibility';
@@ -17,6 +17,11 @@ import {homeStyles} from './homeStyles';
 import {HomeCustomizationSheet} from './HomeCustomizationSheet';
 import {projectHomeModules} from '../homepage/homeModules';
 import {useHomeModulePreferences} from '../homepage/homeModulePreferences';
+import type {
+  MediaServerConfig,
+  MediaServerRuntimeState,
+  RemoteMediaItem,
+} from '../mediaServer/mediaServerTypes';
 
 export function homePlaybackCaption(name: string, positionMs: number, durationMs: number): string {
   const parsed = parseAnimeFilename(name);
@@ -64,6 +69,13 @@ export type HomePageProps = {
   folderRoots?: FolderRootV1[];
   folderEntries?: FolderEntryV1[];
   onReauthorizeFolderRoot?: (root: FolderRootV1) => void;
+  mediaServerCount?: number;
+  mediaServers?: MediaServerConfig[];
+  mediaServerRuntimeById?: Record<string, MediaServerRuntimeState>;
+  remoteResumeItems?: RemoteMediaItem[];
+  onSelectRemoteItem?: (item: RemoteMediaItem) => void;
+  onOpenRemoteServerInLibrary?: (serverId: string) => void;
+  onOpenMediaServers?: () => void;
   customizeVisible?: boolean;
   onCloseCustomize?: () => void;
   modulePreferences?: ReturnType<typeof useHomeModulePreferences>;
@@ -103,6 +115,13 @@ function HomePageContent({
   folderRoots = [],
   folderEntries = [],
   onReauthorizeFolderRoot,
+  mediaServerCount = 0,
+  mediaServers = [],
+  mediaServerRuntimeById = {},
+  remoteResumeItems = [],
+  onSelectRemoteItem,
+  onOpenRemoteServerInLibrary,
+  onOpenMediaServers,
   customizeVisible = false,
   onCloseCustomize = () => {},
   preferences,
@@ -202,6 +221,82 @@ function HomePageContent({
           </ThumbnailVisibilityViewport>
         ) : null}
       </ThumbnailVisibilityViewport>
+
+      {showContinue && remoteResumeItems.length > 0 ? (
+        <View testID="home-remote-continue-section">
+          <SectionHeading
+            title="远程服务器续播"
+            action="媒体库  ›"
+            compactHome
+            foreground={foreground}
+            secondary={secondary}
+            accent={accent}
+            onAction={() => {
+              const firstServerId = remoteResumeItems[0]?.serverId;
+              if (firstServerId && onOpenRemoteServerInLibrary) onOpenRemoteServerInLibrary(firstServerId);
+              else onOpenLibrary();
+            }}
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            testID="home-remote-continue-cards"
+            style={[homeStyles.continueViewport, wide && homeStyles.continueViewportWide]}
+            contentContainerStyle={[homeStyles.continueRailContent, wide && homeStyles.continueRailContentWide]}
+          >
+            {remoteResumeItems.map(item => {
+              const itemPct =
+                item.durationMs > 0 && item.positionMs > 0
+                  ? Math.max(0, Math.min(100, Math.round((item.positionMs / item.durationMs) * 100)))
+                  : 0;
+              const coverUri = item.backdropUrl ?? item.posterUrl;
+              const remaining =
+                item.durationMs > 0
+                  ? `还剩 ${formatTime(Math.max(0, item.durationMs - item.positionMs))}`
+                  : '';
+              const caption = [
+                item.episodeNumber !== undefined ? `第 ${item.episodeNumber} 集` : item.serverName,
+                remaining,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              return (
+                <Pressable
+                  key={item.compositeId}
+                  accessibilityRole="button"
+                  accessibilityLabel={`继续播放远程作品 ${item.seriesName || item.name}`}
+                  onPress={() => onSelectRemoteItem?.(item)}
+                  style={[homeStyles.resumeCard, {width: continueCardWidth}]}
+                >
+                  <View style={[homeStyles.resumeArtwork, homeStyles.remoteArtworkBg]}>
+                    {coverUri ? (
+                      <Image source={{uri: coverUri}} style={homeStyles.remoteArtworkImg} />
+                    ) : null}
+                    <View style={homeStyles.posterBadge}>
+                      <Text style={homeStyles.posterBadgeText}>
+                        {item.kind === 'emby' ? 'Emby' : 'Jellyfin'}
+                      </Text>
+                    </View>
+                    {itemPct > 0 ? (
+                      <View style={homeStyles.resumeThumbProgress}>
+                        <View style={[homeStyles.resumeThumbProgressFill, {width: `${itemPct}%`}]} />
+                      </View>
+                    ) : null}
+                  </View>
+                  <View style={homeStyles.resumeCopy}>
+                    <Text numberOfLines={1} style={[homeStyles.resumeTitle, {color: foreground}]}>
+                      {item.seriesName || item.name}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.bodyText, {color: secondary}]}>
+                      {caption}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {preferences.error ? <View accessibilityRole="alert"><Text style={[styles.bodyText, {color: secondary}]}>{preferences.error}</Text></View> : null}
       {sections.filter(section => section.module.visible).map(({module, items: recentWorks, total}) => (
@@ -359,6 +454,120 @@ function HomePageContent({
             </View>
           </Pressable>
         )}
+        {mediaServers.map(server => {
+          const runtime = mediaServerRuntimeById[server.id];
+          const unauthorized = runtime?.status === 'unauthorized';
+          const offline = runtime?.status === 'offline';
+          const statusSub = !server.enabled
+            ? '已停用'
+            : runtime?.status === 'syncing'
+              ? '正在同步媒体库…'
+              : unauthorized
+                ? '认证已失效 · 点击重连'
+                : offline
+                  ? runtime.error || '服务器离线'
+                  : `在线 · ${server.kind === 'emby' ? 'Emby' : 'Jellyfin'}`;
+          const rightText = !server.enabled
+            ? '已停用'
+            : unauthorized
+              ? '需重新登录'
+              : offline
+                ? '离线'
+                : '浏览';
+          return (
+            <React.Fragment key={server.id}>
+              <GroupedRowDivider dark={dark} hasIcon />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`打开媒体服务器 ${server.name}`}
+                onPress={() => {
+                  if (!server.enabled || unauthorized || offline) {
+                    onOpenMediaServers?.();
+                  } else if (onOpenRemoteServerInLibrary) {
+                    onOpenRemoteServerInLibrary(server.id);
+                  } else {
+                    onOpenMediaServers?.();
+                  }
+                }}
+                style={homeStyles.sourceRow}
+              >
+                <GroupedRowIcon
+                  symbolName="rectangle.stack"
+                  dark={dark}
+                  destructive={unauthorized || offline}
+                />
+                <View style={homeStyles.sourceCopy}>
+                  <Text numberOfLines={1} style={[homeStyles.sourceTitle, {color: foreground}]}>
+                    {server.name}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      homeStyles.sourceSubtitle,
+                      {color: unauthorized || offline ? theme.danger : secondary},
+                    ]}
+                  >
+                    {statusSub}
+                  </Text>
+                </View>
+                <View style={homeStyles.sourceRight}>
+                  <Text
+                    style={[
+                      homeStyles.sourceCount,
+                      {color: unauthorized || offline ? theme.danger : secondary},
+                    ]}
+                  >
+                    {rightText}
+                  </Text>
+                  <OrvexSymbol
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                    symbolName="chevron.right"
+                    pointSize={13}
+                    weight={2}
+                    tintHex={theme.labelTertiary}
+                    style={homeStyles.sourceChevron}
+                  />
+                </View>
+              </Pressable>
+            </React.Fragment>
+          );
+        })}
+        {onOpenMediaServers ? (
+          <>
+            <GroupedRowDivider dark={dark} hasIcon />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="管理 Emby 与 Jellyfin 媒体服务器"
+              onPress={onOpenMediaServers}
+              style={homeStyles.sourceRow}
+            >
+              <GroupedRowIcon symbolName="rectangle.stack" dark={dark} />
+              <View style={homeStyles.sourceCopy}>
+                <Text numberOfLines={1} style={[homeStyles.sourceTitle, {color: foreground}]}>
+                  Emby / Jellyfin
+                </Text>
+                <Text numberOfLines={1} style={[homeStyles.sourceSubtitle, {color: secondary}]}>
+                  {mediaServerCount > 0 ? `已接入 ${mediaServerCount} 台服务器` : '点击添加远程媒体服务器'}
+                </Text>
+              </View>
+              <View style={homeStyles.sourceRight}>
+                <Text style={[homeStyles.sourceCount, {color: secondary}]}>
+                  {mediaServerCount > 0 ? `${mediaServerCount} 台` : '未连接'}
+                </Text>
+                <OrvexSymbol
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  symbolName="chevron.right"
+                  pointSize={13}
+                  weight={2}
+                  tintHex={theme.labelTertiary}
+                  style={homeStyles.sourceChevron}
+                />
+              </View>
+            </Pressable>
+          </>
+        ) : null}
       </GroupedListV2>
       <HomeCustomizationSheet visible={customizeVisible} onClose={onCloseCustomize} modules={preferences.modules} loaded={preferences.loaded} error={preferences.error}
         onSave={preferences.update} onRetry={preferences.retry} media={media} history={history} metadataRecords={metadataRecords}

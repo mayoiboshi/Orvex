@@ -67,4 +67,6 @@ export const homeStyles = StyleSheet.create({
   sourceCount: {...orvexType.subhead},
   sourceChevron: {width: 16, height: 16},
   libraryCard: {padding: 16, borderRadius: orvexRadius.l, gap: 12},
+  remoteArtworkBg: {backgroundColor: '#1E2532'},
+  remoteArtworkImg: {width: '100%', height: '100%', resizeMode: 'cover'},
 });

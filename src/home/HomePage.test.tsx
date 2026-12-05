@@ -112,3 +112,79 @@ test('continue artwork cards use horizontal 16:9 rail with hero inline progress 
   expect((homeStyles.resumeCard as ViewStyle).flexDirection).toBeUndefined();
   expect((homeStyles.resumeArtwork as ViewStyle).aspectRatio).toBeCloseTo(16 / 9);
 });
+
+test('home renders remote resume rail and live Emby/Jellyfin source rows when servers exist', async () => {
+  const onSelectRemoteItem = jest.fn();
+  const onOpenRemoteServerInLibrary = jest.fn();
+  const onOpenMediaServers = jest.fn();
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <HomePage
+        dark={false}
+        foreground="#111"
+        secondary="#666"
+        accent="#2563EB"
+        wide={false}
+        recentCardWidth={116}
+        recentGridGap={12}
+        onOpenPlayer={jest.fn()}
+        onOpenLibrary={jest.fn()}
+        onOpenHistory={jest.fn()}
+        history={[]}
+        media={[]}
+        libraryReady
+        showContinue
+        onResume={jest.fn()}
+        onPlayMedia={jest.fn()}
+        metadataRecords={{}}
+        onOpenAnimeWork={jest.fn()}
+        onOpenMetadata={jest.fn()}
+        storageIssue=""
+        mediaServers={[
+          {id: 'emby-1', kind: 'emby', name: '客厅 Emby', baseUrl: 'http://192.168.1.2:8096', userId: 'u1', enabled: true, accessToken: 'tok'},
+          {id: 'jf-1', kind: 'jellyfin', name: '工作室 JF', baseUrl: 'https://jf.local', userId: 'u2', enabled: true, accessToken: 'tok2'},
+        ]}
+        mediaServerRuntimeById={{
+          'emby-1': {status: 'online'},
+          'jf-1': {status: 'unauthorized', error: 'Token 过期'},
+        }}
+        remoteResumeItems={[
+          {
+            compositeId: 'emby:emby-1:ep18',
+            serverId: 'emby-1',
+            kind: 'emby',
+            serverName: '客厅 Emby',
+            itemId: 'ep18',
+            itemType: 'Episode',
+            name: '一级魔法使',
+            seriesName: '葬送的芙莉莲',
+            episodeNumber: 18,
+            durationMs: 1_440_000,
+            positionMs: 600_000,
+            played: false,
+            audioStreams: [],
+            subtitleStreams: [],
+          },
+        ]}
+        onSelectRemoteItem={onSelectRemoteItem}
+        onOpenRemoteServerInLibrary={onOpenRemoteServerInLibrary}
+        onOpenMediaServers={onOpenMediaServers}
+      />,
+    );
+  });
+
+  try {
+    expect(renderer.root.findByProps({testID: 'home-remote-continue-cards'})).toBeTruthy();
+    await act(async () => {
+      renderer.root.findByProps({accessibilityLabel: '继续播放远程作品 葬送的芙莉莲'}).props.onPress();
+      renderer.root.findByProps({accessibilityLabel: '打开媒体服务器 客厅 Emby'}).props.onPress();
+      renderer.root.findByProps({accessibilityLabel: '打开媒体服务器 工作室 JF'}).props.onPress();
+    });
+    expect(onSelectRemoteItem).toHaveBeenCalledTimes(1);
+    expect(onOpenRemoteServerInLibrary).toHaveBeenCalledWith('emby-1');
+    expect(onOpenMediaServers).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
