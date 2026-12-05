@@ -277,6 +277,7 @@
   NSMutableDictionary<NSNumber *, NSDictionary *> *_subtitleTrackFiles;
   BOOL _pendingSubtitleRemember;
   BOOL _pendingSubtitleRestore;
+  BOOL _pendingSubtitleOwnsSourceURL;
   NSURL *_pendingSubtitleFileURL;
   NSArray *_pendingSubtitleBaseline;
   NSString *_pendingSubtitleFileName;
@@ -645,6 +646,7 @@
 - (void)restoreRememberedSubtitleIfReady;
 - (void)aiSubtitleStateDidChange:(NSNotification *)notification;
 - (void)startAISubtitleGenerationForRequestId:(NSString *)requestId;
+- (void)startAISubtitleGenerationForRequestId:(NSString *)requestId forceRegenerate:(BOOL)forceRegenerate;
 - (void)attachGeneratedAISubtitleAtURL:(NSURL *)srtURL
                              displayName:(NSString *)displayName
                                 remember:(BOOL)remember

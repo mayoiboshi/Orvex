@@ -352,8 +352,10 @@ static NSError *OrvexAudioExtractError(NSInteger code, NSString *message)
 
   BOOL accessGranted = [videoURL startAccessingSecurityScopedResource];
   @try {
+    NSString *tempDir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"OrvexAIAudio"];
+    [NSFileManager.defaultManager createDirectoryAtPath:tempDir withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *tempName = [NSString stringWithFormat:@"orvex-ai-audio-%@.wav", NSUUID.UUID.UUIDString.lowercaseString];
-    NSURL *wavURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:tempName]];
+    NSURL *wavURL = [NSURL fileURLWithPath:[tempDir stringByAppendingPathComponent:tempName]];
     [NSFileManager.defaultManager removeItemAtURL:wavURL error:nil];
 
     NSURL *fast = [self tryExtractWithAVFoundationFromURL:videoURL

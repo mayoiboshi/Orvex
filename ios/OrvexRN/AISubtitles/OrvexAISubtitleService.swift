@@ -15,6 +15,7 @@ public final class OrvexAISubtitleService: NSObject {
   }()
 
   private let lock = NSLock()
+  private let statsQueue = DispatchQueue(label: "dev.orvex.aiSubtitles.stats", qos: .utility)
   private var activeJobId: String?
   private var cancelledJobIds: Set<String> = []
   private var stage: String = "idle"
@@ -22,9 +23,39 @@ public final class OrvexAISubtitleService: NSObject {
   private var statusMessage: String = ""
   private var lastError: String = ""
   private var lastProgressNotifyAt: CFTimeInterval = 0
+  private var cachedStatsCount: Int = 0
+  private var cachedStatsBytes: Int64 = 0
+  private var fingerprintCache: [String: (size: Int64, mtime: TimeInterval, fp: String)] = [:]
 
   private override init() {
     super.init()
+    sweepOrphanedAudioFilesAsync()
+    refreshCachedStatsAsync()
+  }
+
+  private func sweepOrphanedAudioFilesAsync() {
+    statsQueue.async {
+      let fm = FileManager.default
+      let audioDir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        .appendingPathComponent("OrvexAIAudio", isDirectory: true)
+      if let entries = try? fm.contentsOfDirectory(at: audioDir, includingPropertiesForKeys: nil, options: []) {
+        for entry in entries {
+          try? fm.removeItem(at: entry)
+        }
+      }
+      if let rootEntries = try? fm.contentsOfDirectory(
+        at: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true),
+        includingPropertiesForKeys: nil,
+        options: []
+      ) {
+        for entry in rootEntries {
+          let name = entry.lastPathComponent
+          if name.hasPrefix("orvex-ai-audio-") && name.hasSuffix(".wav") {
+            try? fm.removeItem(at: entry)
+          }
+        }
+      }
+    }
   }
 
   public func isGenerating() -> Bool {
@@ -151,6 +182,16 @@ public final class OrvexAISubtitleService: NSObject {
       return nil
     }
     let fileSize = sizeNum.int64Value
+    let modEpoch = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+    let cacheKey = mediaURL.standardizedFileURL.path
+    lock.lock()
+    if let cached = fingerprintCache[cacheKey],
+       cached.size == fileSize && abs(cached.mtime - modEpoch) < 0.001 {
+      lock.unlock()
+      return cached.fp
+    }
+    lock.unlock()
+
     var hasher = SHA256()
     var leSize = fileSize.littleEndian
     withUnsafeBytes(of: &leSize) { hasher.update(bufferPointer: $0) }
@@ -172,7 +213,14 @@ public final class OrvexAISubtitleService: NSObject {
     } else if let nameData = mediaURL.lastPathComponent.data(using: .utf8) {
       hasher.update(data: nameData)
     }
-    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    let fp = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    lock.lock()
+    if fingerprintCache.count >= 128 {
+      fingerprintCache.removeAll(keepingCapacity: true)
+    }
+    fingerprintCache[cacheKey] = (size: fileSize, mtime: modEpoch, fp: fp)
+    lock.unlock()
+    return fp
   }
 
   @objc(cachedSubtitleForMediaURL:)
@@ -205,12 +253,14 @@ public final class OrvexAISubtitleService: NSObject {
     let displayName = (obj["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? displayLabel(for: outputMode)
     let modelId = (obj["modelId"] as? String) ?? ""
     let translationModelId = (obj["translationModelId"] as? String) ?? ""
+    let sourceLang = (obj["sourceLanguage"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "auto"
     return [
       "url": fileURL,
       "displayName": displayName,
       "outputMode": outputMode,
       "modelId": modelId,
       "translationModelId": translationModelId,
+      "sourceLanguage": sourceLang,
       "fingerprint": fp,
     ]
   }
@@ -252,57 +302,89 @@ public final class OrvexAISubtitleService: NSObject {
       }
     }
     if removed {
-      notifyJobStateChanged(force: true)
+      refreshCachedStatsAsync(notify: true)
     }
     return removed
   }
 
-  @objc(cachedSubtitleStatsDictionary)
-  public func cachedSubtitleStatsDictionary() -> [String: Any] {
-    guard let dir = outputSubtitleDirectoryURL() else {
-      return ["count": 0, "bytes": Int64(0)]
-    }
-    let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
-    guard let entries = try? FileManager.default.contentsOfDirectory(
-      at: dir,
-      includingPropertiesForKeys: Array(keys),
-      options: [.skipsHiddenFiles]
-    ) else {
-      return ["count": 0, "bytes": Int64(0)]
-    }
+  private func computeCachedSubtitleStats() -> (count: Int, bytes: Int64) {
     var count = 0
     var totalBytes: Int64 = 0
-    for entry in entries {
-      let ext = entry.pathExtension.lowercased()
-      guard ext == "srt" || ext == "json" else { continue }
-      guard let vals = try? entry.resourceValues(forKeys: keys),
-            vals.isRegularFile == true else { continue }
-      if ext == "srt" {
-        count += 1
-      }
-      if let fileSize = vals.fileSize {
-        totalBytes += Int64(fileSize)
+    if let dir = outputSubtitleDirectoryURL() {
+      let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+      if let entries = try? FileManager.default.contentsOfDirectory(
+        at: dir,
+        includingPropertiesForKeys: Array(keys),
+        options: [.skipsHiddenFiles]
+      ) {
+        for entry in entries {
+          let ext = entry.pathExtension.lowercased()
+          guard ext == "srt" || ext == "json" else { continue }
+          guard let vals = try? entry.resourceValues(forKeys: keys),
+                vals.isRegularFile == true else { continue }
+          if ext == "srt" {
+            count += 1
+          }
+          if let fileSize = vals.fileSize {
+            totalBytes += Int64(fileSize)
+          }
+        }
       }
     }
+    let memStats = OrvexAISubtitleMemoryBridge.aiSubtitleMemoryStats()
+    let memCount = memStats["count"]?.intValue ?? 0
+    let memBytes = memStats["bytes"]?.int64Value ?? 0
+    if count == 0 && memCount > 0 {
+      count = memCount
+    }
+    totalBytes += memBytes
+    return (count: count, bytes: totalBytes)
+  }
+
+  private func refreshCachedStatsAsync(notify: Bool = false) {
+    statsQueue.async { [weak self] in
+      guard let self else { return }
+      let stats = self.computeCachedSubtitleStats()
+      self.lock.lock()
+      self.cachedStatsCount = stats.count
+      self.cachedStatsBytes = stats.bytes
+      self.lock.unlock()
+      if notify {
+        self.notifyJobStateChanged(force: true)
+      }
+    }
+  }
+
+  @objc(cachedSubtitleStatsDictionary)
+  public func cachedSubtitleStatsDictionary() -> [String: Any] {
+    lock.lock()
+    let count = cachedStatsCount
+    let totalBytes = cachedStatsBytes
+    lock.unlock()
     return ["count": count, "bytes": totalBytes]
   }
 
   @objc(clearAllCachedSubtitles)
   public func clearAllCachedSubtitles() {
-    guard let dir = outputSubtitleDirectoryURL(),
-          let entries = try? FileManager.default.contentsOfDirectory(
-            at: dir,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-          ) else {
-      return
-    }
-    for entry in entries {
-      let ext = entry.pathExtension.lowercased()
-      if ext == "srt" || ext == "json" {
-        try? FileManager.default.removeItem(at: entry)
+    if let dir = outputSubtitleDirectoryURL(),
+       let entries = try? FileManager.default.contentsOfDirectory(
+         at: dir,
+         includingPropertiesForKeys: nil,
+         options: [.skipsHiddenFiles]
+       ) {
+      for entry in entries {
+        let ext = entry.pathExtension.lowercased()
+        if ext == "srt" || ext == "json" {
+          try? FileManager.default.removeItem(at: entry)
+        }
       }
     }
+    _ = OrvexAISubtitleMemoryBridge.clearAISubtitleMemoryRecords()
+    let stats = computeCachedSubtitleStats()
+    lock.lock()
+    cachedStatsCount = stats.count
+    cachedStatsBytes = stats.bytes
+    lock.unlock()
     notifyJobStateChanged(force: true)
   }
 
@@ -374,30 +456,6 @@ public final class OrvexAISubtitleService: NSObject {
         return
       }
 
-      // 1b. Prepare selected offline LLM translation model when requested (or allow fallback to Apple Translation).
-      var localTranslationModelURL: URL?
-      var prepWarning: String?
-      if chosenOutputMode != "original" && chosenTranslationModelId != OrvexAIModelManager.appleTranslationModelId {
-        let transModelResult = modelManager.ensureTranslationModel(chosenTranslationModelId, isCancelled: checkCancelled) { frac, msg in
-          self.updateJobState(jobId: jobId, stage: "preparing", progress: frac, message: msg)
-        }
-        switch transModelResult {
-        case .success(let url):
-          localTranslationModelURL = url
-        case .failure(let err):
-          if checkCancelled() {
-            finishOnMain(nil, nil, nil, "已取消生成")
-            return
-          }
-          prepWarning = "离线翻译模型准备未完成（\(err.localizedDescription)），已回退系统翻译"
-        }
-      }
-
-      if checkCancelled() {
-        finishOnMain(nil, nil, nil, "已取消生成")
-        return
-      }
-
       // 2. Extract 16kHz mono WAV.
       self.updateJobState(jobId: jobId, stage: "extracting", progress: 0.0, message: "正在提取音频轨…", forceNotify: true)
       do {
@@ -446,6 +504,10 @@ public final class OrvexAISubtitleService: NSObject {
         return
       }
 
+      // Reclaim extracted WAV immediately once transcription completes.
+      try? FileManager.default.removeItem(at: validWavURL)
+      wavURL = nil
+
       if segments.isEmpty {
         finishOnMain(nil, nil, nil, "未检测到可识别的对话语音")
         return
@@ -456,11 +518,34 @@ public final class OrvexAISubtitleService: NSObject {
         return
       }
 
-      // 4. Offline translation: local LLM (with 3-line context) -> Apple system fallback -> original SRT.
+      // 4. Prepare offline translation model only if non-Chinese translation is actually needed.
       var effectiveOutputMode = chosenOutputMode
-      var warningMessage: String? = prepWarning
+      var warningMessage: String?
       let effectiveSourceLang = chosenLanguage == "auto" ? (detectedLang as String?) : chosenLanguage
       let normalizedSource = OrvexAITranslator.normalizeLanguageIdentifier(effectiveSourceLang)
+
+      var localTranslationModelURL: URL?
+      if effectiveOutputMode != "original" && !normalizedSource.hasPrefix("zh") &&
+         chosenTranslationModelId != OrvexAIModelManager.appleTranslationModelId {
+        let transModelResult = modelManager.ensureTranslationModel(chosenTranslationModelId, isCancelled: checkCancelled) { frac, msg in
+          self.updateJobState(jobId: jobId, stage: "preparing", progress: frac, message: msg)
+        }
+        switch transModelResult {
+        case .success(let url):
+          localTranslationModelURL = url
+        case .failure(let err):
+          if checkCancelled() {
+            finishOnMain(nil, nil, nil, "已取消生成")
+            return
+          }
+          warningMessage = "离线翻译模型准备未完成（\(err.localizedDescription)），已回退系统翻译"
+        }
+      }
+
+      if checkCancelled() {
+        finishOnMain(nil, nil, nil, "已取消生成")
+        return
+      }
 
       if effectiveOutputMode != "original" && !normalizedSource.hasPrefix("zh") {
         var llmTranslated = false
@@ -514,6 +599,10 @@ public final class OrvexAISubtitleService: NSObject {
       }
 
       // 5. Write SRT file for persistent AI cache + SubtitleMemory + VLC attachment.
+      if checkCancelled() {
+        finishOnMain(nil, nil, nil, "已取消生成")
+        return
+      }
       self.updateJobState(jobId: jobId, stage: "saving", progress: 1.0, message: "正在保存并挂载字幕…", forceNotify: true)
       let srtText = OrvexAISubtitleFormatting.formatSRT(from: segments, outputMode: effectiveOutputMode)
       guard !srtText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -528,6 +617,10 @@ public final class OrvexAISubtitleService: NSObject {
         : "\(UUID().uuidString.lowercased()).srt"
       let fileURL = dir.appendingPathComponent(fileName, isDirectory: false)
       do {
+        if checkCancelled() {
+          finishOnMain(nil, nil, nil, "已取消生成")
+          return
+        }
         try srtText.write(to: fileURL, atomically: true, encoding: .utf8)
         var resURL = fileURL
         var values = URLResourceValues()
@@ -552,22 +645,23 @@ public final class OrvexAISubtitleService: NSObject {
             "sourceLanguage": normalizedSource,
             "updatedAt": Date().timeIntervalSince1970,
           ]
-          if let metaData = try? JSONSerialization.data(withJSONObject: metaPayload, options: [.sortedKeys]) {
-            try? metaData.write(to: metaURL, options: [.atomic])
-            var metaResURL = metaURL
-            try? metaResURL.setResourceValues(values)
-            if let oldFile = priorFileName,
-               !oldFile.isEmpty,
-               oldFile != fileName,
-               oldFile == (oldFile as NSString).lastPathComponent,
-               !oldFile.contains("/"),
-               !oldFile.contains("\\") {
-              try? FileManager.default.removeItem(at: dir.appendingPathComponent(oldFile, isDirectory: false))
-            }
+          let metaData = try JSONSerialization.data(withJSONObject: metaPayload, options: [.sortedKeys])
+          try metaData.write(to: metaURL, options: [.atomic])
+          var metaResURL = metaURL
+          try? metaResURL.setResourceValues(values)
+          if let oldFile = priorFileName,
+             !oldFile.isEmpty,
+             oldFile != fileName,
+             oldFile == (oldFile as NSString).lastPathComponent,
+             !oldFile.contains("/"),
+             !oldFile.contains("\\") {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(oldFile, isDirectory: false))
           }
         }
+        self.refreshCachedStatsAsync(notify: false)
         finishOnMain(fileURL, label, warningMessage, nil)
       } catch {
+        try? FileManager.default.removeItem(at: fileURL)
         finishOnMain(nil, nil, nil, "写入字幕失败：\(error.localizedDescription)")
       }
     }

@@ -130,6 +130,17 @@ public final class OrvexAITranslator: NSObject {
         let total = max(1, segments.count)
         var offset = 0
 
+        let cancelWatcher = Task.detached(priority: .utility) {
+          while !Task.isCancelled {
+            if isCancelled() {
+              session.cancel()
+              return
+            }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+          }
+        }
+        defer { cancelWatcher.cancel() }
+
         while offset < segments.count {
           if isCancelled() {
             session.cancel()
@@ -152,6 +163,15 @@ public final class OrvexAITranslator: NSObject {
           }
 
           let responses = try await session.translations(from: requests)
+          if isCancelled() {
+            session.cancel()
+            finalResult = .failure(NSError(
+              domain: NSCocoaErrorDomain,
+              code: NSUserCancelledError,
+              userInfo: [NSLocalizedDescriptionKey: "已取消生成"]
+            ))
+            return
+          }
           for response in responses {
             if let idStr = response.clientIdentifier,
                let idx = Int(idStr),
@@ -165,6 +185,15 @@ public final class OrvexAITranslator: NSObject {
           progress(min(1.0, Double(offset) / Double(total)))
         }
 
+        if isCancelled() {
+          session.cancel()
+          finalResult = .failure(NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSUserCancelledError,
+            userInfo: [NSLocalizedDescriptionKey: "已取消生成"]
+          ))
+          return
+        }
         finalResult = .success(segments)
       } catch {
         finalResult = .failure(error)

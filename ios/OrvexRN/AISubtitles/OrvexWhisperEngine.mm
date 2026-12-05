@@ -218,6 +218,7 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
     return chunks;
   }
 
+  bool vadEvaluated = false;
   if (vadModelPath.length > 0 && [NSFileManager.defaultManager isReadableFileAtPath:vadModelPath]) {
     struct whisper_vad_context_params vadCtxParams = whisper_vad_default_context_params();
     vadCtxParams.n_threads = nThreads;
@@ -236,6 +237,7 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
       OrvexWhisperVadSegmentsGuard segsGuard;
       segsGuard.segments = whisper_vad_segments_from_samples(vadGuard.vctx, vp, pcm.data(), (int)total);
       if (segsGuard.segments) {
+        vadEvaluated = true;
         const int nVad = whisper_vad_segments_n_segments(segsGuard.segments);
         std::vector<std::pair<size_t, size_t>> intervals;
         intervals.reserve((size_t)std::max(0, nVad));
@@ -262,7 +264,9 @@ static std::vector<OrvexSpeechChunk> BuildSpeechChunks(const std::vector<float> 
     }
   }
 
-  if (chunks.empty()) {
+  // Only fall back to full-window chunking when VAD was unavailable or failed.
+  // A clean zero-segment VAD result indicates no speech and remains empty.
+  if (!vadEvaluated && chunks.empty()) {
     AppendBoundedSpeechInterval(chunks, 0, total);
   }
   return chunks;

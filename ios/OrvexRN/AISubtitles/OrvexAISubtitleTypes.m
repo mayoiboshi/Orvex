@@ -1,4 +1,8 @@
 #import "OrvexAISubtitleTypes.h"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-function"
+#import "../OrvexSubtitleMemory.h"
+#pragma clang diagnostic pop
 
 @implementation OrvexAISubtitleSegment
 
@@ -212,6 +216,20 @@
      body];
   }
   return srt;
+}
+
+@end
+
+@implementation OrvexAISubtitleMemoryBridge
+
++ (NSInteger)clearAISubtitleMemoryRecords
+{
+  return OrvexSubtitleMemoryClearRoute(@"ai");
+}
+
++ (NSDictionary<NSString *, NSNumber *> *)aiSubtitleMemoryStats
+{
+  return OrvexSubtitleMemoryRouteStats(@"ai");
 }
 
 @end

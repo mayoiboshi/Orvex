@@ -1,4 +1,61 @@
 #import "RCTOrvexVLCPlayer+Private.h"
+#import <objc/runtime.h>
+
+@interface OrvexSubtitleRowsTableAdapter : NSObject <UITableViewDataSource, UITableViewDelegate>
+@property (nonatomic, copy) NSArray<NSDictionary *> *rows;
+@property (nonatomic, copy) void (^configureButton)(UIButton *button, NSDictionary *row);
+@property (nonatomic, copy) void (^onSelectRow)(NSDictionary *row);
+@end
+
+@implementation OrvexSubtitleRowsTableAdapter
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
+{
+  (void)tableView;
+  (void)section;
+  return (NSInteger)_rows.count;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+  (void)tableView;
+  NSDictionary *row = _rows[(NSUInteger)indexPath.row];
+  if (row[@"candidate"]) return 78.0;
+  if (row[@"onlineItem"]) return 74.0;
+  return 50.0;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+  static NSString *const kReuseId = @"OrvexSubtitleRowCell";
+  UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kReuseId];
+  UIButton *button = nil;
+  if (!cell) {
+    cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:kReuseId];
+    cell.backgroundColor = UIColor.clearColor;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.tag = 9001;
+    button.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [cell.contentView addSubview:button];
+  } else {
+    button = (UIButton *)[cell.contentView viewWithTag:9001];
+  }
+  NSDictionary *row = _rows[(NSUInteger)indexPath.row];
+  CGFloat itemHeight = row[@"candidate"] ? 78 : (row[@"onlineItem"] ? 74 : 50);
+  button.frame = CGRectMake(4, 0, MAX(0, CGRectGetWidth(tableView.bounds) - 24), itemHeight - 2);
+  [button removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
+  if (self.configureButton) {
+    self.configureButton(button, row);
+  }
+  [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+    (void)action;
+    if (self.onSelectRow) self.onSelectRow(row);
+  }] forControlEvents:UIControlEventTouchUpInside];
+  return cell;
+}
+
+@end
 
 @implementation RCTOrvexVLCPlayer (SubtitlePanel)
 
@@ -69,9 +126,6 @@
     [self refreshEmbeddedSubtitleInventory];
   }
   [self renderSubtitlePanel];
-  if ([page isEqualToString:@"online"] && !_onlineSubtitleSearched && !_onlineSubtitleSearching) {
-    [self searchOnlineSubtitlesWithQuery:nil];
-  }
   if (openingPopover && !UIAccessibilityIsReduceMotionEnabled()) {
     _controlPopoverGlass.alpha = 0;
     _controlPopoverGlass.transform = CGAffineTransformMakeScale(0.96, 0.96);
@@ -156,12 +210,17 @@
     if (_onlineSubtitleStatus.length > 0) {
       [rows addObject:@{@"title":_onlineSubtitleStatus, @"info":@YES}];
     }
+    NSString *tokenStatus = OrvexOnlineSubtitleReadAssrtToken().length > 0 ? @"已配置" : @"未配置";
+    [rows addObject:@{
+      @"title":[NSString stringWithFormat:@"来源：迅雷公开字幕库（ASSRT %@）", tokenStatus],
+      @"info":@YES,
+    }];
     [rows addObject:@{
       @"title":[NSString stringWithFormat:@"关键词：%@", effectiveQuery.length > 0 ? effectiveQuery : @"未识别（点击输入）"],
       @"action":@"onlineEditQuery",
     }];
     [rows addObject:@{
-      @"title":_onlineSubtitleSearching ? @"正在搜索…" : @"重新搜索",
+      @"title":_onlineSubtitleSearching ? @"正在搜索…" : (_onlineSubtitleSearched ? @"重新搜索" : @"开始搜索"),
       @"action":@"onlineSearch",
       @"disabled":@(_onlineSubtitleSearching || _onlineSubtitleDownloading),
     }];
@@ -802,41 +861,7 @@
 {
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   __block CGFloat rowY = 0;
-  [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
-    CGFloat itemHeight = row[@"candidate"] ? 78 : 50;
-    if (row[@"onlineItem"]) itemHeight = 74;
-    CGRect frame = CGRectMake(4, rowY, width - 24, itemHeight - 2);
-    rowY += itemHeight;
-    if ([row[@"action"] isEqualToString:@"smart"]) {
-      UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(frame.origin.x + 12, frame.origin.y, frame.size.width - 76, 48)];
-      label.text = @"智能匹配";
-      label.textColor = OrvexSubtitleForeground(NO);
-      label.font = [UIFont systemFontOfSize:15];
-      [scroll addSubview:label];
-      UISwitch *toggle = [UISwitch new];
-      toggle.frame = CGRectMake(width - 88, frame.origin.y + 8, 51, 31);
-      toggle.on = self->_subtitleSmartMatching;
-      toggle.accessibilityLabel = @"智能匹配";
-      toggle.accessibilityIdentifier = @"subtitle-child-smart";
-      [toggle addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-        RCTOrvexVLCPlayer *owner = weakSelf;
-        if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
-        owner->_subtitleSmartMatching = [(UISwitch *)action.sender isOn];
-        if (owner->_subtitleSmartMatching) [owner scanSubtitleDirectory];
-        else {
-          [owner invalidateSubtitleDirectoryContext:YES];
-          owner->_subtitleDirectoryToken = nil;
-          owner->_subtitleIntentRevision += 1;
-          if (owner->_pendingSubtitleCandidate.length) [owner cancelPendingExternalSubtitlePicker];
-          owner->_subtitleDirectoryStatus = @"智能匹配已关闭";
-          [owner renderSubtitlePanel];
-        }
-      }] forControlEvents:UIControlEventValueChanged];
-      [scroll addSubview:toggle];
-      return;
-    }
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.frame = frame;
+  void (^applyRowPresentation)(UIButton *, NSDictionary *) = ^(UIButton *button, NSDictionary *row) {
     NSString *label = row[@"title"];
     NSString *prefix = [row[@"selected"] boolValue] ? @"✓  " : @"";
     [button setTitle:[NSString stringWithFormat:@"%@%@%@", prefix, label, row[@"page"] ? @"  ›" : @""] forState:UIControlStateNormal];
@@ -844,6 +869,7 @@
     button.titleLabel.font = [UIFont systemFontOfSize:15];
     button.titleLabel.numberOfLines = 2;
     button.titleLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    button.configuration = nil;
     [button setTitleColor:([row[@"destructive"] boolValue] ? UIColor.systemRedColor : OrvexSubtitleForeground(NO)) forState:UIControlStateNormal];
     if ([row[@"destructive"] boolValue]) [button setTitleColor:UIColor.tertiaryLabelColor forState:UIControlStateDisabled];
     button.accessibilityIdentifier = [@"subtitle-child-" stringByAppendingString:row[@"onlineItem"] ? ([@"online-" stringByAppendingString:row[@"onlineItem"][@"id"] ?: @"item"]) : (row[@"track"] ? [NSString stringWithFormat:@"track-%@", row[@"track"]] : (row[@"candidate"] ?: row[@"action"] ?: row[@"page"] ?: @"info"))];
@@ -877,9 +903,11 @@
       button.titleLabel.numberOfLines = 2;
     }
     button.accessibilityLabel = row[@"candidate"] ? [NSString stringWithFormat:@"%@%@，%@", [row[@"recommended"] boolValue] ? @"推荐，" : @"", label, row[@"reason"]] : label;
-    button.accessibilityTraits |= [row[@"selected"] boolValue] ? UIAccessibilityTraitSelected : 0;
+    button.accessibilityTraits = UIAccessibilityTraitButton | ([row[@"selected"] boolValue] ? UIAccessibilityTraitSelected : 0);
     button.enabled = ![row[@"info"] boolValue] && ![row[@"disabled"] boolValue];
-    [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+  };
+
+  void (^handleRowAction)(NSDictionary *) = ^(NSDictionary *row) {
       RCTOrvexVLCPlayer *owner = weakSelf;
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
       if (row[@"track"]) {
@@ -949,7 +977,7 @@
         [OrvexAISubtitleBridge updatePreferencesModelId:nil translationModelId:nil outputMode:nextMode sourceLanguage:nil mirrorSource:nil];
         [owner renderSubtitlePanel];
       } else if ([row[@"action"] isEqualToString:@"aiGenerate"]) {
-        [owner startAISubtitleGenerationForRequestId:nil];
+        [owner startAISubtitleGenerationForRequestId:nil forceRegenerate:(cachedAIURL != nil)];
       } else if ([row[@"action"] isEqualToString:@"aiCancel"]) {
         [OrvexAISubtitleBridge cancelCurrentGeneration];
       } else if ([row[@"action"] isEqualToString:@"aiAttachCached"]) {
@@ -1028,6 +1056,121 @@
       } else if (row[@"candidate"]) {
         [owner loadDirectorySubtitle:row[@"candidate"] automatic:NO];
       }
+  };
+
+  if (rows.count > 24) {
+    NSUInteger firstCandidateIdx = [rows indexOfObjectPassingTest:^BOOL(NSDictionary *obj, NSUInteger idx, BOOL *stop) {
+      (void)idx;
+      (void)stop;
+      return obj[@"candidate"] != nil;
+    }];
+    if (firstCandidateIdx != NSNotFound) {
+      NSArray<NSDictionary *> *headerRows = [rows subarrayWithRange:NSMakeRange(0, firstCandidateIdx)];
+      NSArray<NSDictionary *> *listRows = [rows subarrayWithRange:NSMakeRange(firstCandidateIdx, rows.count - firstCandidateIdx)];
+      [headerRows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
+        (void)index;
+        (void)stop;
+        CGFloat itemHeight = row[@"candidate"] ? 78 : 50;
+        if (row[@"onlineItem"]) itemHeight = 74;
+        CGRect frame = CGRectMake(4, rowY, width - 24, itemHeight - 2);
+        rowY += itemHeight;
+        if ([row[@"action"] isEqualToString:@"smart"]) {
+          UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(frame.origin.x + 12, frame.origin.y, frame.size.width - 76, 48)];
+          label.text = @"智能匹配";
+          label.textColor = OrvexSubtitleForeground(NO);
+          label.font = [UIFont systemFontOfSize:15];
+          [scroll addSubview:label];
+          UISwitch *toggle = [UISwitch new];
+          toggle.frame = CGRectMake(width - 88, frame.origin.y + 8, 51, 31);
+          toggle.on = self->_subtitleSmartMatching;
+          toggle.accessibilityLabel = @"智能匹配";
+          toggle.accessibilityIdentifier = @"subtitle-child-smart";
+          [toggle addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+            RCTOrvexVLCPlayer *owner = weakSelf;
+            if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+            owner->_subtitleSmartMatching = [(UISwitch *)action.sender isOn];
+            if (owner->_subtitleSmartMatching) [owner scanSubtitleDirectory];
+            else {
+              [owner invalidateSubtitleDirectoryContext:YES];
+              owner->_subtitleDirectoryToken = nil;
+              owner->_subtitleIntentRevision += 1;
+              if (owner->_pendingSubtitleCandidate.length) [owner cancelPendingExternalSubtitlePicker];
+              owner->_subtitleDirectoryStatus = @"智能匹配已关闭";
+              [owner renderSubtitlePanel];
+            }
+          }] forControlEvents:UIControlEventValueChanged];
+          [scroll addSubview:toggle];
+          return;
+        }
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.frame = frame;
+        applyRowPresentation(button, row);
+        [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+          (void)action;
+          handleRowAction(row);
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [scroll addSubview:button];
+      }];
+      CGFloat tableHeight = MAX(140.0, CGRectGetHeight(scroll.bounds) - rowY);
+      UITableView *table = [[UITableView alloc] initWithFrame:CGRectMake(0, rowY, CGRectGetWidth(scroll.bounds), tableHeight)
+                                                      style:UITableViewStylePlain];
+      table.tag = 202;
+      table.backgroundColor = UIColor.clearColor;
+      table.separatorStyle = UITableViewCellSeparatorStyleNone;
+      table.showsVerticalScrollIndicator = YES;
+      table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+      OrvexSubtitleRowsTableAdapter *adapter = [OrvexSubtitleRowsTableAdapter new];
+      adapter.rows = listRows;
+      adapter.configureButton = applyRowPresentation;
+      adapter.onSelectRow = handleRowAction;
+      objc_setAssociatedObject(table, "orvexSubtitleTableAdapter", adapter, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      table.dataSource = adapter;
+      table.delegate = adapter;
+      [scroll addSubview:table];
+      scroll.contentSize = CGSizeMake(CGRectGetWidth(scroll.bounds), rowY + tableHeight);
+      return;
+    }
+  }
+
+  [rows enumerateObjectsUsingBlock:^(NSDictionary *row, NSUInteger index, BOOL *stop) {
+    CGFloat itemHeight = row[@"candidate"] ? 78 : 50;
+    if (row[@"onlineItem"]) itemHeight = 74;
+    CGRect frame = CGRectMake(4, rowY, width - 24, itemHeight - 2);
+    rowY += itemHeight;
+    if ([row[@"action"] isEqualToString:@"smart"]) {
+      UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(frame.origin.x + 12, frame.origin.y, frame.size.width - 76, 48)];
+      label.text = @"智能匹配";
+      label.textColor = OrvexSubtitleForeground(NO);
+      label.font = [UIFont systemFontOfSize:15];
+      [scroll addSubview:label];
+      UISwitch *toggle = [UISwitch new];
+      toggle.frame = CGRectMake(width - 88, frame.origin.y + 8, 51, 31);
+      toggle.on = self->_subtitleSmartMatching;
+      toggle.accessibilityLabel = @"智能匹配";
+      toggle.accessibilityIdentifier = @"subtitle-child-smart";
+      [toggle addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        RCTOrvexVLCPlayer *owner = weakSelf;
+        if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+        owner->_subtitleSmartMatching = [(UISwitch *)action.sender isOn];
+        if (owner->_subtitleSmartMatching) [owner scanSubtitleDirectory];
+        else {
+          [owner invalidateSubtitleDirectoryContext:YES];
+          owner->_subtitleDirectoryToken = nil;
+          owner->_subtitleIntentRevision += 1;
+          if (owner->_pendingSubtitleCandidate.length) [owner cancelPendingExternalSubtitlePicker];
+          owner->_subtitleDirectoryStatus = @"智能匹配已关闭";
+          [owner renderSubtitlePanel];
+        }
+      }] forControlEvents:UIControlEventValueChanged];
+      [scroll addSubview:toggle];
+      return;
+    }
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.frame = frame;
+    applyRowPresentation(button, row);
+    [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+      (void)action;
+      handleRowAction(row);
     }] forControlEvents:UIControlEventTouchUpInside];
     [scroll addSubview:button];
   }];
