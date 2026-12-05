@@ -2,11 +2,11 @@
 
 - 等级及依据：M（沿用 Orvex Glass V2 现有架构与分层规范，跨模块收敛圆角、字阶、语义色板与弹窗样式；不改信息架构与原生玻璃分层；若需改造导航结构或新增原生玻璃组件则升级为 L 并走双关卡）
 - 状态：开发中
-- 当前阶段：Implementation（B0 已完成，待真机覆盖安装与确认后进入 B1）
+- 当前阶段：Implementation（B1 已完成，待真机覆盖安装与确认后进入 B2）
 - 工作树/分支/基线：`/Users/wanzhenyu/AntiGravityProjects/orvex_rn-ui-unification` / `chores/ui-token-unification`（基于 `main` `9e0ed72`）
 - 负责人及并发占用：主智能体；与 `feature/emby-jellyfin-library` 主工作区通过独立 worktree 隔离
 - 阻碍：无
-- 下一步：完成 B0 验证、提交并覆盖安装至真机；确认后进入 B1（`src/ui/styles.ts` 与媒体组件迁移）
+- 下一步：完成 B1 提交与真机覆盖安装；确认后进入 B2（`SheetChrome` 原语与 8 个 `pageSheet` 弹窗统一）
 
 ## 需求与验收标准
 
@@ -31,7 +31,7 @@
 ## 分阶段实施计划
 
 - [x] **B0**：补全 `designTokens.ts`、`designTokens.test.ts` 与 `DESIGN_SYSTEM.md`（`make check` 106/584 通过）
-- [ ] **B1**：迁移 `src/ui/styles.ts`、`mediaComponents.tsx`、`MediaRow.tsx`、`LibraryWorkArtwork.tsx`
+- [x] **B1**：迁移 `src/ui/styles.ts`、`mediaComponents.tsx`、`MediaRow.tsx`、`LibraryWorkArtwork.tsx`（`styles.ts` 硬编码圆角/字号归零，仅保留视频纯黑 `#000000` 与 `borderRadius: 0`；`make check` 106/584 通过）
 - [ ] **B2**：在 `V2Chrome.tsx` 新增 `SheetChrome` 原语并统一 8 个 `pageSheet` 弹窗
 - [ ] **B3**：迁移 `WorkDetailScreen`、`ExploreDownloadsScreen`、`homeStyles`、`HistoryScreen`
 - [ ] **B4**：收敛小组件（`ImportToast`、`*Menu.tsx` fallback、`MetadataSettingsControls`、`ErrorBoundary`）
@@ -43,4 +43,5 @@
 | --- | --- | --- | --- | --- |
 | B0 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
 | B0 知识库影响检查 | macOS worktree | `npm run knowledge:impact -- --base main` | 通过（命中 `capability.settings-and-design-system`，状态 `needs-review`） | — |
+| B1 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
 | 双端真机视觉验收 | iOS 26 iPhone & iPad | 浅/深色 × 降低透明度 × 大字体 × 横竖屏 | 未验证 | — |
