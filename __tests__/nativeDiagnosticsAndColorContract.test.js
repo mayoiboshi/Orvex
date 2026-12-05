@@ -30,16 +30,20 @@ describe('native playback diagnostics HUD & color adjustment contracts', () => {
     }
   });
 
-  test('VLCAdjustFilter bypasses in neutral/compare mode and clamps filter parameters', () => {
+  test('VLCAdjustFilter stays permanently bypassed while OrvexVideoColorOverlayView renders safe adjustments', () => {
     const impl = read('ios/OrvexRN/Player/OrvexPlayerDiagnosticsAndColor.mm');
+    const header = read('ios/OrvexRN/Player/OrvexPlayerDiagnosticsAndColor.h');
+    const cat = read('ios/OrvexRN/Player/RCTOrvexVLCPlayer+DiagnosticsAndColor.mm');
+    expect(header).toContain('OrvexVideoColorOverlayView');
+    expect(header).toContain('OrvexApplyVideoAdjustToVideoView');
     expect(impl).toContain('player.adjustFilter');
     expect(impl).toContain('bypassForCompare');
     expect(impl).toContain('[config isNeutral]');
     expect(impl).toContain('resetParametersIfNeeded');
     expect(impl).toContain('filter.enabled = NO');
-    expect(impl).toContain('AssignClampedFilterParam');
-    expect(impl).toContain('minValue');
-    expect(impl).toContain('maxValue');
+    expect(impl).not.toContain('filter.enabled = YES');
+    expect(impl).toContain('OrvexApplyVideoAdjustToVideoView');
+    expect(cat).toContain('OrvexApplyVideoAdjustToVideoView');
   });
 
   test('Hold-to-compare wires TouchDown and release events plus popover dismiss restore', () => {

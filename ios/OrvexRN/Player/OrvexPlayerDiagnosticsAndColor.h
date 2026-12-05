@@ -65,6 +65,10 @@ extern NSString *const OrvexVideoAdjustPresetCustom;
 - (void)updateWithSnapshot:(OrvexPlaybackStatsSnapshot *)snapshot;
 @end
 
+@interface OrvexVideoColorOverlayView : UIView
+- (void)applyConfig:(nullable OrvexVideoAdjustConfig *)config bypassForCompare:(BOOL)bypassForCompare;
+@end
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -76,6 +80,9 @@ NSArray<NSDictionary<NSString *, NSString *> *> *OrvexAvailableVideoAdjustPreset
 void OrvexApplyVideoAdjustToPlayer(VLCMediaPlayer * _Nullable player,
                                    OrvexVideoAdjustConfig * _Nullable config,
                                    BOOL bypassForCompare);
+void OrvexApplyVideoAdjustToVideoView(UIView * _Nullable videoView,
+                                      OrvexVideoAdjustConfig * _Nullable config,
+                                      BOOL bypassForCompare);
 
 #ifdef __cplusplus
 }

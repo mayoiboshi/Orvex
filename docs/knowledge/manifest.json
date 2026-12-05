@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "9054b534420b06b24fffb348c3880fe449a22b54ab402cc845c6d489a62ee10d",
-        "content_digest": "36844034ce37e11597b53c4546fb516ac8abbd264d1afd5a3ef4e769d37b4563",
-        "note": "App.tsx 仅修改首页 onOpenAnimeWork 作品 key 规范化映射，未改动播放会话、VLCKit 宿主或画中画契约"
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "aa4d9fe962d3063af2b95c9bc63af82fafbc230894d27c66e0251bc3abef09f6",
+        "content_digest": "473b2f1281e5a0d8dc5cbc2260c55f7e102506a3aecca29f05cb8f00d51ef1e4",
+        "note": "已同步 openspec/specs/video-playback/spec.md 为永久旁路 VLCAdjustFilter、改由 OrvexVideoColorOverlayView 提供色彩预设与调节"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
         "source_digest": "9e0e3651e0c4519b2cd2736d6f864940e94cfee7b18d966a4dddbb828f4cdc65",
-        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
+        "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
+        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "a7ccaac2d3f79c0fb74c042172f16ce5276da255db3114696814a20fdd605454",
-        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "App.tsx 仅修改首页打开作品详情的 workKey 映射，未改动播放器多形态呈现与会话交接流程"
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "d4d15c0a4f976f91d4926dbce6cb83b558994b75189aded4629d3f3d223ce0c2",
+        "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
+        "note": "已同步 docs/knowledge/flows.md 中 _videoView 挂载 OrvexVideoColorOverlayView 并旁路 VLCAdjustFilter 的说明"
       }
     },
     {
@@ -1585,11 +1585,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
-        "reviewed_on": "2026-12-04",
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
         "source_digest": "7c732f6c96b32bb763034592f68e001454d16fb896efb17f2d8b2b8e0311f4bf",
-        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
+        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
       }
     },
     {
@@ -1661,11 +1661,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
         "source_digest": "7a01be0b7b5bb0c7d05f23e474a122e048fae6c4121f5bb739104a63442d0593",
-        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
+        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
         "source_digest": "52f7398c97c49cd6b585f553c736cff9398f846c838b651053241b898ee90ac7",
-        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "App.tsx 仅修改首页打开作品详情的 workKey 映射，未改动下载完成自动入库流程"
+        "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
+        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
       }
     },
     {
@@ -1876,11 +1876,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "57ff296954da9d0eba13d48bb0f83d5d0939affa83e13114ebf6e55f7219abd1",
-        "content_digest": "be9a7199738c4c652a7c0fa094b364fbf81196c76949fe1783c955594fa9db3b",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "97fca439481f199a0dd82fffd3588b9d8ecc669e8862c2dffab3dc902b4a22fb",
+        "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
+        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
       }
     }
   ]

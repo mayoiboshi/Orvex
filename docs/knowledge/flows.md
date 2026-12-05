@@ -25,7 +25,7 @@
 - **触发动作**：点击续播卡/剧集/历史进入播放器、点击全屏或旋转、退出播放页收起至迷你播放条或发起系统画中画。
 - **入口与顺序**：
   1. `App.tsx` 生成单调 `sessionId` 打开 `src/player/PlayerScreen.tsx`，渲染单一 `OrvexVLCPlayer`（`src/native/OrvexVLCPlayer.tsx` ↔ `specs/OrvexVLCPlayerNativeComponent.ts` ↔ `ios/OrvexRN/Player/RCTOrvexVLCPlayer.mm`）。
-  2. 原生打开来源后递增 `_viewGeneration`，创建绑定当前会话的 `VLCMediaPlayer`，挂载 `_videoView`、`OrvexDanmakuOverlayView`（位于画面之上、控件之下）、`_controlsContainer`、`OrvexPlaybackStatsHUDView`（非交互式悬浮 HUD，仅在开启且非画中画/投屏/选集时按 1 Hz 采样）与 `OrvexNativePiPDrawable`，并应用已保存的 `VLCAdjustFilter` 画面色彩配置（标准中性档关闭滤镜）。
+  2. 原生打开来源后递增 `_viewGeneration`，创建绑定当前会话的 `VLCMediaPlayer`，挂载 `_videoView`（内含安全旁路 `VLCAdjustFilter`、始终保持硬解不断的 `OrvexVideoColorOverlayView` 色彩调节层）、`OrvexDanmakuOverlayView`（位于画面之上、控件之下）、`_controlsContainer`、`OrvexPlaybackStatsHUDView`（非交互式悬浮 HUD，仅在开启且非画中画/投屏/选集时按 1 Hz 采样）与 `OrvexNativePiPDrawable`，并应用已保存的画面色彩配置（标准中性档隐藏遮罩层）。
   3. 切换横屏全屏由 `RCTOrvexVLCPlayer+ControlsAndPresentation.mm`（`attachFullscreenContent` / `restoreContentToHost`）在同一宿主内迁移 `_videoView`、`_danmakuOverlayView`、`_controlsContainer` 与 `_statsHUDView` 到 `OrvexFullscreenViewController`；切集保持全屏宿主。
   4. 启用 `@orvex/settings/mini-player/v1` 时退出详情页将同一 `OrvexVLCPlayer` 宿主移至隐藏覆盖层并显示底部 `MiniPlayerCard`（订阅 `miniPlaybackStore`）；进入系统 PiP 由 `OrvexNativePiPDrawable`（`vlckit4-pip-subtitle-compositor.patch`）合成画面与字幕。
 - **状态与资源所有者**：会话态由 `sessionId` + `_viewGeneration` + `requestId` 守卫；屏幕原始亮度与按住对比原画态由原生 `RCTOrvexVLCPlayer` 保存与恢复；文件安全书签 scope 由当前原生播放会话持有。
