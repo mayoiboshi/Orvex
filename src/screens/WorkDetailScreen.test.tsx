@@ -370,4 +370,42 @@ describe('WorkDetailPage', () => {
       if (tree) act(() => tree.unmount());
     }
   });
+
+  it('renders single clean placeholder cover without duplicate play triangles when artwork is missing on wide layout', async () => {
+    const work = buildFrierenWork();
+    const unposterWork: AnimeLibraryWork = {
+      ...work,
+      key: 'file:no-poster',
+      origin: 'local',
+      subject: null,
+    };
+    let tree: TestRenderer.ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        tree = TestRenderer.create(
+          <WorkDetailPage
+            work={unposterWork}
+            history={[]}
+            metadataRecords={{}}
+            dark={false}
+            foreground="#0D1220"
+            secondary="#4B5563"
+            accent="#2563EB"
+            wide
+            onPlayMedia={jest.fn()}
+            onOpenMetadata={jest.fn()}
+          />,
+        );
+      });
+      const currentTree = tree!;
+      const {MediaCover} = require('../ui/mediaComponents');
+      const heroCovers = currentTree.root.findAllByType(MediaCover).slice(0, 2);
+      expect(heroCovers).toHaveLength(2);
+      expect(heroCovers.every(node => node.props.hideFallbackGlyph === true)).toBe(true);
+      expect(heroCovers.find(node => node.props.poster)?.props.defaultWorkCover).toBe(true);
+    } finally {
+      const currentTree = tree;
+      if (currentTree) act(() => currentTree.unmount());
+    }
+  });
 });

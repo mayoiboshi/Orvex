@@ -119,7 +119,7 @@ export function HistoryPage({
                               <Text numberOfLines={1} style={[historyStyles.rowSub, {color: secondary}]}>
                                 {statusText}
                               </Text>
-                              <Text numberOfLines={1} style={[historyStyles.rowTime, {color: theme.labelTertiary}]}>
+                              <Text numberOfLines={1} style={[historyStyles.rowTime, {color: theme.labelSecondary}]}>
                                 {formatHistoryClock(record.updatedAtMs)}
                               </Text>
                             </View>

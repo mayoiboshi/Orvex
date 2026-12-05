@@ -426,6 +426,7 @@ export function ExploreDownloadsPage({
   const [draftQuery, setDraftQuery] = useState(controller.searchQuery);
   const [visibleResultCount, setVisibleResultCount] = useState(SEARCH_PAGE_SIZE);
   const [relinkDrafts, setRelinkDrafts] = useState<Record<string, string>>({});
+  const [queueSettingsExpanded, setQueueSettingsExpanded] = useState(false);
 
   useEffect(() => {
     setDraftQuery(controller.searchQuery);
@@ -739,78 +740,11 @@ export function ExploreDownloadsPage({
             </View>
           ) : null}
 
-          <View style={[localStyles.card, {backgroundColor: theme.surface}, !dark && localStyles.lightShadow]}>
-            <View style={localStyles.switchRow}>
-              <View style={localStyles.switchCopy}>
-                <Text style={[localStyles.settingTitle, {color: foreground}]}>下载时保持屏幕常亮</Text>
-                <Text style={[localStyles.metaLine, {color: secondary}]}>适合大文件连续 BT 下载，避免锁屏中断</Text>
-              </View>
-              <Switch
-                testID="explore-keep-awake-switch"
-                value={config.keepAwake}
-                onValueChange={keepAwake => {
-                  controller.updateConfig({...config, keepAwake}).catch(() => undefined);
-                }}
-              />
-            </View>
-
-            <View style={localStyles.limitBlock}>
-              <Text style={[localStyles.limitLabel, {color: secondary}]}>下载限速</Text>
-              <View style={localStyles.limitRow}>
-                {DOWNLOAD_LIMIT_OPTIONS.map(opt => (
-                  <FilterChipV2
-                    key={`dl-${opt.kbps}`}
-                    label={opt.label}
-                    selected={config.downloadLimitKbps === opt.kbps}
-                    dark={dark}
-                    onPress={() => {
-                      controller.updateConfig({...config, downloadLimitKbps: opt.kbps}).catch(() => undefined);
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
-
-            <View style={localStyles.limitBlock}>
-              <Text style={[localStyles.limitLabel, {color: secondary}]}>上传限速</Text>
-              <View style={localStyles.limitRow}>
-                {UPLOAD_LIMIT_OPTIONS.map(opt => (
-                  <FilterChipV2
-                    key={`ul-${opt.kbps}`}
-                    label={opt.label}
-                    selected={config.uploadLimitKbps === opt.kbps}
-                    dark={dark}
-                    onPress={() => {
-                      controller.updateConfig({...config, uploadLimitKbps: opt.kbps}).catch(() => undefined);
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
-
-            <View style={localStyles.limitBlock}>
-              <Text style={[localStyles.limitLabel, {color: secondary}]}>HTTP 多分片并发（支持动态窃取）</Text>
-              <View style={localStyles.limitRow}>
-                {HTTP_SEGMENT_OPTIONS.map(opt => (
-                  <FilterChipV2
-                    key={`seg-${opt.segments}`}
-                    label={opt.label}
-                    selected={(config.httpMaxSegments ?? 8) === opt.segments}
-                    dark={dark}
-                    onPress={() => {
-                      controller.updateConfig({...config, httpMaxSegments: opt.segments}).catch(() => undefined);
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
-          </View>
-
           {tasks.length === 0 ? (
             <View style={[localStyles.card, {backgroundColor: theme.surface}, !dark && localStyles.lightShadow]}>
               <Text style={[localStyles.cardTitle, {color: foreground}]}>下载队列为空</Text>
               <Text style={[localStyles.mutedBody, {color: secondary}]}>
-                从「资源搜索」选择资源，或点击右上角按钮添加磁力链接 / `.torrent` / HTTP 直链。所有完成文件会自动写入受管下载目录并入库。
+                从「资源搜索」选择资源，或直接添加磁力链接 / `.torrent` / HTTP 直链。所有完成文件会自动写入受管下载目录并入库。
               </Text>
               <View style={localStyles.emptyActions}>
                 <Pressable
@@ -827,7 +761,7 @@ export function ExploreDownloadsPage({
                   onPress={() => controller.setManualImportVisible(true)}
                   style={[localStyles.secondaryBtn, {backgroundColor: theme.fill}]}
                 >
-                  <Text style={[localStyles.secondaryBtnText, {color: foreground}]}>添加磁力 / 链接</Text>
+                  <Text style={[localStyles.secondaryBtnText, {color: foreground}]}>添加下载</Text>
                 </Pressable>
               </View>
             </View>
@@ -852,6 +786,94 @@ export function ExploreDownloadsPage({
               />
             ))
           )}
+
+          <View style={[localStyles.card, {backgroundColor: theme.surface}, !dark && localStyles.lightShadow]}>
+            <Pressable
+              testID="explore-queue-settings-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={queueSettingsExpanded ? '收起队列设置' : '展开队列设置'}
+              onPress={() => setQueueSettingsExpanded(prev => !prev)}
+              style={localStyles.switchRow}
+            >
+              <View style={localStyles.switchCopy}>
+                <Text style={[localStyles.settingTitle, {color: foreground}]}>队列与传输设置</Text>
+                <Text style={[localStyles.metaLine, {color: secondary}]}>
+                  {`${config.keepAwake ? '常亮开启' : '常亮关闭'} · 下载 ${config.downloadLimitKbps > 0 ? `${Math.round(config.downloadLimitKbps / 1024 * 10) / 10}M/s` : '不限'} · ${config.httpMaxSegments ?? 8} 并发`}
+                </Text>
+              </View>
+              <Text style={[localStyles.secondaryBtnText, {color: accent}]}>
+                {queueSettingsExpanded ? '收起' : '展开'}
+              </Text>
+            </Pressable>
+            {queueSettingsExpanded ? (
+              <>
+                <View style={localStyles.switchRow}>
+                  <View style={localStyles.switchCopy}>
+                    <Text style={[localStyles.settingTitle, {color: foreground}]}>下载时保持屏幕常亮</Text>
+                    <Text style={[localStyles.metaLine, {color: secondary}]}>适合大文件连续 BT 下载，避免锁屏中断</Text>
+                  </View>
+                  <Switch
+                    testID="explore-keep-awake-switch"
+                    value={config.keepAwake}
+                    onValueChange={keepAwake => {
+                      controller.updateConfig({...config, keepAwake}).catch(() => undefined);
+                    }}
+                  />
+                </View>
+
+                <View style={localStyles.limitBlock}>
+                  <Text style={[localStyles.limitLabel, {color: secondary}]}>下载限速</Text>
+                  <View style={localStyles.limitRow}>
+                    {DOWNLOAD_LIMIT_OPTIONS.map(opt => (
+                      <FilterChipV2
+                        key={`dl-${opt.kbps}`}
+                        label={opt.label}
+                        selected={config.downloadLimitKbps === opt.kbps}
+                        dark={dark}
+                        onPress={() => {
+                          controller.updateConfig({...config, downloadLimitKbps: opt.kbps}).catch(() => undefined);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                <View style={localStyles.limitBlock}>
+                  <Text style={[localStyles.limitLabel, {color: secondary}]}>上传限速</Text>
+                  <View style={localStyles.limitRow}>
+                    {UPLOAD_LIMIT_OPTIONS.map(opt => (
+                      <FilterChipV2
+                        key={`ul-${opt.kbps}`}
+                        label={opt.label}
+                        selected={config.uploadLimitKbps === opt.kbps}
+                        dark={dark}
+                        onPress={() => {
+                          controller.updateConfig({...config, uploadLimitKbps: opt.kbps}).catch(() => undefined);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                <View style={localStyles.limitBlock}>
+                  <Text style={[localStyles.limitLabel, {color: secondary}]}>HTTP 多分片并发（支持动态窃取）</Text>
+                  <View style={localStyles.limitRow}>
+                    {HTTP_SEGMENT_OPTIONS.map(opt => (
+                      <FilterChipV2
+                        key={`seg-${opt.segments}`}
+                        label={opt.label}
+                        selected={(config.httpMaxSegments ?? 8) === opt.segments}
+                        dark={dark}
+                        onPress={() => {
+                          controller.updateConfig({...config, httpMaxSegments: opt.segments}).catch(() => undefined);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
+              </>
+            ) : null}
+          </View>
         </View>
       )}
 

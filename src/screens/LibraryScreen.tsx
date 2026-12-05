@@ -1,5 +1,5 @@
-import React, {useMemo, useRef, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 
 import {type FolderEntryV1, type FolderRootV1, naturalCompare} from '../media/folderLibrary';
 import {localMediaCaption} from '../media/displayFormat';
@@ -78,7 +78,12 @@ export type LibraryPageProps = {
   onSelectRemoteServerId?: (serverId: string | null) => void;
   onSelectRemoteItem?: (item: RemoteMediaItem) => void;
   onOpenMediaServers?: () => void;
+  folderContextRequest?: {rootId: string | null; seq: number} | null;
 };
+
+type LibraryListItem =
+  | {kind: 'work'; work: AnimeLibraryWork}
+  | {kind: 'media'; item: ImportedMedia};
 
 export function LibraryPage({
   dark,
@@ -123,34 +128,65 @@ export function LibraryPage({
   onSelectRemoteServerId,
   onSelectRemoteItem,
   onOpenMediaServers,
+  folderContextRequest = null,
 }: LibraryPageProps) {
   const [browsingRootId, setBrowsingRootId] = useState<string | null>(null);
   const [browsingPath, setBrowsingPath] = useState('');
   const [folderTabActive, setFolderTabActive] = useState(false);
   const [librarySearchRowSize, setLibrarySearchRowSize] = useState(librarySearchMenuMinSize);
+  const lastFolderSeqRef = useRef(0);
+  useEffect(() => {
+    if (!folderContextRequest || folderContextRequest.seq === lastFolderSeqRef.current) return;
+    lastFolderSeqRef.current = folderContextRequest.seq;
+    const rootId = folderContextRequest.rootId;
+    if (rootId && folderRoots.some(root => root.id === rootId)) {
+      setBrowsingRootId(rootId);
+      setBrowsingPath('');
+      setFolderTabActive(false);
+    } else {
+      setBrowsingRootId(null);
+      setBrowsingPath('');
+    }
+  }, [folderContextRequest, folderRoots]);
   const theme = getOrvexTheme(dark);
   const historyById = useMemo(() => new Map(history.map(record => [record.mediaId, record])), [history]);
   const folderActionsRef = useRef({roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot});
   folderActionsRef.current = {roots: folderRoots, busy: folderBusy, libraryReady, scan: onScanFolderRoot, reauthorize: onReauthorizeFolderRoot, remove: onRemoveFolderRoot};
-  const filteredMedia = sortLibraryMedia(
-    filterAnimeLibraryMedia(media, history, query, onlyUnplayed, metadataRecords),
-    sortField,
-    sortDescending,
+  const matchingMedia = useMemo(
+    () => filterAnimeLibraryMedia(media, history, query, onlyUnplayed, metadataRecords),
+    [media, history, query, onlyUnplayed, metadataRecords],
   );
-  const matchingIds = new Set(filteredMedia.map(item => item.id));
+  const filteredMedia = useMemo(
+    () => (workView ? [] : sortLibraryMedia(matchingMedia, sortField, sortDescending)),
+    [matchingMedia, workView, sortField, sortDescending],
+  );
   const enabledRemoteServers = mediaServers.filter(server => server.enabled);
   const activeRemoteServer = selectedRemoteServerId
     ? enabledRemoteServers.find(server => server.id === selectedRemoteServerId) ?? null
     : null;
-  const filteredWorks = sortAnimeLibraryWorks(
-    works.filter(work =>
-      work.files.some(item => matchingIds.has(item.id)),
-    ),
-    sortField,
-    sortDescending,
-  );
+  const filteredWorks = useMemo(() => {
+    if (!workView) return [];
+    const matchingIds = new Set(matchingMedia.map(item => item.id));
+    return sortAnimeLibraryWorks(
+      works.filter(work => work.files.some(item => matchingIds.has(item.id))),
+      sortField,
+      sortDescending,
+    );
+  }, [matchingMedia, workView, works, sortField, sortDescending]);
   const resultCount = workView ? filteredWorks.length : filteredMedia.length;
-  const {itemWidth} = libraryPosterGridMetrics(width);
+  const {columns, gap, itemWidth} = libraryPosterGridMetrics(width);
+  const activeBrowsingRoot = browsingRootId ? folderRoots.find(root => root.id === browsingRootId) ?? null : null;
+  const showFolderTabContent = folderTabActive && !query.trim();
+  const listItems: LibraryListItem[] = useMemo(() => {
+    if (activeRemoteServer || showFolderTabContent) return [];
+    return workView
+      ? filteredWorks.map(work => ({kind: 'work', work}))
+      : filteredMedia.map(item => ({kind: 'media', item}));
+  }, [activeRemoteServer, showFolderTabContent, workView, filteredWorks, filteredMedia]);
+  const listTestID =
+    workView
+      ? (compactLibrary ? 'library-work-list' : 'library-work-grid')
+      : (compactLibrary ? 'library-media-list' : 'library-media-grid');
 
   return (
     <View style={styles.pageBody}>
@@ -307,6 +343,28 @@ export function LibraryPage({
           onPress={() => onOnlyUnplayedChange(!onlyUnplayed)}
         />
       </View>
+      {onlyUnplayed || activeBrowsingRoot ? (
+        <View testID="library-active-context-pill" style={remoteSourceStyles.contextRow}>
+          {activeBrowsingRoot ? (
+            <FilterChipV2
+              testID="library-active-folder-pill"
+              label={`文件夹：${activeBrowsingRoot.name}  ✕`}
+              selected
+              dark={dark}
+              onPress={() => {setBrowsingRootId(null); setBrowsingPath('');}}
+            />
+          ) : null}
+          {onlyUnplayed ? (
+            <FilterChipV2
+              testID="library-active-unplayed-pill"
+              label="筛选：仅未看完  ✕"
+              selected
+              dark={dark}
+              onPress={() => onOnlyUnplayedChange(false)}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {folderBusy && folderScanProgress ? (
         <View style={styles.folderProgressRow}>
           <Text style={[styles.settingLabel, styles.libraryStatusText, {color: secondary}]}>{`正在扫描 ${folderRoots.find(root => root.id === folderScanProgress.rootId)?.name ?? '文件夹'}：${folderScanProgress.folders} 个目录，发现 ${folderScanProgress.videos} 部视频`}</Text>
@@ -436,38 +494,47 @@ export function LibraryPage({
             foreground={foreground}
             secondary={secondary}
           />
-
           {resultCount > 0 ? (
-            workView ? (
-              compactLibrary ? (
-                <ThumbnailVisibilityViewport testID="library-work-list" style={styles.mediaList}>
-                  {filteredWorks.map(work => (
-                    <ThumbnailVisibilityItem key={work.key} itemKey={work.representative.id}>
-                      {thumbnailVisible => (
-                        <MediaRow
-                          media={work.representative}
-                          dark={dark}
-                          compactCover
-                          thumbnailVisible={thumbnailVisible}
-                          foreground={foreground}
-                          secondary={secondary}
-                          actionLabel={`打开作品 ${work.title}`}
-                          titleOverride={work.title}
-                          subtitle={work.episodeBased ? `${work.files.length} 集 · ${work.subject?.score?.toFixed(1) ? `${work.subject.score.toFixed(1)} 分 · ` : ''}最近添加 ${new Date(work.latestImportedAtMs).toLocaleDateString()}` : work.subject ? `Bangumi · ${work.subject.date || '日期未知'} · ${work.subject.score?.toFixed(1) ?? '评分未知'} · ${work.subject.platform || '类型未知'}` : `最近添加 ${new Date(work.latestImportedAtMs).toLocaleDateString()}`}
-                          posterUri={allowedBangumiPosterUrl(work.subject?.posterUrl ?? null) ?? undefined}
-                          defaultWorkCover={!work.subject}
-                          workCoverKey={work.key}
-                          metadataActionLabel="番剧资料"
-                          onMetadataPress={() => onOpenMetadata(work.subject ? work.files : [work.representative])}
-                          onPress={() => onOpenWork(work)}
-                        />
-                      )}
-                    </ThumbnailVisibilityItem>
-                  ))}
-                </ThumbnailVisibilityViewport>
-              ) : (
-                <ThumbnailVisibilityViewport testID="library-work-grid" style={styles.libraryGrid}>
-                  {filteredWorks.map(work => {
+            <ThumbnailVisibilityViewport testID={listTestID}>
+              <FlatList
+                key={compactLibrary ? 'list' : `grid-${columns}`}
+                data={listItems}
+                keyExtractor={entry => (entry.kind === 'work' ? `work:${entry.work.key}` : `media:${entry.item.id}`)}
+                numColumns={compactLibrary ? 1 : columns}
+                columnWrapperStyle={!compactLibrary && columns > 1 ? {gap} : undefined}
+                contentContainerStyle={remoteSourceStyles.listContainer}
+                scrollEnabled={false}
+                initialNumToRender={24}
+                maxToRenderPerBatch={24}
+                windowSize={7}
+                renderItem={({item: entry}) => {
+                  if (entry.kind === 'work') {
+                    const {work} = entry;
+                    if (compactLibrary) {
+                      return (
+                        <ThumbnailVisibilityItem itemKey={work.representative.id}>
+                          {thumbnailVisible => (
+                            <MediaRow
+                              media={work.representative}
+                              dark={dark}
+                              compactCover
+                              thumbnailVisible={thumbnailVisible}
+                              foreground={foreground}
+                              secondary={secondary}
+                              actionLabel={`打开作品 ${work.title}`}
+                              titleOverride={work.title}
+                              subtitle={work.episodeBased ? `${work.files.length} 集 · ${work.subject?.score?.toFixed(1) ? `${work.subject.score.toFixed(1)} 分 · ` : ''}最近添加 ${new Date(work.latestImportedAtMs).toLocaleDateString()}` : work.subject ? `Bangumi · ${work.subject.date || '日期未知'} · ${work.subject.score?.toFixed(1) ?? '评分未知'} · ${work.subject.platform || '类型未知'}` : `最近添加 ${new Date(work.latestImportedAtMs).toLocaleDateString()}`}
+                              posterUri={allowedBangumiPosterUrl(work.subject?.posterUrl ?? null) ?? undefined}
+                              defaultWorkCover={!work.subject}
+                              workCoverKey={work.key}
+                              metadataActionLabel="番剧资料"
+                              onMetadataPress={() => onOpenMetadata(work.subject ? work.files : [work.representative])}
+                              onPress={() => onOpenWork(work)}
+                            />
+                          )}
+                        </ThumbnailVisibilityItem>
+                      );
+                    }
                     const item = work.representative;
                     const totalFraction = work.files.reduce((sum, file) => {
                       const rec = historyById.get(file.id);
@@ -487,11 +554,7 @@ export function LibraryPage({
                           ? `已看 ${completedFiles}/${work.files.length} 集`
                           : `${work.subject.date?.slice(0, 4) || 'Bangumi'} · ${work.files.length} 集`;
                     return (
-                      <ThumbnailVisibilityItem
-                        key={work.key}
-                        style={{width: itemWidth}}
-                        itemKey={item.id}
-                      >
+                      <ThumbnailVisibilityItem style={{width: itemWidth}} itemKey={item.id}>
                         {thumbnailVisible => (
                           <Pressable
                             accessibilityRole="button"
@@ -521,47 +584,35 @@ export function LibraryPage({
                         )}
                       </ThumbnailVisibilityItem>
                     );
-                  })}
-                </ThumbnailVisibilityViewport>
-              )
-            ) : compactLibrary ? (
-              <ThumbnailVisibilityViewport testID="library-media-list" style={styles.mediaList}>
-                {filteredMedia.map(item => {
+                  }
+                  const {item} = entry;
                   const subject = getConfirmedAnimeSubject(item, metadataRecords);
-                  return (
-                    <ThumbnailVisibilityItem key={item.id} itemKey={item.id}>
-                      {thumbnailVisible => (
-                        <MediaRow
-                          media={item}
-                          dark={dark}
-                          compactCover
-                          thumbnailVisible={thumbnailVisible}
-                          foreground={foreground}
-                          secondary={secondary}
-                          titleOverride={libraryFileTitle(item, subject)}
-                          subtitle={subject ? `Bangumi · ${subject.date || '日期未知'} · ${subject.score?.toFixed(1) ?? '评分未知'} · ${subject.platform || '类型未知'}` : `导入于 ${new Date(item.importedAtMs).toLocaleDateString()}`}
-                          metadataActionLabel="番剧资料"
-                          onMetadataPress={() => onOpenMetadata([item])}
-                          onPress={() => onPlayMedia(item)}
-                        />
-                      )}
-                    </ThumbnailVisibilityItem>
-                  );
-                })}
-              </ThumbnailVisibilityViewport>
-            ) : (
-              <ThumbnailVisibilityViewport testID="library-media-grid" style={styles.libraryGrid}>
-                {filteredMedia.map(item => {
-                  const subject = getConfirmedAnimeSubject(item, metadataRecords);
+                  if (compactLibrary) {
+                    return (
+                      <ThumbnailVisibilityItem itemKey={item.id}>
+                        {thumbnailVisible => (
+                          <MediaRow
+                            media={item}
+                            dark={dark}
+                            compactCover
+                            thumbnailVisible={thumbnailVisible}
+                            foreground={foreground}
+                            secondary={secondary}
+                            titleOverride={libraryFileTitle(item, subject)}
+                            subtitle={subject ? `Bangumi · ${subject.date || '日期未知'} · ${subject.score?.toFixed(1) ?? '评分未知'} · ${subject.platform || '类型未知'}` : `导入于 ${new Date(item.importedAtMs).toLocaleDateString()}`}
+                            metadataActionLabel="番剧资料"
+                            onMetadataPress={() => onOpenMetadata([item])}
+                            onPress={() => onPlayMedia(item)}
+                          />
+                        )}
+                      </ThumbnailVisibilityItem>
+                    );
+                  }
                   const title = libraryFileTitle(item, subject);
                   const rec = historyById.get(item.id);
                   const ratio = rec ? playbackProgressRatio(rec) : 0;
                   return (
-                    <ThumbnailVisibilityItem
-                      key={item.id}
-                      style={{width: itemWidth}}
-                      itemKey={item.id}
-                    >
+                    <ThumbnailVisibilityItem style={{width: itemWidth}} itemKey={item.id}>
                       {thumbnailVisible => (
                         <Pressable
                           accessibilityRole="button"
@@ -586,9 +637,9 @@ export function LibraryPage({
                       )}
                     </ThumbnailVisibilityItem>
                   );
-                })}
-              </ThumbnailVisibilityViewport>
-            )
+                }}
+              />
+            </ThumbnailVisibilityViewport>
           ) : (
             <SurfaceCard dark={dark} contentStyle={styles.emptyCard}>
               <View style={styles.emptyIconLarge}>
@@ -645,4 +696,6 @@ export function LibraryPage({
 
 const remoteSourceStyles = StyleSheet.create({
   row: {gap: 8, paddingVertical: 2},
+  contextRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  listContainer: {gap: 12},
 });

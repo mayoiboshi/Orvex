@@ -206,6 +206,13 @@ describe('ExploreDownloadsPage', () => {
       renderer.root.findByProps({testID: 'remove-task-bt-1'}).props.onPress();
     });
     expect(alertSpy).toHaveBeenCalled();
+
+    expect(renderer.root.findAllByProps({testID: 'explore-keep-awake-switch'})).toHaveLength(0);
+    await ReactTestRenderer.act(async () => {
+      renderer.root.findByProps({testID: 'explore-queue-settings-toggle'}).props.onPress();
+    });
+    expect(renderer.root.findAllByProps({testID: 'explore-keep-awake-switch'}).length).toBeGreaterThan(0);
+
     alertSpy.mockRestore();
     await ReactTestRenderer.act(() => renderer.unmount());
   });

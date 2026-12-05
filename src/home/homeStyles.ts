@@ -6,6 +6,9 @@ export const homeStyles = StyleSheet.create({
   resumeSection: {gap: 14},
   hero: {minHeight: 300, borderRadius: orvexRadius.xl, overflow: 'hidden', justifyContent: 'flex-end'},
   heroWide: {minHeight: 340},
+  heroEmpty: {minHeight: 196},
+  heroEmptyWide: {minHeight: 216},
+  collapsedSections: {height: 0, overflow: 'hidden'},
   heroBadge: {
     position: 'absolute',
     top: 16,

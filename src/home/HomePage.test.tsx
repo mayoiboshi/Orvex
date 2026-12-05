@@ -221,6 +221,53 @@ test('light-mode homepage without resume media uses solid surface background for
     const hero = renderer.root.findByProps({testID: 'home-hero'});
     const flatStyle = Object.assign({}, ...(Array.isArray(hero.props.style) ? hero.props.style.filter(Boolean) : [hero.props.style]));
     expect(flatStyle.backgroundColor).toBe('#FFFFFF');
+    expect(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('home-section-empty-'))).toHaveLength(0);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test('homepage passes unwatched filter and folder context when opening library', async () => {
+  const onOpenLibrary = jest.fn();
+  const root = {id: 'root-anime', name: '番剧盘', grant: 'grant-1'};
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <HomePage
+        dark={false}
+        foreground="#111"
+        secondary="#666"
+        accent="#2563EB"
+        wide={false}
+        recentCardWidth={100}
+        recentGridGap={12}
+        onOpenPlayer={jest.fn()}
+        onOpenLibrary={onOpenLibrary}
+        onOpenHistory={jest.fn()}
+        history={[]}
+        media={media}
+        libraryReady
+        showContinue
+        onResume={jest.fn()}
+        onPlayMedia={jest.fn()}
+        metadataRecords={{}}
+        onOpenAnimeWork={jest.fn()}
+        onOpenMetadata={jest.fn()}
+        storageIssue=""
+        folderRoots={[root]}
+        folderEntries={[]}
+      />,
+    );
+  });
+  try {
+    const unwatchedSection = renderer.root.findByProps({testID: 'home-section-unwatched'});
+    const actionBtn = unwatchedSection.findAll(node => typeof node.props.onPress === 'function' && node.props.accessibilityRole === 'button')[0];
+    await act(() => actionBtn.props.onPress());
+    expect(onOpenLibrary).toHaveBeenCalledWith({onlyUnplayed: true});
+
+    const folderBtn = renderer.root.findByProps({accessibilityLabel: '打开文件夹 番剧盘'});
+    await act(() => folderBtn.props.onPress());
+    expect(onOpenLibrary).toHaveBeenCalledWith({folderRootId: 'root-anime'});
   } finally {
     await act(() => renderer.unmount());
   }

@@ -266,6 +266,7 @@ export function WorkDetailPage({
               posterUri={heroBackdropUri}
               customImageBaseUrl={providerSettings.tmdbImageBaseUrl}
               showFilename={false}
+              hideFallbackGlyph
               thumbnailVisible={thumbnailVisible}
             />
           )}
@@ -289,6 +290,9 @@ export function WorkDetailPage({
                 posterUri={heroPosterUri}
                 customImageBaseUrl={providerSettings.tmdbImageBaseUrl}
                 showFilename={false}
+                defaultWorkCover={!heroPosterUri}
+                workCoverKey={work.key}
+                hideFallbackGlyph
                 thumbnailVisible
               />
             </View>

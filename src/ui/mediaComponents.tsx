@@ -10,7 +10,7 @@ import {orvexLightPalette} from './designTokens';
 import {styles} from './styles';
 import {LibraryWorkArtwork} from './LibraryWorkArtwork';
 
-export function MediaCover({media, dark, compact, backdrop = false, feature = false, featurePosterWidth, poster = false, posterWidth, showFilename = true, rowPoster = false, landscapeWidth, thumbnailVisible = false, posterUri, customImageBaseUrl, defaultWorkCover = false, workCoverKey}: {media: ImportedMedia; dark: boolean; compact: boolean; backdrop?: boolean; feature?: boolean; featurePosterWidth?: number; poster?: boolean; posterWidth?: number; showFilename?: boolean; rowPoster?: boolean; landscapeWidth?: number; thumbnailVisible?: boolean; posterUri?: string; customImageBaseUrl?: string; defaultWorkCover?: boolean; workCoverKey?: string}) {
+export function MediaCover({media, dark, compact, backdrop = false, feature = false, featurePosterWidth, poster = false, posterWidth, showFilename = true, rowPoster = false, landscapeWidth, thumbnailVisible = false, posterUri, customImageBaseUrl, defaultWorkCover = false, workCoverKey, hideFallbackGlyph = false}: {media: ImportedMedia; dark: boolean; compact: boolean; backdrop?: boolean; feature?: boolean; featurePosterWidth?: number; poster?: boolean; posterWidth?: number; showFilename?: boolean; rowPoster?: boolean; landscapeWidth?: number; thumbnailVisible?: boolean; posterUri?: string; customImageBaseUrl?: string; defaultWorkCover?: boolean; workCoverKey?: string; hideFallbackGlyph?: boolean}) {
   const [readyMediaId, setReadyMediaId] = useState<string | null>(null);
   const [failedPosterUri, setFailedPosterUri] = useState<string | null>(null);
   const allowedPoster = defaultWorkCover ? null : allowedMetadataImageUrl(posterUri ?? null, customImageBaseUrl);
@@ -43,7 +43,7 @@ export function MediaCover({media, dark, compact, backdrop = false, feature = fa
         onThumbnailReady={readyId => setReadyMediaId(readyId)}
       /> : null}
       {remotePosterVisible && allowedPoster ? <Image source={{uri: allowedPoster}} resizeMode="cover" onError={() => setFailedPosterUri(allowedPoster)} style={StyleSheet.absoluteFill} /> : null}
-      {!defaultWorkCover && !thumbnailReady && !remotePosterVisible ? (
+      {!hideFallbackGlyph && !defaultWorkCover && !thumbnailReady && !remotePosterVisible ? (
       <OrvexSymbol
         accessibilityElementsHidden
         importantForAccessibility="no"

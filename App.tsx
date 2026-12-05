@@ -169,6 +169,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   const [selectedRemoteServerId, setSelectedRemoteServerId] = useState<string | null>(null);
   const [selectedRemoteItem, setSelectedRemoteItem] = useState<RemoteMediaItem | null>(null);
   const openRemoteServerInLibrary = (serverId: string) => { setSelectedRemoteServerId(serverId); setTab('library'); };
+  const [libraryFolderRequest, setLibraryFolderRequest] = useState<{rootId: string | null; seq: number} | null>(null);
+  const openLibraryWithContext = (ctx?: {folderRootId?: string; onlyUnplayed?: boolean}) => {
+    setSelectedRemoteServerId(null); setOnlyUnplayed(Boolean(ctx?.onlyUnplayed));
+    setLibraryFolderRequest(prev => ({rootId: ctx?.folderRootId ?? null, seq: (prev?.seq ?? 0) + 1})); setTab('library');
+  };
   const [danmakuModalVisible, setDanmakuModalVisible] = useState(false);
   const [exploreSearchRequest, setExploreSearchRequest] = useState<{query: string; seq: number} | null>(null);
   const syncDownloadedRef = useRef(catalog.syncManagedDownloadsFolder);
@@ -725,7 +730,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   recentCardWidth={recentCardWidth}
                   recentGridGap={recentGridLayout.gap}
                   onOpenPlayer={() => {catalog.pickVideoReference();}}
-                  onOpenLibrary={() => setTab('library')}
+                  onOpenLibrary={openLibraryWithContext}
                   onOpenHistory={() => setTab('history')}
                   history={catalog.library.history}
                   media={catalog.availableLibraryMedia}
@@ -804,6 +809,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   libraryReady={catalog.libraryReady}
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   metadataRecords={metadata.metadataSnapshot.state.records}
+                  folderContextRequest={libraryFolderRequest}
                 />
               ) : tab === 'explore' ? (
                 <ExploreDownloadsTabHost
@@ -824,7 +830,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   accent={accent}
                   width={width}
                   wide={wide}
-                  onOpenLibrary={() => setTab('library')}
+                  onOpenLibrary={openLibraryWithContext}
                   media={catalog.libraryMediaWithFolderGrants}
                   history={catalog.library.history}
                   onPlayMedia={(item, positionMs) => openPlayer(item, positionMs)}
