@@ -357,7 +357,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   ) {
     if (catalog.catalogResetLock.current) return;
     if (!referenceVerified) catalog.referenceOpenSequence.current += 1;
-    if (media.sourceKind && !referenceVerified) {
+    if (media.sourceKind && media.sourceKind !== 'remote' && !referenceVerified) {
       const row = catalog.libraryRef.current.media.find(item => item.id === media.id) ?? media;
       const resolved = attachReferenceAccess(row, catalog.libraryRef.current, catalog.folderIndexRef.current, catalog.referenceGrantsRef.current);
       if (resolved.fileGrant && resolved.referenceSourceId) {

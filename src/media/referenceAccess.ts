@@ -40,7 +40,7 @@ export function attachReferenceAccessIndexed(
   index: ReferenceAccessIndex,
   grants: Record<string, FileReferenceGrant>,
 ): ImportedMedia {
-  if (!media.sourceKind) return media; // Legacy copies are never identity candidates.
+  if (!media.sourceKind || media.sourceKind === 'remote') return media; // Legacy copies and remote streams are never local reference-access candidates.
   const sources = index.sourcesByMediaId.get(media.id) ?? [];
   const reference = sources.find(source => source.kind === 'reference' && grants[source.sourceId]);
   let matchedFolder: {source: CatalogSource; entry: FolderEntryV1; root: FolderRootV1} | undefined;
@@ -78,7 +78,7 @@ export function attachReferenceAccessIndexed(
 /** Authorization is joined only to already-published catalog sources. */
 export function attachReferenceAccess(media: ImportedMedia, library: LibraryStateV1, folders: FolderLibraryV1,
   grants: Record<string, FileReferenceGrant>): ImportedMedia {
-  if (!media.sourceKind) return media; // Legacy copies are never identity candidates.
+  if (!media.sourceKind || media.sourceKind === 'remote') return media; // Legacy copies and remote streams are never local reference-access candidates.
   return attachReferenceAccessIndexed(media, createReferenceAccessIndex(library.catalogSources, folders), grants);
 }
 export function mediaForFolderEntry(media: ImportedMedia[], entry: FolderEntryV1): ImportedMedia | undefined {

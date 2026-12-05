@@ -1,12 +1,12 @@
 # emby-jellyfin-library：Emby / Jellyfin 远程媒体库接入
 
 - 等级及依据：L；跨服务器认证与凭据隔离、新媒体源抽象、首页/媒体库/详情页融合、直链流播带认证 Header 与字幕轨加载、以及播放进度双向同步，涉及多模块与核心播放链路。
-- 状态：待验收
-- 当前阶段：Acceptance（阶段 1–4 均已实现并自检通过，待真机端到端验收）
-- 工作树/分支/基线：`feature/emby-jellyfin-library`（基于 `main` `9e0ed72`）
+- 状态：已完成
+- 当前阶段：Acceptance（真机验收通过并合入 `main`）
+- 工作树/分支/基线：`feature/emby-jellyfin-library`（已合并 `main` `e254200` 并完成合入）
 - 负责人及并发占用：主智能体协调
 - 阻碍：无
-- 下一步：用户在两台物理设备上验证 Emby / Jellyfin 连接、浏览、原画直链流播（含外挂字幕与音轨）及进度双向回写，验收通过后合入 `main`。
+- 下一步：—
 
 ## 需求与验收标准
 
@@ -125,4 +125,6 @@
 
 | 标准/场景 | 环境与版本 | 准确命令/操作 | 通过/失败/未验证 | 截图或报告链接 |
 | --- | --- | --- | --- | --- |
-| 关卡 A 原型交互审阅 | 桌面浏览器 | 打开 `prototypes/emby-jellyfin-library/index.html` | 待确认 | — |
+| 关卡 A 原型交互审阅 | 桌面浏览器 | 打开 `prototypes/emby-jellyfin-library/index.html` | 已批准 | — |
+| 静态校验与全量单测 | macOS 工作区 | `make check && git diff --check` | 通过（typecheck、eslint、113 suites / 603 tests、knowledge:check） | — |
+| 真机覆盖安装与播放/横屏修复验收 | 本地 Jellyfin 12.4.0 + iOS 26 真机 | `make install-device-fast` 后用户真机点播与横屏弹窗复看 | 通过（用户确认播放与横屏弹窗/图标修复验收通过） | — |

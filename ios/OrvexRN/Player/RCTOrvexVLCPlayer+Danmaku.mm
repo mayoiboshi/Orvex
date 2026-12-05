@@ -6,7 +6,7 @@
 
 static UIColor *OrvexDanmakuPanelForeground(BOOL secondary)
 {
-  return secondary ? [UIColor colorWithWhite:1.0 alpha:0.68] : UIColor.whiteColor;
+  return OrvexSubtitleForeground(secondary);
 }
 
 static UIVisualEffect *OrvexDanmakuPanelGlassEffect(void)

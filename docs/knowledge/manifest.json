@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "8146a697b27c451c02d599e5314afe143c8c9b1e9f6a47b80f0f37a812c8213f",
+        "source_digest": "bce4ded27c657ac792926c811e5c144e81fa03edadebbf1440ee3aff8de5364f",
         "content_digest": "473b2f1281e5a0d8dc5cbc2260c55f7e102506a3aecca29f05cb8f00d51ef1e4",
-        "note": "App.tsx 为首页与媒体库右上角 + 菜单透传 onManageMediaServers 入口，未改播放与入库链路"
+        "note": "核对 video-playback spec 与横屏播放弹窗改动：updateControlGlass 保持 UIUserInterfaceStyleDark 与按钮白色 tintColor，契约一致"
       }
     },
     {
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "d03de2099650895045dd4ebea930f2ed1ab77729da8f6ad0f718ef51712ec0c2",
+        "source_digest": "2da7d30fb254cacd4376a97f6f815646eb5523659fc88a04542e309c678b3bfc",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "libraryState 为 ImportedMedia 增加瞬态 remote 字段（validMedia 拒收落盘），本地安全书签与目录契约未变"
+        "note": "核对 media-library spec 与 referenceAccess 改动：remote 瞬时条目不走本地 bookmark 鉴权"
       }
     },
     {
@@ -777,11 +777,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "c05667ce21a32dddc10111f3363e851f99fdd8a0e8a716968a36f5185b8d5b35",
+        "source_digest": "20b59c47918a61519e1f73d0ee22921e9d180e02176e5d924369dc61f648e8ec",
         "content_digest": "ebeedf81e2dfbc0b27429f8ca5d05b6d9be5bd2243ec5e248378aa00a6912b65",
-        "note": "核对 danmaku-system spec，main 合入仅在 DanmakuSettingsModal 收敛字体圆角令牌，未改弹幕引擎契约"
+        "note": "核对 danmaku-system spec 与弹幕面板前景色改动：复用 OrvexSubtitleForeground 适配深色浮层与对比度"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "6fe2c66352b2b2be73fcdecf8fee64cadb1dfa57ffdb21b146d4184db3a6234a",
+        "source_digest": "157c58781709e984b444ece16b358c3720edb9677dfb5d6ea423fa2549da24ec",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "App.tsx 为首页与媒体库右上角 + 菜单透传 onManageMediaServers 入口，未改播放与入库链路"
+        "note": "核对 flows.md 播放呈示流程：仅修正横屏浮层与图标渲染色，展示/交互流无变更"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "35d06ef2994a2951eb6fd94bbe4c296afde56c41ef6fd4f20d2893b5ab292a78",
+        "source_digest": "3ef0a71b922c89684377cdd333f2a1225002d1a15db7681ed927b827cdf93c49",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "核对 flows.md 下载入库流程，main 合入仅涉及 UI 样式令牌收敛与 LibraryImportMenu 合并，流程链路无变化"
+        "note": "核对 download-to-library 流程与 referenceAccess/App.tsx 改动：下载入库本地路径逻辑无变化"
       }
     },
     {
@@ -1876,11 +1876,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "960472aee0fb928f508b56738aaa3a6a3ef16a7045b384bbdb31084f90129299",
+        "source_digest": "da683fcd0982c29a7e2e8a456430fc6a4c291833d093d98c25f9f11655f93140",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "PlayerScreen 与 RCTOrvexVLCPlayer 使用 JSON 字符串透传 addRemoteSubtitles 外挂字幕列表，满足 sendCommand 类型约束"
+        "note": "核对 flows.md 投屏返场流程：投屏与浮层共享 updateControlGlass 深色样式，返回逻辑无变化"
       }
     }
   ]

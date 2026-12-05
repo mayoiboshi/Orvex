@@ -5,6 +5,9 @@ import {
 } from './remotePlaybackSync';
 import type {EmbyJellyfinClient} from './embyJellyfinClient';
 import type {MediaServerConfig, RemoteMediaItem} from './mediaServerTypes';
+import {attachReferenceAccess, attachReferenceAccessIndexed, createReferenceAccessIndex} from '../media/referenceAccess';
+import {emptyLibraryState} from '../media/libraryState';
+import {emptyFolderLibrary} from '../media/folderLibrary';
 
 const server: MediaServerConfig = {
   id: 'emby-1',
@@ -116,5 +119,20 @@ describe('RemotePlaybackSyncController', () => {
     expect(onSessionSettled).toHaveBeenCalledTimes(1);
 
     nowSpy.mockRestore();
+  });
+
+  it('preserves remote stream media untouched in attachReferenceAccess helpers', () => {
+    const media = remoteMediaItemToImportedMedia(sampleRemoteItem)!;
+    const library = emptyLibraryState();
+    const folders = emptyFolderLibrary();
+    const viaDirect = attachReferenceAccess(media, library, folders, {});
+    const viaIndexed = attachReferenceAccessIndexed(
+      media,
+      createReferenceAccessIndex(library.catalogSources, folders),
+      {},
+    );
+    expect(viaDirect).toBe(media);
+    expect(viaIndexed).toBe(media);
+    expect(viaDirect.available).not.toBe(false);
   });
 });

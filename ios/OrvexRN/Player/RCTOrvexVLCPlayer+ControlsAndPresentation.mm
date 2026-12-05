@@ -33,6 +33,7 @@ using namespace facebook::react;
 {
   _controlsContainer = [[OrvexFullscreenControlsContainer alloc] initWithFrame:self.bounds];
   _controlsContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  _controlsContainer.tintColor = UIColor.whiteColor;
   [self addSubview:_controlsContainer];
   _topScrimView = [[OrvexPlayerScrimView alloc] initWithTopAlpha:0.46 bottomAlpha:0.0];
   _bottomScrimView = [[OrvexPlayerScrimView alloc] initWithTopAlpha:0.0 bottomAlpha:0.58];
@@ -604,10 +605,12 @@ using namespace facebook::react;
   button.accessibilityLabel = title;
   [button setTitle:title forState:UIControlStateNormal];
   [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+  button.tintColor = UIColor.whiteColor;
   button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
 
   OrvexMountedGlassView *glass = [OrvexMountedGlassView new];
   glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+  glass.tintColor = UIColor.whiteColor;
   glass.translatesAutoresizingMaskIntoConstraints = NO;
   glass.effect = nil;
   glass.backgroundColor = UIColor.clearColor;
@@ -656,7 +659,7 @@ using namespace facebook::react;
     BOOL opaque = _reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled();
     BOOL clearMaterial = NO;
     if (@available(iOS 26.0, *)) clearMaterial = !opaque;
-    glass.overrideUserInterfaceStyle = clearMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     if (opaque || glass.effect == nil) {
       glass.effect = opaque ? nil : (glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect());
     }
