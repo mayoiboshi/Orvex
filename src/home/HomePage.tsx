@@ -153,7 +153,7 @@ function HomePageContent({
         <Text style={[styles.bodyText, {color: secondary}]}>{storageIssue}</Text>
       </View> : null}
       <ThumbnailVisibilityViewport style={homeStyles.resumeSection}>
-        <View testID="home-hero" style={[homeStyles.hero, wide && homeStyles.heroWide, {backgroundColor: heroColor}]}>
+        <View testID="home-hero" style={[homeStyles.hero, wide && homeStyles.heroWide, {backgroundColor: resumeMedia ? heroColor : surfaceColor}]}>
           {resumeMedia ? (
             <ThumbnailVisibilityItem itemKey={resumeMedia.id} style={StyleSheet.absoluteFill}>
               {thumbnailVisible => <MediaCover media={resumeMedia} dark={dark} compact={false} backdrop showFilename={false} thumbnailVisible={thumbnailVisible} />}

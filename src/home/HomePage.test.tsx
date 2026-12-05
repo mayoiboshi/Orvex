@@ -188,3 +188,40 @@ test('home renders remote resume rail and live Emby/Jellyfin source rows when se
     await act(() => renderer.unmount());
   }
 });
+
+test('light-mode homepage without resume media uses solid surface background for readable contrast', async () => {
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <HomePage
+        dark={false}
+        foreground="#0D1220"
+        secondary="rgba(40,48,66,0.68)"
+        accent="#2F6BFF"
+        wide={false}
+        recentCardWidth={100}
+        recentGridGap={12}
+        onOpenPlayer={jest.fn()}
+        onOpenLibrary={jest.fn()}
+        onOpenHistory={jest.fn()}
+        history={[]}
+        media={[]}
+        libraryReady
+        showContinue
+        onResume={jest.fn()}
+        onPlayMedia={jest.fn()}
+        metadataRecords={{}}
+        onOpenAnimeWork={jest.fn()}
+        onOpenMetadata={jest.fn()}
+        storageIssue=""
+      />,
+    );
+  });
+  try {
+    const hero = renderer.root.findByProps({testID: 'home-hero'});
+    const flatStyle = Object.assign({}, ...(Array.isArray(hero.props.style) ? hero.props.style.filter(Boolean) : [hero.props.style]));
+    expect(flatStyle.backgroundColor).toBe('#FFFFFF');
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
