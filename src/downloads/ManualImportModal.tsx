@@ -1,8 +1,8 @@
 import React, {useState} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
 
-import {getOrvexTheme, orvexRadius, orvexSpace} from '../ui/designTokens';
-import {styles} from '../ui/styles';
+import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from '../ui/designTokens';
+import {SheetHeaderV2} from '../ui/V2Chrome';
 
 type Props = {
   visible: boolean;
@@ -42,23 +42,17 @@ export function ManualImportModal({visible, dark, onSubmitLink, onPickLocalTorre
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[localStyles.container, {backgroundColor: theme.canvas}]}>
-        <View style={[styles.licenseHeader, {borderBottomColor: theme.separator}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="取消导入链接" onPress={onClose} style={styles.licenseHeaderAction}>
-            <Text style={[styles.licenseHeaderActionText, {color: theme.labelSecondary}]}>取消</Text>
-          </Pressable>
-          <Text style={[styles.licenseHeaderTitle, {color: theme.label}]}>添加链接或种子</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="提交导入链接"
-            disabled={submitting || !urlInput.trim()}
-            onPress={handleConfirm}
-            style={styles.licenseHeaderAction}
-          >
-            <Text style={[styles.licenseHeaderActionText, {color: urlInput.trim() ? theme.accent : theme.labelTertiary}]}>
-              导入
-            </Text>
-          </Pressable>
-        </View>
+        <SheetHeaderV2
+          title="添加链接或种子"
+          dark={dark}
+          leftAction={{label: '取消', accessibilityLabel: '取消导入链接', onPress: onClose}}
+          rightAction={{
+            label: '导入',
+            accessibilityLabel: '提交导入链接',
+            disabled: submitting || !urlInput.trim(),
+            onPress: handleConfirm,
+          }}
+        />
 
         <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
           <View style={[localStyles.card, {backgroundColor: theme.surface}]}>
@@ -119,21 +113,21 @@ const localStyles = StyleSheet.create({
   container: {flex: 1},
   content: {padding: orvexSpace[4], gap: orvexSpace[4]},
   card: {padding: orvexSpace[4], borderRadius: orvexRadius.m, gap: orvexSpace[3]},
-  label: {fontSize: 13.5, fontWeight: '600'},
+  label: {...orvexType.footnote, fontWeight: '600'},
   textArea: {
+    ...orvexType.footnote,
     minHeight: 100,
     borderRadius: orvexRadius.s,
     borderWidth: 1,
     padding: orvexSpace[3],
-    fontSize: 13.5,
     textAlignVertical: 'top',
   },
   input: {
+    ...orvexType.footnote,
     height: 42,
     borderRadius: orvexRadius.s,
     borderWidth: 1,
     paddingHorizontal: orvexSpace[3],
-    fontSize: 14,
   },
   torrentBtn: {
     padding: orvexSpace[4],
@@ -141,7 +135,7 @@ const localStyles = StyleSheet.create({
     borderWidth: 1,
     gap: 6,
   },
-  torrentBtnText: {fontSize: 15, fontWeight: '600'},
-  hintText: {flex: 1, fontSize: 12.5},
+  torrentBtnText: {...orvexType.subhead, fontWeight: '600'},
+  hintText: {...orvexType.caption, flex: 1},
   switchRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
 });

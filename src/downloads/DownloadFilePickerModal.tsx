@@ -3,8 +3,8 @@ import {Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View} from 'reac
 
 import type {DownloadFileItem, DownloadTaskSnapshot, TorrentParseResult} from './downloadTypes';
 import {formatByteSize} from './formatters';
-import {getOrvexTheme, orvexRadius, orvexSpace} from '../ui/designTokens';
-import {styles} from '../ui/styles';
+import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from '../ui/designTokens';
+import {SheetHeaderV2} from '../ui/V2Chrome';
 
 type Props = {
   visible: boolean;
@@ -108,23 +108,17 @@ export function DownloadFilePickerModal({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[localStyles.container, {backgroundColor: theme.canvas}]}>
-        <View style={[styles.licenseHeader, {borderBottomColor: theme.separator}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="取消选文件" onPress={onClose} style={styles.licenseHeaderAction}>
-            <Text style={[styles.licenseHeaderActionText, {color: theme.labelSecondary}]}>关闭</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={[styles.licenseHeaderTitle, {color: theme.label}]}>{title}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="确认下载所选文件"
-            disabled={files.length === 0 || selectedSet.size === 0}
-            onPress={handleConfirm}
-            style={styles.licenseHeaderAction}
-          >
-            <Text style={[styles.licenseHeaderActionText, {color: files.length > 0 && selectedSet.size > 0 ? theme.accent : theme.labelTertiary}]}>
-              开始下载
-            </Text>
-          </Pressable>
-        </View>
+        <SheetHeaderV2
+          title={title}
+          dark={dark}
+          leftAction={{label: '关闭', accessibilityLabel: '取消选文件', onPress: onClose}}
+          rightAction={{
+            label: '开始下载',
+            accessibilityLabel: '确认下载所选文件',
+            disabled: files.length === 0 || selectedSet.size === 0,
+            onPress: handleConfirm,
+          }}
+        />
 
         <View style={localStyles.toolbar}>
           <Pressable accessibilityRole="button" accessibilityLabel="仅选视频与字幕" onPress={selectMediaOnly} style={[localStyles.pill, {backgroundColor: theme.fill}]}>
@@ -211,8 +205,8 @@ const localStyles = StyleSheet.create({
     paddingHorizontal: orvexSpace[3],
     paddingVertical: 6,
   },
-  pillText: {fontSize: 13, fontWeight: '600'},
-  summaryText: {marginLeft: 'auto', fontSize: 12.5, fontWeight: '500'},
+  pillText: {...orvexType.footnote, fontWeight: '600'},
+  summaryText: {...orvexType.caption, marginLeft: 'auto', fontWeight: '500'},
   seqRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -223,11 +217,11 @@ const localStyles = StyleSheet.create({
     paddingVertical: orvexSpace[3],
     borderRadius: orvexRadius.m,
   },
-  seqLabel: {fontSize: 14, fontWeight: '500'},
+  seqLabel: {...orvexType.footnote, fontWeight: '500'},
   list: {paddingHorizontal: orvexSpace[4], paddingBottom: orvexSpace[8], gap: orvexSpace[2]},
   emptyBox: {padding: orvexSpace[5], borderRadius: orvexRadius.m, gap: orvexSpace[2]},
-  emptyTitle: {fontSize: 15, fontWeight: '600'},
-  emptySub: {fontSize: 13, lineHeight: 19},
+  emptyTitle: {...orvexType.subhead, fontWeight: '600'},
+  emptySub: {...orvexType.footnote, lineHeight: 19},
   fileRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -239,14 +233,14 @@ const localStyles = StyleSheet.create({
   checkbox: {
     width: 22,
     height: 22,
-    borderRadius: 6,
+    borderRadius: orvexRadius.xs,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxUnselected: {backgroundColor: 'transparent'},
-  checkmark: {fontSize: 13, fontWeight: '700'},
+  checkmark: {...orvexType.footnote, fontWeight: '700'},
   fileInfo: {flex: 1, gap: 4},
-  fileName: {fontSize: 13.5, fontWeight: '500'},
-  fileMeta: {fontSize: 12},
+  fileName: {...orvexType.footnote, fontWeight: '500'},
+  fileMeta: {...orvexType.caption},
 });

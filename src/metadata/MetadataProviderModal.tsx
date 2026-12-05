@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 
-import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
+import {getOrvexTheme, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
+import {SheetHeaderV2} from '../ui/V2Chrome';
 import {
   DEFAULT_TMDB_API_BASE_URL,
   DEFAULT_TMDB_IMAGE_BASE_URL,
@@ -160,23 +161,17 @@ export function MetadataProviderModal({
       onRequestClose={onClose}
     >
       <View style={[styles.container, {backgroundColor: canvasBg}]}>
-        <View style={[styles.header, {borderBottomColor: borderColor}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={onClose} style={styles.headerBtn}>
-            <Text style={[styles.headerActionText, {color: accent}]}>取消</Text>
-          </Pressable>
-          <Text style={[styles.headerTitle, {color: foreground}]}>TMDB 与评分数据源</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="保存数据源配置"
-            disabled={saving}
-            onPress={() => handleSave().catch(() => undefined)}
-            style={styles.headerBtn}
-          >
-            <Text style={[styles.headerActionText, styles.saveText, {color: accent}]}>
-              {saving ? '保存中…' : '保存'}
-            </Text>
-          </Pressable>
-        </View>
+        <SheetHeaderV2
+          title="TMDB 与评分数据源"
+          dark={dark}
+          leftAction={{label: '取消', accessibilityLabel: '取消', tone: 'accent', onPress: onClose}}
+          rightAction={{
+            label: saving ? '保存中…' : '保存',
+            accessibilityLabel: '保存数据源配置',
+            disabled: saving,
+            onPress: () => {handleSave().catch(() => undefined);},
+          }}
+        />
 
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.section}>
@@ -313,18 +308,6 @@ export function MetadataProviderModal({
 
 const styles = StyleSheet.create({
   container: {flex: 1},
-  header: {
-    height: 56,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  headerBtn: {minWidth: 56},
-  headerTitle: {...orvexType.headline},
-  headerActionText: {...orvexType.callout},
-  saveText: {fontWeight: '600', textAlign: 'right'},
   scrollContent: {padding: 16, gap: 20, paddingBottom: 40},
   section: {gap: 8},
   sectionTitle: {...orvexType.footnote, fontWeight: '600', paddingHorizontal: 4},
@@ -350,7 +333,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionBtnText: {color: '#FFFFFF', ...orvexType.subhead, fontWeight: '600'},
+  actionBtnText: {color: orvexLightPalette.onAccent, ...orvexType.subhead, fontWeight: '600'},
   secondaryBtn: {
     height: 42,
     paddingHorizontal: 14,

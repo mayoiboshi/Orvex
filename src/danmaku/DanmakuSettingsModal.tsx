@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 
 import {formatStorageBytes} from '../subtitles/aiSubtitles';
-import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
+import {getOrvexTheme, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
+import {SheetHeaderV2} from '../ui/V2Chrome';
 import {
   clearDanmakuCache,
   DEFAULT_DANMAKU_API_BASE_URL,
@@ -185,23 +186,17 @@ export function DanmakuSettingsModal({
       onRequestClose={onClose}
     >
       <View style={[styles.container, {backgroundColor: canvasBg}]}>
-        <View style={[styles.header, {borderBottomColor: borderColor}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={onClose} style={styles.headerBtn}>
-            <Text style={[styles.headerActionText, {color: accent}]}>取消</Text>
-          </Pressable>
-          <Text style={[styles.headerTitle, {color: foreground}]}>弹幕与屏蔽词设置</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="保存弹幕设置"
-            disabled={saving}
-            onPress={() => handleSave().catch(() => undefined)}
-            style={styles.headerBtn}
-          >
-            <Text style={[styles.headerActionText, styles.saveText, {color: accent}]}>
-              {saving ? '保存中…' : '保存'}
-            </Text>
-          </Pressable>
-        </View>
+        <SheetHeaderV2
+          title="弹幕与屏蔽词设置"
+          dark={dark}
+          leftAction={{label: '取消', accessibilityLabel: '取消', tone: 'accent', onPress: onClose}}
+          rightAction={{
+            label: saving ? '保存中…' : '保存',
+            accessibilityLabel: '保存弹幕设置',
+            disabled: saving,
+            onPress: () => {handleSave().catch(() => undefined);},
+          }}
+        />
 
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.section}>
@@ -216,7 +211,7 @@ export function DanmakuSettingsModal({
                   accessibilityLabel="播放时显示弹幕"
                   value={enabled}
                   onValueChange={setEnabled}
-                  trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
+                  trackColor={{false: theme.fill, true: accent}}
                 />
               </View>
               <View style={[styles.divider, {backgroundColor: borderColor}]} />
@@ -229,7 +224,7 @@ export function DanmakuSettingsModal({
                   accessibilityLabel="开播自动匹配弹幕"
                   value={autoLoad}
                   onValueChange={setAutoLoad}
-                  trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
+                  trackColor={{false: theme.fill, true: accent}}
                 />
               </View>
               <View style={[styles.divider, {backgroundColor: borderColor}]} />
@@ -244,7 +239,7 @@ export function DanmakuSettingsModal({
                   accessibilityLabel="底部弹幕转滚动"
                   value={bottomToScroll}
                   onValueChange={setBottomToScroll}
-                  trackColor={{false: dark ? '#4B5565' : '#C7CDD5', true: accent}}
+                  trackColor={{false: theme.fill, true: accent}}
                 />
               </View>
 
@@ -491,7 +486,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionBtnText: {color: '#FFFFFF', ...orvexType.subhead, fontWeight: '600'},
+  actionBtnText: {color: orvexLightPalette.onAccent, ...orvexType.subhead, fontWeight: '600'},
   secondaryBtn: {
     height: 42,
     paddingHorizontal: 14,
@@ -528,7 +523,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   ruleChipText: {...orvexType.footnote},
-  ruleChipRemove: {fontSize: 15, fontWeight: '700'},
+  ruleChipRemove: {...orvexType.subhead, fontWeight: '700'},
   statusText: {...orvexType.footnote, fontWeight: '600', paddingHorizontal: 4},
   clearCacheBtn: {
     height: 46,
