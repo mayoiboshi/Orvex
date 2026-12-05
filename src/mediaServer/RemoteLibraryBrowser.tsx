@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {getOrvexTheme, orvexDarkPalette, orvexLightPalette, orvexRadius} from '../ui/designTokens';
+import {getOrvexTheme, orvexDarkPalette, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
 import {libraryPosterGridMetrics} from '../ui/libraryGeometry';
 import {FilterChipV2} from '../ui/V2Chrome';
 import type {EmbyJellyfinClient} from './embyJellyfinClient';
@@ -295,7 +295,7 @@ const localStyles = StyleSheet.create({
   },
   cardDark: {borderColor: orvexDarkPalette.separator, backgroundColor: orvexDarkPalette.surface},
   cardLight: {borderColor: orvexLightPalette.separator, backgroundColor: orvexLightPalette.surface},
-  issueText: {fontSize: 13, lineHeight: 18},
+  issueText: {...orvexType.footnote},
   issueActions: {flexDirection: 'row', gap: 8},
   smallAction: {
     minHeight: 34,
@@ -305,11 +305,11 @@ const localStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  smallActionText: {fontSize: 13, fontWeight: '600'},
+  smallActionText: {...orvexType.footnote, fontWeight: '600'},
   borderDark: {borderColor: orvexDarkPalette.separator},
   borderLight: {borderColor: orvexLightPalette.separator},
   centerState: {paddingVertical: 32, alignItems: 'center', justifyContent: 'center'},
-  emptyText: {fontSize: 14, textAlign: 'center'},
+  emptyText: {...orvexType.subhead, textAlign: 'center'},
   grid: {flexDirection: 'row', flexWrap: 'wrap'},
   card: {gap: 4},
   posterWrap: {
@@ -320,17 +320,17 @@ const localStyles = StyleSheet.create({
     position: 'relative',
   },
   posterImg: {width: '100%', height: '100%', resizeMode: 'cover'},
-  fallbackTitle: {fontSize: 12, fontWeight: '600', textAlign: 'center', paddingHorizontal: 8},
+  fallbackTitle: {...orvexType.caption, fontWeight: '600', textAlign: 'center', paddingHorizontal: 8},
   ratingPill: {
     position: 'absolute',
     top: 6,
     right: 6,
-    borderRadius: 6,
-    backgroundColor: 'rgba(0,0,0,0.62)',
+    borderRadius: orvexRadius.xs,
+    backgroundColor: orvexDarkPalette.mediaScrim,
     paddingHorizontal: 5,
     paddingVertical: 2,
   },
-  ratingText: {color: '#FFFFFF', fontSize: 10, fontWeight: '700'},
+  ratingText: {color: orvexDarkPalette.onMedia, ...orvexType.caption2, fontWeight: '700'},
   progressTrack: {
     position: 'absolute',
     left: 0,
@@ -340,8 +340,8 @@ const localStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.28)',
   },
   progressFill: {height: '100%'},
-  itemTitle: {fontSize: 13, fontWeight: '600'},
-  itemSub: {fontSize: 11},
+  itemTitle: {...orvexType.footnote, fontWeight: '600'},
+  itemSub: {...orvexType.caption2},
   loadMoreBtn: {
     minHeight: 42,
     borderRadius: orvexRadius.s,
@@ -350,5 +350,5 @@ const localStyles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 4,
   },
-  loadMoreText: {fontSize: 14, fontWeight: '600'},
+  loadMoreText: {...orvexType.subhead, fontWeight: '600'},
 });

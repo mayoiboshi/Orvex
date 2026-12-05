@@ -3,6 +3,7 @@ import {StyleSheet, View} from 'react-native';
 import {Button, Host, Image, Menu} from '@expo/ui/swift-ui';
 import {accessibilityLabel, buttonStyle, contentShape, shapes, frame, menuIndicator, menuOrder, menuStyle} from '@expo/ui/swift-ui/modifiers';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
+import {orvexRadius} from './designTokens';
 import type {LibraryImportMenuProps} from './LibraryImportMenu.types';
 
 export function LibraryImportMenu({
@@ -33,7 +34,7 @@ export function LibraryImportMenu({
 const styles = StyleSheet.create({
   trigger: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
   triggerEmbedded: {width: 40, height: 40},
-  glass: {position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden'},
+  glass: {position: 'absolute', width: 40, height: 40, borderRadius: orvexRadius.capsule, overflow: 'hidden'},
   host: {width: 44, height: 44},
   hostEmbedded: {width: 40, height: 40},
 });

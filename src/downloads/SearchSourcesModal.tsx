@@ -3,8 +3,8 @@ import {Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput
 
 import type {SearchProtocol, SearchSourceConfig} from './downloadTypes';
 import {isValidSourceUrlTemplate, parseCustomSourcesJson} from './searchSourceStore';
-import {getOrvexTheme, orvexRadius, orvexSpace} from '../ui/designTokens';
-import {styles} from '../ui/styles';
+import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from '../ui/designTokens';
+import {SheetButtonV2, SheetHeaderV2} from '../ui/V2Chrome';
 
 type Props = {
   visible: boolean;
@@ -68,15 +68,17 @@ export function SearchSourcesModal({visible, dark, sources, onSaveSources, onRes
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[localStyles.container, {backgroundColor: theme.canvas}]}>
-        <View style={[styles.licenseHeader, {borderBottomColor: theme.separator}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="恢复默认预设源" onPress={() => {onResetDefaults().catch(() => undefined);}} style={styles.licenseHeaderAction}>
-            <Text style={[styles.licenseHeaderActionText, {color: theme.danger}]}>恢复默认</Text>
-          </Pressable>
-          <Text style={[styles.licenseHeaderTitle, {color: theme.label}]}>搜索源管理</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="完成搜索源设置" onPress={onClose} style={styles.licenseHeaderAction}>
-            <Text style={[styles.licenseHeaderActionText, {color: theme.accent}]}>完成</Text>
-          </Pressable>
-        </View>
+        <SheetHeaderV2
+          title="搜索源管理"
+          dark={dark}
+          leftAction={{
+            label: '恢复默认',
+            accessibilityLabel: '恢复默认预设源',
+            tone: 'danger',
+            onPress: () => {onResetDefaults().catch(() => undefined);},
+          }}
+          rightAction={{label: '完成', accessibilityLabel: '完成搜索源设置', onPress: onClose}}
+        />
 
         <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
           <Text style={[localStyles.sectionTitle, {color: theme.labelSecondary}]}>已配置搜索源（可随时开关预设）</Text>
@@ -139,14 +141,12 @@ export function SearchSourcesModal({visible, dark, sources, onSaveSources, onRes
                 style={[localStyles.input, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
               />
             ) : null}
-            <Pressable
-              accessibilityRole="button"
+            <SheetButtonV2
+              label="添加此源"
               accessibilityLabel="添加搜索源"
+              dark={dark}
               onPress={() => {addSimpleSource().catch(() => undefined);}}
-              style={[localStyles.submitBtn, {backgroundColor: theme.accent}]}
-            >
-              <Text style={[localStyles.submitBtnText, {color: theme.onAccent}]}>添加此源</Text>
-            </Pressable>
+            />
           </View>
 
           <Text style={[localStyles.sectionTitle, {color: theme.labelSecondary}]}>导入自定义声明式 JSON 源（安全路径映射）</Text>
@@ -161,14 +161,13 @@ export function SearchSourcesModal({visible, dark, sources, onSaveSources, onRes
               multiline
               style={[localStyles.jsonArea, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
             />
-            <Pressable
-              accessibilityRole="button"
+            <SheetButtonV2
+              label="校验并导入 JSON"
               accessibilityLabel="导入 JSON 搜索源"
+              variant="secondary"
+              dark={dark}
               onPress={() => {importJsonSources().catch(() => undefined);}}
-              style={[localStyles.submitBtn, {backgroundColor: theme.accentSoft}]}
-            >
-              <Text style={[localStyles.submitBtnText, {color: theme.accent}]}>校验并导入 JSON</Text>
-            </Pressable>
+            />
           </View>
         </ScrollView>
       </View>
@@ -179,7 +178,7 @@ export function SearchSourcesModal({visible, dark, sources, onSaveSources, onRes
 const localStyles = StyleSheet.create({
   container: {flex: 1},
   content: {padding: orvexSpace[4], gap: orvexSpace[3], paddingBottom: orvexSpace[8]},
-  sectionTitle: {fontSize: 12.5, fontWeight: '600', marginTop: orvexSpace[2]},
+  sectionTitle: {...orvexType.caption, fontWeight: '600', marginTop: orvexSpace[2]},
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -189,34 +188,27 @@ const localStyles = StyleSheet.create({
     borderWidth: 1,
   },
   rowInfo: {flex: 1, gap: 2},
-  rowTitle: {fontSize: 14, fontWeight: '600'},
-  rowSub: {fontSize: 12},
+  rowTitle: {...orvexType.footnote, fontWeight: '600'},
+  rowSub: {...orvexType.caption},
   delBtn: {paddingHorizontal: 8, paddingVertical: 4},
-  delBtnText: {fontSize: 12.5, fontWeight: '600'},
+  delBtnText: {...orvexType.caption, fontWeight: '600'},
   card: {padding: orvexSpace[4], borderRadius: orvexRadius.m, gap: orvexSpace[3]},
   protoRow: {flexDirection: 'row', gap: orvexSpace[2]},
   protoPill: {borderRadius: orvexRadius.capsule, paddingHorizontal: orvexSpace[3], paddingVertical: 6},
-  protoPillText: {fontSize: 13, fontWeight: '600'},
+  protoPillText: {...orvexType.footnote, fontWeight: '600'},
   input: {
+    ...orvexType.footnote,
     height: 40,
     borderRadius: orvexRadius.s,
     borderWidth: 1,
     paddingHorizontal: orvexSpace[3],
-    fontSize: 13.5,
   },
   jsonArea: {
+    ...orvexType.caption,
     minHeight: 88,
     borderRadius: orvexRadius.s,
     borderWidth: 1,
     padding: orvexSpace[3],
-    fontSize: 12.5,
     textAlignVertical: 'top',
   },
-  submitBtn: {
-    height: 40,
-    borderRadius: orvexRadius.s,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitBtnText: {fontSize: 14, fontWeight: '600'},
 });

@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, Text, View, type ViewStyle} from 'react-native';
 
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {OrvexSymbol} from '../native/OrvexSymbol';
-import {getOrvexTheme, orvexRadius, orvexType} from './designTokens';
+import {getOrvexTheme, orvexDarkPalette, orvexLightPalette, orvexRadius, orvexSpace, orvexType} from './designTokens';
 
 export type TopActionItem = {
   key: string;
@@ -29,7 +29,7 @@ export function TopActionCapsule({
   style?: ViewStyle;
 }) {
   const theme = getOrvexTheme(dark);
-  const iconColor = clearOnMedia ? '#FFFFFF' : theme.label;
+  const iconColor = clearOnMedia ? orvexDarkPalette.onMedia : theme.label;
   const surfaceStyle = clearOnMedia ? v2Styles.clearGlass : !dark ? v2Styles.lightGlass : undefined;
   const glassDark = clearOnMedia ? true : undefined;
   if (items.length === 0) return null;
@@ -383,13 +383,13 @@ const v2Styles = StyleSheet.create({
     elevation: 2,
   },
   segmentedLightShadow: {
-    shadowColor: '#141E3C',
+    shadowColor: orvexLightPalette.label,
     shadowOpacity: 0.12,
     shadowRadius: 6,
     shadowOffset: {width: 0, height: 2},
   },
   segmentedText: {
-    fontSize: 14,
+    ...orvexType.footnote,
     fontWeight: '600',
   },
   chip: {
@@ -405,7 +405,7 @@ const v2Styles = StyleSheet.create({
     height: 15,
   },
   chipLabel: {
-    fontSize: 14,
+    ...orvexType.footnote,
     fontWeight: '600',
   },
   group: {
@@ -413,7 +413,7 @@ const v2Styles = StyleSheet.create({
     overflow: 'hidden',
   },
   groupLightShadow: {
-    shadowColor: '#141E3C',
+    shadowColor: orvexLightPalette.label,
     shadowOpacity: 0.05,
     shadowRadius: 12,
     shadowOffset: {width: 0, height: 4},
@@ -421,7 +421,7 @@ const v2Styles = StyleSheet.create({
   rowIcon: {
     width: 30,
     height: 30,
-    borderRadius: 9,
+    borderRadius: orvexRadius.xs,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -439,4 +439,158 @@ const v2Styles = StyleSheet.create({
   rowDividerCompact: {
     marginLeft: 16,
   },
+  sheetHeader: {
+    minHeight: 58,
+    paddingHorizontal: orvexSpace[4],
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: orvexSpace[2],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  sheetHeaderAction: {
+    minWidth: 72,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  sheetHeaderActionRight: {
+    alignItems: 'flex-end',
+  },
+  sheetHeaderActionText: {
+    ...orvexType.callout,
+    fontWeight: '600',
+  },
+  sheetHeaderTitle: {
+    ...orvexType.headline,
+    flex: 1,
+    textAlign: 'center',
+  },
+  sheetButton: {
+    minHeight: 44,
+    paddingHorizontal: orvexSpace[4],
+    borderRadius: orvexRadius.s,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetButtonText: {
+    ...orvexType.subhead,
+    fontWeight: '600',
+  },
 });
+
+export type SheetHeaderAction = {
+  label: string;
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  onPress: () => void;
+  tone?: 'secondary' | 'accent' | 'danger';
+};
+
+/** Unified pageSheet header bar across modals (58pt minHeight, 44pt side actions, centered 17pt headline). */
+export function SheetHeaderV2({
+  title,
+  titleTestID,
+  dark,
+  leftAction,
+  rightAction,
+  leftSlot,
+  rightSlot,
+}: {
+  title: string;
+  titleTestID?: string;
+  dark: boolean;
+  leftAction?: SheetHeaderAction;
+  rightAction?: SheetHeaderAction;
+  leftSlot?: React.ReactNode;
+  rightSlot?: React.ReactNode;
+}) {
+  const theme = getOrvexTheme(dark);
+  const actionColor = (action: SheetHeaderAction, defaultTone: 'secondary' | 'accent') => {
+    if (action.disabled) return theme.labelTertiary;
+    const tone = action.tone ?? defaultTone;
+    if (tone === 'danger') return theme.danger;
+    if (tone === 'accent') return theme.accent;
+    return theme.labelSecondary;
+  };
+  return (
+    <View style={[v2Styles.sheetHeader, {borderBottomColor: theme.separator}]}>
+      {leftSlot ? (
+        <View style={v2Styles.sheetHeaderAction}>{leftSlot}</View>
+      ) : leftAction ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={leftAction.accessibilityLabel ?? leftAction.label}
+          accessibilityState={{disabled: Boolean(leftAction.disabled)}}
+          disabled={leftAction.disabled}
+          onPress={leftAction.onPress}
+          style={v2Styles.sheetHeaderAction}
+        >
+          <Text style={[v2Styles.sheetHeaderActionText, {color: actionColor(leftAction, 'secondary')}]}>
+            {leftAction.label}
+          </Text>
+        </Pressable>
+      ) : (
+        <View style={v2Styles.sheetHeaderAction} />
+      )}
+      <Text testID={titleTestID} numberOfLines={1} accessibilityRole="header" style={[v2Styles.sheetHeaderTitle, {color: theme.label}]}>
+        {title}
+      </Text>
+      {rightSlot ? (
+        <View style={[v2Styles.sheetHeaderAction, v2Styles.sheetHeaderActionRight]}>{rightSlot}</View>
+      ) : rightAction ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={rightAction.accessibilityLabel ?? rightAction.label}
+          accessibilityState={{disabled: Boolean(rightAction.disabled)}}
+          disabled={rightAction.disabled}
+          onPress={rightAction.onPress}
+          style={[v2Styles.sheetHeaderAction, v2Styles.sheetHeaderActionRight]}
+        >
+          <Text style={[v2Styles.sheetHeaderActionText, {color: actionColor(rightAction, 'accent')}]}>
+            {rightAction.label}
+          </Text>
+        </Pressable>
+      ) : (
+        <View style={[v2Styles.sheetHeaderAction, v2Styles.sheetHeaderActionRight]} />
+      )}
+    </View>
+  );
+}
+
+/** Unified primary/secondary/danger button for pageSheet modal bodies. */
+export function SheetButtonV2({
+  label,
+  dark,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+  accessibilityLabel,
+  testID,
+  style,
+}: {
+  label: string;
+  dark: boolean;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary' | 'danger';
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  testID?: string;
+  style?: ViewStyle;
+}) {
+  const theme = getOrvexTheme(dark);
+  const bg = variant === 'primary' ? theme.accent : variant === 'danger' ? theme.dangerSoft : theme.fillSecondary;
+  const fg = variant === 'primary' ? theme.onAccent : variant === 'danger' ? theme.danger : theme.label;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{disabled}}
+      disabled={disabled}
+      onPress={onPress}
+      style={[v2Styles.sheetButton, {backgroundColor: bg}, disabled && v2Styles.disabled, style]}
+    >
+      <Text style={[v2Styles.sheetButtonText, {color: fg}]}>{label}</Text>
+    </Pressable>
+  );
+}

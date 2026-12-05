@@ -14,10 +14,18 @@ describe('designTokens', () => {
     expect(getOrvexTheme(true)).toBe(orvexDarkPalette);
     expect(orvexLightPalette.canvas).not.toBe(orvexDarkPalette.canvas);
     expect(orvexLightPalette.accent).not.toBe(orvexDarkPalette.accent);
+    expect(orvexLightPalette.border).not.toBe(orvexDarkPalette.border);
+    expect(orvexLightPalette.fillSecondary).not.toBe(orvexDarkPalette.fillSecondary);
+    expect(orvexLightPalette.onMedia).toBe('#FFFFFF');
+    expect(orvexDarkPalette.onMedia).toBe('#FFFFFF');
+    expect(orvexLightPalette.mediaScrim).toBe('rgba(0,0,0,0.42)');
+    expect(orvexDarkPalette.mediaScrim).toBe('rgba(0,0,0,0.42)');
   });
 
-  test('exposes 6-step concentric radius scale and 4pt spacing grid', () => {
-    expect(Object.values(orvexRadius)).toEqual([8, 12, 16, 22, 28, 999]);
+  test('exposes 6-step concentric radius scale, decorative micro-radii, and 4pt spacing grid', () => {
+    expect(orvexRadius.hair).toBe(2);
+    expect(orvexRadius.tick).toBe(4);
+    expect(Object.values(orvexRadius)).toEqual([2, 4, 8, 12, 16, 22, 28, 999]);
     expect(orvexSpace[1]).toBe(4);
     expect(orvexSpace[5]).toBe(20);
     expect(orvexSpace[8]).toBe(32);

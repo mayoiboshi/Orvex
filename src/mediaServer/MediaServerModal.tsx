@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
-import {orvexDarkPalette, orvexLightPalette, orvexRadius} from '../ui/designTokens';
+import {orvexDarkPalette, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
 import type {MediaServerKind} from './mediaServerTypes';
 import type {MediaServersController} from './useMediaServers';
 
@@ -373,13 +373,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: {fontSize: 20, fontWeight: '700'},
+  title: {...orvexType.title3, fontWeight: '700'},
   done: {minWidth: 56, minHeight: 40, alignItems: 'flex-end', justifyContent: 'center'},
-  doneText: {fontSize: 16, fontWeight: '600'},
+  doneText: {...orvexType.callout, fontWeight: '600'},
   content: {paddingHorizontal: 20, paddingBottom: 28, gap: 14},
-  caption: {fontSize: 13, lineHeight: 19},
+  caption: {...orvexType.footnote},
   sectionBlock: {gap: 10},
-  sectionTitle: {fontSize: 16, fontWeight: '700'},
+  sectionTitle: {...orvexType.callout, fontWeight: '700'},
   serverCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
     backgroundColor: orvexLightPalette.surface,
   },
   serverInfo: {flex: 1, gap: 3},
-  serverName: {fontSize: 15, fontWeight: '600'},
+  serverName: {...orvexType.subhead, fontWeight: '600'},
   serverActions: {flexDirection: 'row', gap: 6},
   smallBtn: {
     minHeight: 34,
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  smallBtnText: {fontSize: 13, fontWeight: '600'},
+  smallBtnText: {...orvexType.footnote, fontWeight: '600'},
   segmentRow: {flexDirection: 'row', gap: 8},
   segmentBtn: {
     flex: 1,
@@ -422,18 +422,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentText: {fontSize: 14, fontWeight: '600'},
-  segmentTextSelected: {color: '#FFFFFF'},
+  segmentText: {...orvexType.subhead, fontWeight: '600'},
+  segmentTextSelected: {color: orvexDarkPalette.onMedia},
   input: {
     minHeight: 44,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: orvexRadius.s,
     paddingHorizontal: 12,
-    fontSize: 15,
+    ...orvexType.subhead,
   },
   inputDark: {borderColor: orvexDarkPalette.separator},
   inputLight: {borderColor: orvexLightPalette.separator},
-  error: {fontSize: 13, lineHeight: 18},
+  error: {...orvexType.footnote},
   errorDark: {color: orvexDarkPalette.danger},
   errorLight: {color: orvexLightPalette.danger},
   actionRow: {flexDirection: 'row', gap: 10, marginTop: 4},
@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionText: {fontSize: 15, fontWeight: '600'},
+  actionText: {...orvexType.subhead, fontWeight: '600'},
   primaryBtn: {borderWidth: 0},
-  primaryBtnText: {color: '#FFFFFF', fontSize: 15, fontWeight: '700'},
+  primaryBtnText: {color: orvexDarkPalette.onMedia, ...orvexType.subhead, fontWeight: '700'},
 });

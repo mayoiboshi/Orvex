@@ -6,6 +6,7 @@ import {OrvexSymbol} from '../native/OrvexSymbol';
 import type {ImportedMedia} from '../media/libraryState';
 import {animeDisplayTitle} from '../media/animeFilename';
 import {allowedMetadataImageUrl} from '../metadata/metadataLibrary';
+import {orvexLightPalette} from './designTokens';
 import {styles} from './styles';
 import {LibraryWorkArtwork} from './LibraryWorkArtwork';
 
@@ -84,7 +85,7 @@ export function SectionHeading({
       <Text accessibilityRole="header" style={[styles.sectionTitle, compactHome && styles.sectionTitleHomeWide, { color: foreground }]}>{title}</Text>
       {onAction ? (
         <Pressable accessibilityRole="button" onPress={onAction} style={styles.sectionActionHitArea}>
-          <Text style={[styles.sectionAction, compactHome && styles.sectionActionHomeWide, { color: accent ?? '#2F6BFF' }]}>
+          <Text style={[styles.sectionAction, compactHome && styles.sectionActionHomeWide, { color: accent ?? orvexLightPalette.accent }]}>
             {action}
           </Text>
         </Pressable>
@@ -137,7 +138,7 @@ export function PrimaryButton({
   style?: object;
   onPress: () => void;
 }) {
-  const foreground = labelColor ?? '#FFFFFF';
+  const foreground = labelColor ?? orvexLightPalette.onAccent;
   return (
     <Pressable
       accessibilityRole="button"

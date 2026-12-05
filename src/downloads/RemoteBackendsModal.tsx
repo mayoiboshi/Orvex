@@ -16,8 +16,8 @@ import type {OpenListEntry, RemoteBackendConfig, RemoteBackendKind} from './down
 import {formatByteSize} from './formatters';
 import {isValidBackendBaseUrl} from './remoteBackendStore';
 import {listOpenListDirectory, testRemoteBackendConnection} from './remoteRpcClient';
-import {getOrvexTheme, orvexRadius, orvexSpace} from '../ui/designTokens';
-import {styles} from '../ui/styles';
+import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from '../ui/designTokens';
+import {SheetButtonV2, SheetHeaderV2} from '../ui/V2Chrome';
 
 type Props = {
   visible: boolean;
@@ -131,13 +131,11 @@ export function RemoteBackendsModal({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[localStyles.container, {backgroundColor: theme.canvas}]}>
-        <View style={[styles.licenseHeader, {borderBottomColor: theme.separator}]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="关闭后端与网盘面板" onPress={onClose} style={styles.licenseHeaderAction}>
-            <Text style={[styles.licenseHeaderActionText, {color: theme.accent}]}>完成</Text>
-          </Pressable>
-          <Text style={[styles.licenseHeaderTitle, {color: theme.label}]}>远端后端与 OpenList 网盘</Text>
-          <View style={styles.licenseHeaderAction} />
-        </View>
+        <SheetHeaderV2
+          title="远端后端与 OpenList 网盘"
+          dark={dark}
+          leftAction={{label: '完成', accessibilityLabel: '关闭后端与网盘面板', tone: 'accent', onPress: onClose}}
+        />
 
         <ScrollView contentContainerStyle={localStyles.content}>
           <Text style={[localStyles.sectionTitle, {color: theme.labelSecondary}]}>当前新建任务发送目标</Text>
@@ -354,16 +352,14 @@ export function RemoteBackendsModal({
               autoCapitalize="none"
               style={[localStyles.input, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
             />
-            <Pressable
-              accessibilityRole="button"
+            <SheetButtonV2
+              label="添加并启用"
               accessibilityLabel="保存远端后端"
+              dark={dark}
               onPress={() => {
                 addBackend().catch(() => undefined);
               }}
-              style={[localStyles.submitBtn, {backgroundColor: theme.accent}]}
-            >
-              <Text style={[localStyles.submitBtnText, {color: theme.onAccent}]}>添加并启用</Text>
-            </Pressable>
+            />
           </View>
         </ScrollView>
       </View>
@@ -374,29 +370,27 @@ export function RemoteBackendsModal({
 const localStyles = StyleSheet.create({
   container: {flex: 1},
   content: {padding: orvexSpace[4], gap: orvexSpace[3], paddingBottom: orvexSpace[8]},
-  sectionTitle: {fontSize: 12.5, fontWeight: '600', marginTop: orvexSpace[1]},
+  sectionTitle: {...orvexType.caption, fontWeight: '600', marginTop: orvexSpace[1]},
   card: {padding: orvexSpace[3], borderRadius: orvexRadius.m, gap: orvexSpace[2]},
   targetRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   targetPill: {borderRadius: orvexRadius.capsule, paddingHorizontal: 12, paddingVertical: 7},
-  targetText: {fontSize: 12.5, fontWeight: '600'},
+  targetText: {...orvexType.caption, fontWeight: '600'},
   browserHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8},
   browserBtns: {flexDirection: 'row', gap: 6},
   entryRow: {flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, paddingTop: 8},
-  entryName: {fontSize: 13.5, fontWeight: '500'},
+  entryName: {...orvexType.footnote, fontWeight: '500'},
   backendTop: {flexDirection: 'row', alignItems: 'center', gap: 10},
   backendActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   rowInfo: {flex: 1, gap: 2},
-  rowTitle: {fontSize: 14, fontWeight: '600'},
-  rowSub: {fontSize: 12, lineHeight: 17},
+  rowTitle: {...orvexType.footnote, fontWeight: '600'},
+  rowSub: {...orvexType.caption, lineHeight: 17},
   smallBtn: {borderRadius: orvexRadius.capsule, paddingHorizontal: 11, paddingVertical: 6},
-  smallBtnText: {fontSize: 12, fontWeight: '600'},
+  smallBtnText: {...orvexType.caption, fontWeight: '600'},
   input: {
+    ...orvexType.footnote,
     height: 40,
     borderRadius: orvexRadius.s,
     borderWidth: 1,
     paddingHorizontal: orvexSpace[3],
-    fontSize: 13.5,
   },
-  submitBtn: {height: 42, borderRadius: orvexRadius.s, alignItems: 'center', justifyContent: 'center'},
-  submitBtnText: {fontSize: 14, fontWeight: '600'},
 });

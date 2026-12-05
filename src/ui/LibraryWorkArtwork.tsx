@@ -1,6 +1,7 @@
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import {OrvexSymbol} from '../native/OrvexSymbol';
+import {orvexDarkPalette, orvexRadius} from './designTokens';
 
 export const workArtworkPalettes = ['#77749A', '#778D75', '#917B67', '#446B74'] as const;
 const glyphs = ['moon.fill', 'rhombus.fill', 'triangle', 'circle.bottomhalf.filled'];
@@ -24,8 +25,8 @@ export function LibraryWorkArtwork({workKey, compact}: {workKey: string; compact
 }
 const s = StyleSheet.create({
   canvas: {position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#152131', overflow: 'hidden'},
-  orbit: {position: 'absolute', width: '80%', aspectRatio: 1, right: '-20%', top: '-13%', borderRadius: 1000,
-    borderWidth: 1, borderColor: 'rgba(235,235,247,0.28)'},
+  orbit: {position: 'absolute', width: '80%', aspectRatio: 1, right: '-20%', top: '-13%', borderRadius: orvexRadius.capsule,
+    borderWidth: 1, borderColor: orvexDarkPalette.border},
   glyph: {position: 'absolute', left: '15%', bottom: '13%', width: 30, height: 30, opacity: 0.8},
   compactGlyph: {width: 17, height: 17},
 });

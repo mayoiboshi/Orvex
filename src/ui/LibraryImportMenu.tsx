@@ -2,6 +2,7 @@ import React from 'react';
 import {Alert, Pressable, StyleSheet} from 'react-native';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {OrvexSymbol} from '../native/OrvexSymbol';
+import {orvexRadius} from './designTokens';
 import type {LibraryImportMenuProps} from './LibraryImportMenu.types';
 
 export function LibraryImportMenu({
@@ -28,8 +29,8 @@ export function LibraryImportMenu({
   );
 }
 const styles = StyleSheet.create({
-  trigger: {width: 44, height: 44, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
-  triggerEmbedded: {width: 40, height: 40, borderRadius: 20},
-  glass: {position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden'},
+  trigger: {width: 44, height: 44, borderRadius: orvexRadius.capsule, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  triggerEmbedded: {width: 40, height: 40, borderRadius: orvexRadius.capsule},
+  glass: {position: 'absolute', width: 40, height: 40, borderRadius: orvexRadius.capsule, overflow: 'hidden'},
   symbol: {width: 22, height: 22},
 });

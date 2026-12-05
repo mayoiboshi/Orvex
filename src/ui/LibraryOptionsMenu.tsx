@@ -2,6 +2,7 @@ import React from 'react';
 import {Alert, Platform, Pressable, StyleSheet} from 'react-native';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {OrvexSymbol} from '../native/OrvexSymbol';
+import {orvexRadius} from './designTokens';
 import type {LibraryOptionsMenuProps} from './LibraryOptionsMenu.types';
 
 /** Non-iOS/Jest fallback: platform alert actions, not a claimed native iOS Menu. */
@@ -51,4 +52,4 @@ export function LibraryOptionsMenu(p: LibraryOptionsMenuProps) {
       accessibilityElementsHidden importantForAccessibility="no" />
   </Pressable>;
 }
-const s = StyleSheet.create({trigger: {width: 44, height: 44, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'}, icon: {width: 22, height: 22}});
+const s = StyleSheet.create({trigger: {width: 44, height: 44, borderRadius: orvexRadius.capsule, overflow: 'hidden', alignItems: 'center', justifyContent: 'center'}, icon: {width: 22, height: 22}});

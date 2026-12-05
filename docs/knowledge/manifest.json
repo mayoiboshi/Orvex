@@ -535,11 +535,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
         "reviewed_on": "2026-12-05",
-        "source_digest": "d105678041c0c46b04d831ecf6ea996ca162e85610d39396ea179ffe990464e9",
+        "source_digest": "9930b164bd41ff715297a054affa418539c5d5fa27b50894efbaf19299241a92",
         "content_digest": "9c19f4ad0d0d0fa9f2b70dd89f27cca1e09f8322fe0c118ebb00f8a47536875b",
-        "note": "HomePage 接入远程服务器续播点击打开详情并同步，保留本地继续观看与历史规格"
+        "note": "核对 home-and-history spec 与 main(chores/ui-token-unification) 及 homeStyles/HomePage Emby/Jellyfin 合并代码一致"
       }
     },
     {
@@ -611,11 +611,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
         "reviewed_on": "2026-12-05",
-        "source_digest": "d7a20ab17acc4e083cef4ba253e3ef13f3ba0e897d828cd40475994356c7f4ee",
+        "source_digest": "9e5024bb31df5bcae6ebaa3ced5289e930b09a5af2a7d3e3ed6a7e0a9378b520",
         "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
-        "note": "AnimeMetadataSheet.tsx 将匹配与取消关联反馈升级为 Liquid Glass 悬浮 Toast（testID=metadata-action-toast），并在 metadataUi.test.tsx 校验通过"
+        "note": "核对 metadata-and-work-detail spec，main 合入仅作设计令牌收敛与 SheetChrome 统一，语义契约一致"
       }
     },
     {
@@ -696,11 +696,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
         "reviewed_on": "2026-12-05",
-        "source_digest": "34109025f30fecc85124245ee8102f3dc5780bc349a8fd43cb2ae5a0d9c36e6b",
+        "source_digest": "7837c26108e365b3994a50400952b96cbad7b3f03597b9f57b5890bf983b0be8",
         "content_digest": "42fb9e7368030eef4b4b00d5500c087c37470d561df887b64807ca8eb2a33055",
-        "note": "LibraryImportMenu 为右上角 + 原生菜单新增可选的「添加 Emby / Jellyfin」入口，不改变七大设置分类、Liquid Glass 边界与 App.tsx 1200 行护栏"
+        "note": "核对 settings-and-design-system spec、DESIGN_SYSTEM.md 及合并后的 designTokens/LibraryImportMenu 一致"
       }
     },
     {
@@ -777,11 +777,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "8c7d85e66911ae32beb52a5ecebdc15250bc2ba40d637bc97ff89de0c5c4091e",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "c05667ce21a32dddc10111f3363e851f99fdd8a0e8a716968a36f5185b8d5b35",
         "content_digest": "ebeedf81e2dfbc0b27429f8ca5d05b6d9be5bd2243ec5e248378aa00a6912b65",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "核对 danmaku-system spec，main 合入仅在 DanmakuSettingsModal 收敛字体圆角令牌，未改弹幕引擎契约"
       }
     },
     {
@@ -992,11 +992,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "bfbc68788a053730b4ada35f7ff9f3ad0407d65a9a94b7b3a417ddffab3a54ea",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "ef35e601d730e301cfd19e46a1eef71f041d8631234885d58c5a4c2f0797344d",
         "content_digest": "89368ce2db99d72045ef7f625ec21c262763b555be1aa43ea527734d47117c07",
-        "note": "修复 eslint 未使用变量并核对源码"
+        "note": "核对 resource-search-and-downloader spec，main 合入仅对 ExploreDownloadsScreen 及弹窗做令牌收敛"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
         "reviewed_on": "2026-12-05",
-        "source_digest": "fdc54d61252658356135d7d38f2d1b9b9542ae48aba0f98d928f00e603ce3238",
+        "source_digest": "35d06ef2994a2951eb6fd94bbe4c296afde56c41ef6fd4f20d2893b5ab292a78",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "App.tsx 为首页与媒体库右上角 + 菜单透传 onManageMediaServers 入口，未改播放与入库链路"
+        "note": "核对 flows.md 下载入库流程，main 合入仅涉及 UI 样式令牌收敛与 LibraryImportMenu 合并，流程链路无变化"
       }
     },
     {

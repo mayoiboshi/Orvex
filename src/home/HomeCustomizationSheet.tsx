@@ -1,5 +1,6 @@
 import {HomeGlassButton} from '../ui/HomeGlassButton';
-import {getOrvexTheme, orvexRadius} from '../ui/designTokens';
+import {getOrvexTheme, orvexRadius, orvexType} from '../ui/designTokens';
+import {SheetHeaderV2} from '../ui/V2Chrome';
 import React, {useMemo, useRef, useState} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -69,7 +70,14 @@ function Editor({onClose, modules, loaded, error, onSave, onRetry, media, histor
   return <Modal visible animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={false} onRequestClose={close}>
     <View accessibilityViewIsModal style={[s.root, {backgroundColor: rootBackground, paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12)}]}>
       <OrvexGlassSurface style={StyleSheet.absoluteFill} />
-      <View style={s.header}><HomeGlassButton label="取消" onPress={close} disabled={saving} dark={dark} tintColor={foreground} /><Text accessibilityRole="header" style={[s.heading, colors]}>自定义首页</Text><HomeGlassButton label={saving ? '保存中…' : '保存首页'} onPress={save} disabled={!loaded || saving} dark={dark} tintColor={foreground} /></View>
+      <View style={{paddingTop: Math.max(insets.top, 12)}}>
+        <SheetHeaderV2
+          title="自定义首页"
+          dark={dark}
+          leftSlot={<HomeGlassButton label="取消" onPress={close} disabled={saving} dark={dark} tintColor={foreground} />}
+          rightSlot={<HomeGlassButton label={saving ? '保存中…' : '保存首页'} onPress={save} disabled={!loaded || saving} dark={dark} tintColor={foreground} />}
+        />
+      </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
         <Text style={[s.copy, muted]}>调整模块后保存首页。继续观看沿用设置中的开关；分类仅筛选内容，不移动或删除媒体。</Text>
         {error ? <View accessibilityRole="alert"><Text style={[s.copy, colors]}>{error}</Text>{!loaded ? button('重试读取首页设置', onRetry) : <Text style={[s.copy, muted]}>改动仍在此处，可再次点击保存首页。</Text>}</View> : null}
@@ -93,4 +101,4 @@ function Editor({onClose, modules, loaded, error, onSave, onRetry, media, histor
     </View>
   </Modal>;
 }
-const s = StyleSheet.create({root: {flex: 1}, header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, flexWrap: 'wrap'}, heading: {fontSize: 20, fontWeight: '700', flexShrink: 1}, content: {padding: 20, gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center'}, copy: {fontSize: 14, lineHeight: 22}, hint: {fontSize: 12, lineHeight: 18}, label: {fontSize: 16, fontWeight: '600'}, row: {padding: 14, borderRadius: orvexRadius.m, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12}, rowTitle: {flex: 1, minWidth: 140}, rowActions: {width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 4}, button: {minHeight: 44, paddingHorizontal: 12, paddingVertical: 12, justifyContent: 'center'}, buttonText: {fontSize: 14, fontWeight: '600'}, disabled: {opacity: 0.4}, form: {gap: 14, paddingTop: 16}, section: {fontSize: 18, fontWeight: '700'}, input: {borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 14, fontSize: 16, minHeight: 48}, filter: {gap: 8}, choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 8}, choice: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderRadius: 12}});
+const s = StyleSheet.create({root: {flex: 1}, content: {padding: 20, gap: 14, width: '100%', maxWidth: 760, alignSelf: 'center'}, copy: {...orvexType.footnote, lineHeight: 22}, hint: {...orvexType.caption, lineHeight: 18}, label: {...orvexType.callout, fontWeight: '600'}, row: {padding: 14, borderRadius: orvexRadius.m, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12}, rowTitle: {flex: 1, minWidth: 140}, rowActions: {width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 4}, button: {minHeight: 44, paddingHorizontal: 12, paddingVertical: 12, justifyContent: 'center'}, buttonText: {...orvexType.footnote, fontWeight: '600'}, disabled: {opacity: 0.4}, form: {gap: 14, paddingTop: 16}, section: {...orvexType.title3, fontWeight: '700'}, input: {...orvexType.callout, borderWidth: StyleSheet.hairlineWidth, borderRadius: orvexRadius.s, padding: 14, minHeight: 48}, filter: {gap: 8}, choices: {flexDirection: 'row', flexWrap: 'wrap', gap: 8}, choice: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderRadius: orvexRadius.s}});

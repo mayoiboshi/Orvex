@@ -13,7 +13,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatTime} from '../media/displayFormat';
 import type {ImportedMedia} from '../media/libraryState';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
-import {orvexDarkPalette, orvexLightPalette, orvexRadius} from '../ui/designTokens';
+import {orvexDarkPalette, orvexLightPalette, orvexRadius, orvexType} from '../ui/designTokens';
 import type {EmbyJellyfinClient} from './embyJellyfinClient';
 import type {MediaServerConfig, RemoteMediaItem} from './mediaServerTypes';
 import {remoteMediaItemToImportedMedia} from './remotePlaybackSync';
@@ -322,9 +322,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerBadge: {fontSize: 13, fontWeight: '600'},
+  headerBadge: {...orvexType.footnote, fontWeight: '600'},
   doneBtn: {minWidth: 56, minHeight: 40, alignItems: 'flex-end', justifyContent: 'center'},
-  doneText: {fontSize: 16, fontWeight: '600'},
+  doneText: {...orvexType.callout, fontWeight: '600'},
   content: {paddingHorizontal: 20, paddingBottom: 28, gap: 14},
   heroImage: {
     width: '100%',
@@ -333,8 +333,8 @@ const styles = StyleSheet.create({
     resizeMode: 'cover',
   },
   titleBlock: {gap: 4},
-  title: {fontSize: 22, fontWeight: '800'},
-  caption: {fontSize: 13, lineHeight: 19},
+  title: {...orvexType.title2, fontWeight: '800'},
+  caption: {...orvexType.footnote},
   playButton: {
     minHeight: 48,
     borderRadius: orvexRadius.capsule,
@@ -343,8 +343,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   playDisabled: {opacity: 0.55},
-  playText: {color: '#FFFFFF', fontSize: 16, fontWeight: '700'},
-  overview: {fontSize: 14, lineHeight: 21},
+  playText: {color: orvexDarkPalette.onMedia, ...orvexType.callout, fontWeight: '700'},
+  overview: {...orvexType.subhead},
   card: {
     padding: 12,
     borderRadius: orvexRadius.m,
@@ -359,8 +359,8 @@ const styles = StyleSheet.create({
     borderColor: orvexLightPalette.separator,
     backgroundColor: orvexLightPalette.surface,
   },
-  sectionTitle: {fontSize: 16, fontWeight: '700'},
-  error: {fontSize: 13, lineHeight: 18},
+  sectionTitle: {...orvexType.callout, fontWeight: '700'},
+  error: {...orvexType.footnote},
   errorDark: {color: orvexDarkPalette.danger},
   errorLight: {color: orvexLightPalette.danger},
   episodesSection: {gap: 8},
@@ -373,6 +373,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   episodeInfo: {flex: 1, gap: 3},
-  episodeTitle: {fontSize: 15, fontWeight: '600'},
-  episodePlay: {fontSize: 13, fontWeight: '700'},
+  episodeTitle: {...orvexType.subhead, fontWeight: '600'},
+  episodePlay: {...orvexType.footnote, fontWeight: '700'},
 });

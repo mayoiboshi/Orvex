@@ -9,7 +9,9 @@ export type OrvexPalette = Readonly<{
   labelSecondary: string;
   labelTertiary: string;
   separator: string;
+  border: string;
   fill: string;
+  fillSecondary: string;
   accent: string;
   accentSoft: string;
   onAccent: string;
@@ -18,6 +20,8 @@ export type OrvexPalette = Readonly<{
   success: string;
   artworkPlaceholder: string;
   heroFallback: string;
+  onMedia: string;
+  mediaScrim: string;
 }>;
 
 export const orvexLightPalette: OrvexPalette = {
@@ -29,7 +33,9 @@ export const orvexLightPalette: OrvexPalette = {
   labelSecondary: 'rgba(40,48,66,0.68)',
   labelTertiary: 'rgba(40,48,66,0.42)',
   separator: 'rgba(30,40,60,0.10)',
+  border: 'rgba(100,120,155,0.18)',
   fill: 'rgba(120,130,150,0.14)',
+  fillSecondary: 'rgba(20,30,60,0.08)',
   accent: '#2F6BFF',
   accentSoft: 'rgba(47,107,255,0.12)',
   onAccent: '#FFFFFF',
@@ -38,6 +44,8 @@ export const orvexLightPalette: OrvexPalette = {
   success: '#2DA44E',
   artworkPlaceholder: '#E1EAF3',
   heroFallback: '#132234',
+  onMedia: '#FFFFFF',
+  mediaScrim: 'rgba(0,0,0,0.42)',
 };
 
 export const orvexDarkPalette: OrvexPalette = {
@@ -49,7 +57,9 @@ export const orvexDarkPalette: OrvexPalette = {
   labelSecondary: 'rgba(225,232,245,0.62)',
   labelTertiary: 'rgba(225,232,245,0.36)',
   separator: 'rgba(255,255,255,0.09)',
+  border: 'rgba(135,152,182,0.28)',
   fill: 'rgba(140,150,175,0.16)',
+  fillSecondary: 'rgba(255,255,255,0.08)',
   accent: '#6E9BFF',
   accentSoft: 'rgba(110,155,255,0.16)',
   onAccent: '#06102A',
@@ -58,14 +68,18 @@ export const orvexDarkPalette: OrvexPalette = {
   success: '#4CC38A',
   artworkPlaceholder: '#23364D',
   heroFallback: '#132234',
+  onMedia: '#FFFFFF',
+  mediaScrim: 'rgba(0,0,0,0.42)',
 };
 
 export function getOrvexTheme(dark: boolean): OrvexPalette {
   return dark ? orvexDarkPalette : orvexLightPalette;
 }
 
-/** 6-step concentric radius scale (inner = outer - padding). */
+/** 6-step concentric radius scale (inner = outer - padding) plus decorative micro-radii. */
 export const orvexRadius = {
+  hair: 2,
+  tick: 4,
   xs: 8,
   s: 12,
   m: 16,

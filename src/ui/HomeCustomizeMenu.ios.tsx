@@ -13,6 +13,7 @@ import {
   shapes,
 } from '@expo/ui/swift-ui/modifiers';
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
+import {orvexRadius} from './designTokens';
 import type {HomeCustomizeMenuProps} from './HomeCustomizeMenu.types';
 
 export function HomeCustomizeMenu({
@@ -57,7 +58,7 @@ export function HomeCustomizeMenu({
 const styles = StyleSheet.create({
   trigger: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
   triggerEmbedded: {width: 40, height: 40},
-  glass: {position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden'},
+  glass: {position: 'absolute', width: 40, height: 40, borderRadius: orvexRadius.capsule, overflow: 'hidden'},
   host: {width: 44, height: 44},
   hostEmbedded: {width: 40, height: 40},
 });

@@ -12,9 +12,10 @@
 ## 设计令牌基准（`src/ui/designTokens.ts`）
 
 - **语义色板**：
-  - Light：`canvas #F2F4F8` · `surface #FFFFFF` · `surfaceElevated #FFFFFF` · `label #0D1220` · `accent #2F6BFF` · `danger #E5484D`
-  - Dark：`canvas #07090E` · `surface #13161D` · `surfaceElevated #1E222C` · `label #F3F5FA` · `accent #6E9BFF` · `danger #FF6369`
-- **6 级同心圆角**：`xs: 8` · `s: 12` · `m: 16` · `l: 22` · `xl: 28` · `capsule: 999`（内圆角 = 外圆角 - 内边距）。
+  - Light：`canvas #F2F4F8` · `surface #FFFFFF` · `surfaceElevated #FFFFFF` · `label #0D1220` · `accent #2F6BFF` · `danger #E5484D` · `border rgba(100,120,155,0.18)` · `fillSecondary rgba(20,30,60,0.08)`
+  - Dark：`canvas #07090E` · `surface #13161D` · `surfaceElevated #1E222C` · `label #F3F5FA` · `accent #6E9BFF` · `danger #FF6369` · `border rgba(135,152,182,0.28)` · `fillSecondary rgba(255,255,255,0.08)`
+  - 媒体叠加固定色（不随主题变化）：`onMedia #FFFFFF` · `mediaScrim rgba(0,0,0,0.42)`
+- **6 级同心圆角**：`xs: 8` · `s: 12` · `m: 16` · `l: 22` · `xl: 28` · `capsule: 999`（内圆角 = 外圆角 - 内边距）；另有仅限进度条、滑块轨道与小指示点的微圆角令牌 `hair: 2` 与 `tick: 4`。
 - **字阶与间距**：对齐 iOS Dynamic Type（`largeTitle 34` ~ `caption2 11`，保留 `allowFontScaling`）；间距采用 4pt 网格（`4/8/12/16/20/24/32`），页边距 compact `20` / wide `32`。
 
 ## iPhone 与 iPad
