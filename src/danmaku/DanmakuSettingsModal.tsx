@@ -198,7 +198,7 @@ export function DanmakuSettingsModal({
           }}
         />
 
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, {color: secondary}]}>默认显示偏好</Text>
             <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>

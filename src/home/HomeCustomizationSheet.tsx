@@ -78,7 +78,7 @@ function Editor({onClose, modules, loaded, error, onSave, onRetry, media, histor
           rightSlot={<HomeGlassButton label={saving ? '保存中…' : '保存首页'} onPress={save} disabled={!loaded || saving} dark={dark} tintColor={foreground} />}
         />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={s.content}>
         <Text style={[s.copy, muted]}>调整模块后保存首页。继续观看沿用设置中的开关；分类仅筛选内容，不移动或删除媒体。</Text>
         {error ? <View accessibilityRole="alert"><Text style={[s.copy, colors]}>{error}</Text>{!loaded ? button('重试读取首页设置', onRetry) : <Text style={[s.copy, muted]}>改动仍在此处，可再次点击保存首页。</Text>}</View> : null}
         {!loaded ? <Text style={[s.copy, muted]}>正在读取首页设置…</Text> : draft.map((module, index) => <View key={module.id} testID={`home-module-setting-${module.id}`} style={[s.row, {backgroundColor: rowBackground}]}>

@@ -173,7 +173,12 @@ export function MetadataProviderModal({
           }}
         />
 
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
+        >
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, {color: secondary}]}>
               TMDB v3（海报 / Clearlogo / 中文分集 / 剧照 / 演职员）

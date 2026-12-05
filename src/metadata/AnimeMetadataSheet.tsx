@@ -311,7 +311,7 @@ export function AnimeMetadataSheet({visible, media, records, controller, dark, f
             rightAction={{label: '完成', accessibilityLabel: '关闭番剧资料', onPress: onClose}}
           />
         </View>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           <Text style={[styles.scope, {color: foreground}]}>{label}</Text>
           {media.length > 1 ? <Text style={[styles.copy, {color: secondary}]}>确认或取消关联将作用于这个分组内的文件；已有单独人工选择的文件会保留原关联。</Text> : null}
           {media.length > 1 ? <Text style={[styles.copy, {color: secondary}]}>分组状态：{Object.entries(media.reduce<Record<string, number>>((counts, item) => {

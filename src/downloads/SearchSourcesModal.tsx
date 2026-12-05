@@ -85,7 +85,7 @@ export function SearchSourcesModal({visible, dark, sources, onSaveSources, onRes
           rightAction={{label: '完成', accessibilityLabel: '完成搜索源设置', onPress: onClose}}
         />
 
-        <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           <Text style={[localStyles.sectionTitle, {color: theme.labelSecondary}]}>已配置搜索源（可随时开关预设）</Text>
           {sources.map(src => (
             <View key={src.id} style={[localStyles.row, {backgroundColor: theme.surface, borderColor: theme.separator}]}>

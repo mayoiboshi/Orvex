@@ -54,7 +54,7 @@ export function ManualImportModal({visible, dark, onSubmitLink, onPickLocalTorre
           }}
         />
 
-        <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           <View style={[localStyles.card, {backgroundColor: theme.surface}]}>
             <Text style={[localStyles.label, {color: theme.label}]}>磁力 / .m3u8 / 种子 / 视频直链或播放页</Text>
             <TextInput

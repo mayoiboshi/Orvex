@@ -137,7 +137,7 @@ export function RemoteBackendsModal({
           leftAction={{label: '完成', accessibilityLabel: '关闭后端与网盘面板', tone: 'accent', onPress: onClose}}
         />
 
-        <ScrollView contentContainerStyle={localStyles.content}>
+        <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           <Text style={[localStyles.sectionTitle, {color: theme.labelSecondary}]}>当前新建任务发送目标</Text>
           <View style={[localStyles.card, {backgroundColor: theme.surface}]}>
             <View style={localStyles.targetRow}>
