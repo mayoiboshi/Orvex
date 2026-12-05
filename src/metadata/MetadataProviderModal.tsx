@@ -1,9 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -162,10 +160,7 @@ export function MetadataProviderModal({
       visible={visible}
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.container, {backgroundColor: canvasBg}]}
-      >
+      <View style={[styles.container, {backgroundColor: canvasBg}]}>
         <SheetHeaderV2
           title="TMDB 与评分数据源"
           dark={dark}
@@ -311,7 +306,7 @@ export function MetadataProviderModal({
             所有 API Key 仅保存在本机 AsyncStorage 中，仅用于直接请求所配置的 HTTPS 数据源；未配置时详情页仍会使用 Bangumi 与本地缩略图正常展示。
           </Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

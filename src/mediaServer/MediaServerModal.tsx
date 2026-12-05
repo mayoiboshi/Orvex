@@ -138,7 +138,7 @@ export function MediaServerModal({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
           <Text style={[styles.caption, {color: secondary}]}>
             支持 Emby 与 Jellyfin 原画直链播放及进度双向同步。访问令牌单独存于 iOS Keychain，清空本地媒体记录不会影响服务器配置。
           </Text>
