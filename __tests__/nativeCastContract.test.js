@@ -107,4 +107,24 @@ describe('Native DLNA casting architecture & protocol contract', () => {
     expect(startCastingSlice).toContain('owner->_viewGeneration != expectedGeneration');
     expect(startCastingSlice).toContain('[expectedSession isEqualToString:owner->_sessionId]');
   });
+
+  it('preserves remote cast progress on device switch/exit, restores seekable/unseekable local position, and detects TV timeout & zeroed EOF', () => {
+    const manager = readRepoFile('ios/OrvexRN/Cast/OrvexDLNACastManager.mm');
+    const castPlayer = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Cast.mm');
+    const player = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer.mm');
+    const enhancements = readRepoFile('ios/OrvexRN/Player/RCTOrvexVLCPlayer+Enhancements.mm');
+    const pip = readRepoFile('ios/OrvexRN/OrvexNativePiPDrawable.mm');
+
+    expect(castPlayer).toContain('if (_castActive) {\n    NSInteger remoteMs =');
+    expect(player).toContain('if (_castActive) {\n    position = MAX(0, _castLastRemotePositionMs);');
+    expect(castPlayer).toContain('_startPositionMs = (int)resumeMs;\n      _startPositionApplied = NO;');
+    expect(manager).toContain('_consecutivePollFailures >= 4');
+    expect(manager).toContain('isZeroEOFDrop');
+    expect(manager).toContain('effectivePos >= trOwner->_durationSec - 15.0');
+    expect(castPlayer).toContain('pipDrawable.castActive = YES;');
+    expect(pip).toContain('if (_castActive) return;');
+    expect(enhancements).toContain('[owner skipBy:(NSInteger)seconds * 1000]');
+    expect(player).toContain('_preservingSleepTimerForOpen = YES;');
+    expect(enhancements).toContain('tickSleepTimerCountdown');
+  });
 });

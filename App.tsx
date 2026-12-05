@@ -121,6 +121,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   const completedSessionRef = useRef<string | null>(null);
   const observedPlayingRef = useRef<boolean | null>(null);
   const lastPersistAtRef = useRef(0);
+  const lastPausedCheckpointKeyRef = useRef<string | null>(null);
   const appForegroundRef = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const sequenceRef = useRef(0);
   const miniTransportSequenceRef = useRef(0);
@@ -270,6 +271,10 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     mediaServers.syncPlaybackEvent(event);
 
     const ended = event.type === 'ended';
+    const pauseKey = event.type === 'paused' ? `${event.sessionId}:${event.mediaId}:${event.positionMs}:${event.durationMs}` : null;
+    if (pauseKey && lastPausedCheckpointKeyRef.current === pauseKey) return;
+    if (event.type === 'paused') lastPausedCheckpointKeyRef.current = pauseKey;
+    else if (event.type === 'progress' || ended) lastPausedCheckpointKeyRef.current = null;
     const isRemote = isRemotePlaybackMedia(playbackRequest?.media) ||
       event.mediaId?.startsWith('emby:') || event.mediaId?.startsWith('jellyfin:');
     const now = Date.now();

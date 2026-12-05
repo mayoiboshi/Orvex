@@ -65,6 +65,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
   _danmakuSourceSummary = nil;
   _danmakuCandidates = @[];
   _danmakuTotalCount = 0;
+  [_danmakuOverlayView setTimeOffsetSeconds:0.0];
   [_danmakuOverlayView clearAll];
   [_danmakuHeatmapView setDensityBuckets:nil];
   _danmakuHeatmapView.hidden = YES;
@@ -73,10 +74,21 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
   }
 }
 
+- (void)refreshDanmakuHeatmapFromOverlay
+{
+  NSArray<OrvexDanmakuComment *> *visibleComments = _danmakuOverlayView ? _danmakuOverlayView.filteredComments : @[];
+  _danmakuTotalCount = (NSInteger)visibleComments.count;
+  double durationSec = MAX(0.0, (double)_player.media.length.intValue / 1000.0);
+  NSArray<NSNumber *> *buckets = (durationSec > 1.0 && visibleComments.count > 0)
+      ? OrvexDanmakuComputeDensityBuckets(visibleComments, durationSec, 96)
+      : @[];
+  [_danmakuHeatmapView setAccentColor:_episodeAccentColor];
+  [_danmakuHeatmapView setDensityBuckets:buckets];
+}
+
 - (void)applyDanmakuLoadResult:(OrvexDanmakuLoadResult *)result
 {
   _danmakuLoading = NO;
-  _danmakuTotalCount = (NSInteger)result.comments.count;
   _danmakuEpisodeTitle = result.episodeTitle ?: @"";
   _danmakuSourceSummary = result.sourceSummary ?: @"";
   if (result.candidates.count > 0) {
@@ -85,13 +97,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
   OrvexDanmakuPreferences *prefs = [OrvexDanmakuPreferences loadFromDefaults];
   [_danmakuOverlayView setRawComments:result.comments];
   [_danmakuOverlayView applyPreferences:prefs];
-
-  double durationSec = MAX(0.0, (double)_player.media.length.intValue / 1000.0);
-  NSArray<NSNumber *> *buckets = durationSec > 1.0
-      ? OrvexDanmakuComputeDensityBuckets(result.comments, durationSec, 96)
-      : @[];
-  [_danmakuHeatmapView setAccentColor:_episodeAccentColor];
-  [_danmakuHeatmapView setDensityBuckets:buckets];
+  [self refreshDanmakuHeatmapFromOverlay];
   [self updateDanmakuVisibilityAndChrome];
   [self syncDanmakuPlaybackForceSeek:YES];
   if ([_controlPopoverKind isEqualToString:@"danmakuPanel"]) {
@@ -210,6 +216,7 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
 {
   OrvexDanmakuPreferences *prefs = [OrvexDanmakuPreferences loadFromDefaults];
   [_danmakuOverlayView applyPreferences:prefs];
+  [self refreshDanmakuHeatmapFromOverlay];
   [self updateDanmakuVisibilityAndChrome];
   [self syncDanmakuPlaybackForceSeek:NO];
   if ([_controlPopoverKind isEqualToString:@"danmakuPanel"]) {

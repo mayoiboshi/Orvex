@@ -74,7 +74,8 @@ export async function loadLibrary(): Promise<LibraryStateV1> {
 
 export async function saveLibrary(state: LibraryStateV1): Promise<void> {
   await enqueueLibraryOp(async () => {
-    const inspected = inspectStoredLibrary(await AsyncStorage.getItem(LIBRARY_KEY));
+    const raw = await AsyncStorage.getItem(LIBRARY_KEY);
+    const inspected = inspectStoredLibrary(raw);
     if (inspected.kind === 'corrupt') {
       throw new LibraryStorageProtectionError(
         'corruptSnapshot',
@@ -87,7 +88,9 @@ export async function saveLibrary(state: LibraryStateV1): Promise<void> {
         'Library uses an unsupported schema; refusing to overwrite it.',
       );
     }
-    await AsyncStorage.setItem(LIBRARY_KEY, JSON.stringify(state));
+    const nextJson = JSON.stringify(state);
+    if (raw === nextJson) return;
+    await AsyncStorage.setItem(LIBRARY_KEY, nextJson);
   });
 }
 

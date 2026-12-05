@@ -7,6 +7,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface OrvexDanmakuOverlayView : UIView
 
 @property (nonatomic, assign, readonly) NSInteger filteredCount;
+@property (nonatomic, copy, readonly) NSArray<OrvexDanmakuComment *> *filteredComments;
 
 - (void)setRawComments:(NSArray<OrvexDanmakuComment *> * _Nullable)comments;
 - (void)applyPreferences:(OrvexDanmakuPreferences *)preferences;

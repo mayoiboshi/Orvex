@@ -64,6 +64,32 @@ static NSString *OrvexDanmakuCleanAnimeQuery(NSString *rawTitle, NSString *media
   return candidate;
 }
 
+static NSInteger OrvexDanmakuExtractEpisodeNumber(NSString *rawTitle, NSString *mediaName)
+{
+  NSArray<NSString *> *sources = @[rawTitle ?: @"", mediaName ?: @""];
+  NSArray<NSString *> *patterns = @[
+    @"S\\d{1,2}E0*(\\d{1,4})\\b",
+    @"\\bEP?0*(\\d{1,4})\\b",
+    @"第\\s*0*(\\d{1,4})\\s*[集话話]",
+    @"(?:^|[\\s\\-_\\[【])0*(\\d{1,3})(?:v\\d)?(?:$|[\\s\\]】\\.])",
+  ];
+  for (NSString *src in sources) {
+    if (src.length == 0) continue;
+    for (NSString *pat in patterns) {
+      NSRegularExpression *rx = [NSRegularExpression regularExpressionWithPattern:pat
+                                                                         options:NSRegularExpressionCaseInsensitive
+                                                                           error:nil];
+      NSTextCheckingResult *match = [rx firstMatchInString:src options:0 range:NSMakeRange(0, src.length)];
+      if (match && match.numberOfRanges >= 2) {
+        NSString *digits = [src substringWithRange:[match rangeAtIndex:1]];
+        NSInteger ep = digits.integerValue;
+        if (ep > 0) return ep;
+      }
+    }
+  }
+  return 0;
+}
+
 static NSString *HexDigest(const unsigned char *digest, CC_LONG len)
 {
   NSMutableString *hex = [NSMutableString stringWithCapacity:(NSUInteger)len * 2];
@@ -802,7 +828,31 @@ void OrvexDanmakuClearCache(void)
           completion(nil, searchErr ?: error ?: @"未自动匹配到对应番剧，请手动搜番选择");
           return;
         }
-        OrvexDanmakuEpisodeCandidate *first = merged.firstObject;
+        NSInteger targetEp = OrvexDanmakuExtractEpisodeNumber(displayTitle, mediaName);
+        NSMutableArray<OrvexDanmakuEpisodeCandidate *> *epMatched = [NSMutableArray new];
+        if (targetEp > 0) {
+          for (OrvexDanmakuEpisodeCandidate *cand in merged) {
+            if (OrvexDanmakuExtractEpisodeNumber(cand.episodeTitle, @"") == targetEp) {
+              [epMatched addObject:cand];
+            }
+          }
+        }
+        NSArray<OrvexDanmakuEpisodeCandidate *> *exactPool = epMatched.count > 0
+            ? epMatched
+            : (targetEp > 0 ? @[] : merged);
+        if (exactPool.count != 1) {
+          OrvexDanmakuLoadResult *ambiguous = [OrvexDanmakuLoadResult new];
+          ambiguous.comments = @[];
+          ambiguous.candidates = epMatched.count > 0 ? epMatched : merged;
+          ambiguous.episodeId = 0;
+          ambiguous.episodeTitle = @"";
+          ambiguous.sourceSummary = targetEp > 0
+              ? [NSString stringWithFormat:@"未唯一匹配第 %ld 集，请手动选择", (long)targetEp]
+              : @"匹配到多个候选分集，请手动选择";
+          completion(ambiguous, nil);
+          return;
+        }
+        OrvexDanmakuEpisodeCandidate *first = exactPool.firstObject;
         NSString *epLabel = first.animeTitle.length > 0 && first.episodeTitle.length > 0
             ? [NSString stringWithFormat:@"%@ · %@", first.animeTitle, first.episodeTitle]
             : (first.episodeTitle.length > 0 ? first.episodeTitle : first.animeTitle);

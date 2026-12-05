@@ -576,7 +576,9 @@ using namespace facebook::react;
   if (url == nil) {
     OrvexTestDiagnostic(@"media_open_unavailable");
     [self stopCastingAndRestoreLocal:NO];
-    [self releaseCurrentMedia];
+    _preservingSleepTimerForOpen = YES;
+  [self releaseCurrentMedia];
+  _preservingSleepTimerForOpen = NO;
     _mediaId = mediaId;
     _relativePath = relativePath;
     @synchronized(self) {
@@ -596,7 +598,9 @@ using namespace facebook::react;
     return;
   }
 
+  _preservingSleepTimerForOpen = YES;
   [self releaseCurrentMedia];
+  _preservingSleepTimerForOpen = NO;
   _lastOpenMemoryScope = [memoryScope copy];
   _folderPlaybackScope = nextFolderScope;
   _castCurrentMediaURL = [url copy];
@@ -725,6 +729,21 @@ using namespace facebook::react;
   if (!emitter) return;
   NSInteger position = MAX(0, _player.time.intValue);
   NSInteger duration = [self checkpointDuration];
+  BOOL isPlaying = _player.isPlaying;
+  if (_castActive) {
+    position = MAX(0, _castLastRemotePositionMs);
+    duration = MAX(0, _castLastRemoteDurationMs);
+    isPlaying = ([OrvexDLNACastManager sharedManager].state == OrvexDLNACastStatePlaying);
+  }
+  if ([type isEqualToString:@"paused"] &&
+      [_lastEmittedPlaybackType isEqualToString:@"paused"] &&
+      _lastEmittedPlaybackPositionMs == position &&
+      _lastEmittedPlaybackDurationMs == duration) {
+    return;
+  }
+  _lastEmittedPlaybackType = [type copy];
+  _lastEmittedPlaybackPositionMs = position;
+  _lastEmittedPlaybackDurationMs = duration;
   NSString *eventSessionId = _sessionId ?: @"";
   NSString *eventMediaId = _mediaId ?: @"";
   NSString *eventPath = _relativePath ?: @"";
@@ -737,7 +756,7 @@ using namespace facebook::react;
       eventName.UTF8String ?: "",
       (int)position,
       (int)duration,
-      _player.isPlaying,
+      isPlaying,
       error.UTF8String ?: "",
       "",
       "",
@@ -758,6 +777,12 @@ using namespace facebook::react;
   if (!emitter) return;
   NSInteger position = MAX(0, _player.time.intValue);
   NSInteger duration = [self checkpointDuration];
+  BOOL isPlaying = _player.isPlaying;
+  if (_castActive) {
+    position = MAX(0, _castLastRemotePositionMs);
+    duration = MAX(0, _castLastRemoteDurationMs);
+    isPlaying = ([OrvexDLNACastManager sharedManager].state == OrvexDLNACastStatePlaying);
+  }
   NSString *eventSessionId = _sessionId ?: @"";
   NSString *eventMediaId = _mediaId ?: @"";
   NSString *eventPath = _relativePath ?: @"";
@@ -770,7 +795,7 @@ using namespace facebook::react;
       eventName.UTF8String ?: "",
       (int)position,
       (int)duration,
-      _player.isPlaying,
+      isPlaying,
       "",
       requestId.UTF8String ?: "",
       _activeControlType.UTF8String ?: "",
@@ -1576,6 +1601,7 @@ using namespace facebook::react;
 #if ORVEX_CANONICAL_ASS_MANUAL
   [self refreshCanonicalPictureInPictureButton];
 #endif
+  [self tickSleepTimerCountdown];
   if (_castActive || _naturalEndReached) return;
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   [self tickPlaybackEnhancements];
@@ -1596,7 +1622,13 @@ using namespace facebook::react;
   [self syncDanmakuPlaybackForceSeek:NO];
   [self updateDanmakuVisibilityAndChrome];
   NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-  if (now - _lastProgressEvent >= 1.0) {
+  NSInteger rawPosMs = MAX(0, _player.time.intValue);
+  NSInteger rawDurMs = [self checkpointDuration];
+  BOOL idlePaused = !_player.isPlaying && _pausedSeekTargetMs == nil &&
+      [_lastEmittedPlaybackType isEqualToString:@"paused"] &&
+      _lastEmittedPlaybackPositionMs == rawPosMs &&
+      _lastEmittedPlaybackDurationMs == rawDurMs;
+  if (!idlePaused && now - _lastProgressEvent >= 1.0) {
     _lastProgressEvent = now;
     [self emitEvent:@"progress" error:@""];
   }
@@ -1901,7 +1933,12 @@ using namespace facebook::react;
   _skipIntroAutoHideDeadline = 0;
   _skipIntroBaseTitle = nil;
   _cachedChapters = nil; _cachedChapterMedia = nil; _cachedChapterPlayer = nil;
-  _sleepTimerMode = OrvexSleepTimerModeOff; _sleepTimerMinutes = 0; _sleepTimerDeadline = 0;
+  _lastEmittedPlaybackType = nil;
+  _lastEmittedPlaybackPositionMs = -1;
+  _lastEmittedPlaybackDurationMs = -1;
+  if (!_preservingSleepTimerForOpen) {
+    _sleepTimerMode = OrvexSleepTimerModeOff; _sleepTimerMinutes = 0; _sleepTimerDeadline = 0;
+  }
   _detachedDrawableForBackground = NO; _pausedForBackground = NO;
   _mediaId = nil;
   _relativePath = nil;
@@ -1939,7 +1976,9 @@ using namespace facebook::react;
   }
   _isImporting = NO;
   [self stopCastingAndRestoreLocal:NO];
+  _preservingSleepTimerForOpen = YES;
   [self releaseCurrentMedia];
+  _preservingSleepTimerForOpen = NO;
   [_progressTimer invalidate];
   _progressTimer = nil;
   [_fullscreenHideTimer invalidate];
@@ -2018,7 +2057,9 @@ using namespace facebook::react;
     }
     _fullscreenController = nil;
     [_tapFeedbackLabel removeFromSuperview];
-    [self releaseCurrentMedia];
+    _preservingSleepTimerForOpen = YES;
+  [self releaseCurrentMedia];
+  _preservingSleepTimerForOpen = NO;
     return;
   }
 

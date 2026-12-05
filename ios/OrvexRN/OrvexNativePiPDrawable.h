@@ -15,6 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) VLCMediaPlayer *player;
 @property (nonatomic, readonly) BOOL pipReady;
 @property (nonatomic, readonly) BOOL pipActive;
+@property (nonatomic, assign) BOOL castActive;
 @property (nonatomic, assign) BOOL autoStartPictureInPictureFromInline;
 @property (nonatomic, copy, nullable) void (^onPiPStateChanged)(BOOL ready, BOOL active);
 

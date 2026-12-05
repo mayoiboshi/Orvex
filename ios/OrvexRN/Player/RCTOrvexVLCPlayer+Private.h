@@ -349,9 +349,15 @@
   BOOL _castActive;
   NSInteger _castLastRemotePositionMs;
   NSInteger _castLastRemoteDurationMs;
+  NSInteger _castLastEmittedState;
   NSTimeInterval _castLastEventEmitAt;
   NSURL *_castCurrentMediaURL;
   NSURL *_castActiveSubtitleURL;
+  NSArray<OrvexDanmakuComment *> *_danmakuRawComments;
+  NSString *_lastEmittedPlaybackType;
+  NSInteger _lastEmittedPlaybackPositionMs;
+  NSInteger _lastEmittedPlaybackDurationMs;
+  BOOL _preservingSleepTimerForOpen;
   OrvexPlaybackStatsHUDView *_statsHUDView;
   NSTimer *_statsHUDTimer;
   OrvexPlaybackPerfGuard *_perfGuard;
@@ -558,6 +564,7 @@
 - (void)jumpToChapterIndex:(NSInteger)chapterIndex fallbackMs:(NSInteger)startMs label:(NSString *)label;
 - (void)applySleepTimerOption:(NSString *)option;
 - (BOOL)consumeSleepTimerAtNaturalEnd;
+- (void)tickSleepTimerCountdown;
 - (NSString *)skipPromptMediaKey;
 - (void)layoutSkipIntroButton;
 - (void)updateSkipIntroButtonState;
