@@ -977,7 +977,9 @@
         [OrvexAISubtitleBridge updatePreferencesModelId:nil translationModelId:nil outputMode:nextMode sourceLanguage:nil mirrorSource:nil];
         [owner renderSubtitlePanel];
       } else if ([row[@"action"] isEqualToString:@"aiGenerate"]) {
-        [owner startAISubtitleGenerationForRequestId:nil forceRegenerate:(cachedAIURL != nil)];
+        NSDictionary *cached = owner->_player.media.url ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:owner->_player.media.url] : nil;
+        BOOL hasCachedAI = [cached[@"url"] isKindOfClass:NSURL.class];
+        [owner startAISubtitleGenerationForRequestId:nil forceRegenerate:hasCachedAI];
       } else if ([row[@"action"] isEqualToString:@"aiCancel"]) {
         [OrvexAISubtitleBridge cancelCurrentGeneration];
       } else if ([row[@"action"] isEqualToString:@"aiAttachCached"]) {
