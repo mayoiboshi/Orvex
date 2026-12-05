@@ -380,31 +380,133 @@ NSArray<NSDictionary<NSString *, NSString *> *> *OrvexAvailableVideoAdjustPreset
   ];
 }
 
-static void AssignClampedFilterParam(id<VLCFilterParameter> param, float desired)
+static const NSInteger OrvexVideoColorOverlayTag = 94817;
+
+@interface OrvexVideoColorOverlayView ()
+@property (nonatomic, strong) UIView *luminanceLayer;
+@property (nonatomic, strong) UIView *tintLayer;
+@end
+
+@implementation OrvexVideoColorOverlayView
+
+- (instancetype)initWithFrame:(CGRect)frame
 {
-  if (param == nil) return;
-  float lo = [param.minValue respondsToSelector:@selector(floatValue)] ? [param.minValue floatValue] : desired;
-  float hi = [param.maxValue respondsToSelector:@selector(floatValue)] ? [param.maxValue floatValue] : desired;
-  float clamped = MIN(hi, MAX(lo, desired));
-  param.value = @(clamped);
+  self = [super initWithFrame:frame];
+  if (self) {
+    self.userInteractionEnabled = NO;
+    self.opaque = NO;
+    self.backgroundColor = UIColor.clearColor;
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.hidden = YES;
+
+    _luminanceLayer = [[UIView alloc] initWithFrame:self.bounds];
+    _luminanceLayer.userInteractionEnabled = NO;
+    _luminanceLayer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _luminanceLayer.backgroundColor = UIColor.clearColor;
+    [self addSubview:_luminanceLayer];
+
+    _tintLayer = [[UIView alloc] initWithFrame:self.bounds];
+    _tintLayer.userInteractionEnabled = NO;
+    _tintLayer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _tintLayer.backgroundColor = UIColor.clearColor;
+    [self addSubview:_tintLayer];
+  }
+  return self;
 }
+
+- (void)applyConfig:(OrvexVideoAdjustConfig *)config bypassForCompare:(BOOL)bypassForCompare
+{
+  if (bypassForCompare || config == nil || [config isNeutral]) {
+    _luminanceLayer.backgroundColor = UIColor.clearColor;
+    _tintLayer.backgroundColor = UIColor.clearColor;
+    self.hidden = YES;
+    return;
+  }
+
+  self.hidden = NO;
+
+  // Brightness & gamma drive a lightweight luminance veil over the hardware-decoded drawable
+  // without toggling VLC's CPU adjust video filter (which stalls VideoToolbox CVPX playback on iOS).
+  float lumDelta = (config.brightness - 1.0f) + (1.0f - config.gamma) * 0.45f;
+  float contrastBias = (config.contrast - 1.0f) * 0.14f;
+  float effectiveLum = lumDelta - MAX(0.0f, contrastBias * 0.35f);
+  if (effectiveLum > 0.004f) {
+    float alpha = MIN(0.28f, effectiveLum * 0.55f);
+    _luminanceLayer.backgroundColor = [UIColor colorWithWhite:1.0 alpha:alpha];
+  } else if (effectiveLum < -0.004f) {
+    float alpha = MIN(0.45f, -effectiveLum * 0.72f);
+    _luminanceLayer.backgroundColor = [UIColor colorWithWhite:0.0 alpha:alpha];
+  } else {
+    _luminanceLayer.backgroundColor = UIColor.clearColor;
+  }
+
+  UIColor *tintColor = UIColor.clearColor;
+  if ([config.presetId isEqualToString:OrvexVideoAdjustPresetAnime]) {
+    float satBoost = MAX(0.0f, config.saturation - 1.0f);
+    float alpha = MIN(0.14f, 0.045f + satBoost * 0.12f);
+    tintColor = [UIColor colorWithRed:0.78 green:0.92 blue:1.0 alpha:alpha];
+  } else if ([config.presetId isEqualToString:OrvexVideoAdjustPresetCinema]) {
+    float alpha = MIN(0.16f, 0.06f + MAX(0.0f, config.contrast - 1.0f) * 0.20f);
+    tintColor = [UIColor colorWithRed:1.0 green:0.84 blue:0.64 alpha:alpha];
+  } else if ([config.presetId isEqualToString:OrvexVideoAdjustPresetSoft]) {
+    tintColor = [UIColor colorWithRed:1.0 green:0.78 blue:0.46 alpha:0.10];
+  } else {
+    float absHue = std::fabs(config.hue);
+    if (absHue > 1.0f) {
+      float normalizedHue = std::fmod((config.hue + 360.0f) / 360.0f, 1.0f);
+      float alpha = MIN(0.18f, 0.04f + (absHue / 180.0f) * 0.14f);
+      tintColor = [UIColor colorWithHue:normalizedHue saturation:0.85 brightness:1.0 alpha:alpha];
+    } else if (config.saturation > 1.02f) {
+      float alpha = MIN(0.12f, (config.saturation - 1.0f) * 0.08f);
+      tintColor = [UIColor colorWithRed:0.86 green:0.94 blue:1.0 alpha:alpha];
+    } else if (config.saturation < 0.98f) {
+      float alpha = MIN(0.24f, (1.0f - config.saturation) * 0.22f);
+      tintColor = [UIColor colorWithWhite:0.55 alpha:alpha];
+    }
+  }
+  _tintLayer.backgroundColor = tintColor;
+}
+
+@end
 
 void OrvexApplyVideoAdjustToPlayer(VLCMediaPlayer *player,
                                    OrvexVideoAdjustConfig *config,
                                    BOOL bypassForCompare)
 {
+  (void)config;
+  (void)bypassForCompare;
   if (player == nil) return;
   VLCAdjustFilter *filter = player.adjustFilter;
   if (filter == nil) return;
-  if (bypassForCompare || config == nil || [config isNeutral]) {
+  // VLCKit 4.x adjustFilter inserts a CPU video filter into active VideoToolbox playback,
+  // which can stall or black-out video frames on iOS. Keep the VLC filter permanently bypassed
+  // and render color/preset adjustments safely via OrvexVideoColorOverlayView instead.
+  if (filter.enabled) {
     [filter resetParametersIfNeeded];
     filter.enabled = NO;
-    return;
+  } else {
+    filter.enabled = NO;
   }
-  AssignClampedFilterParam(filter.brightness, config.brightness);
-  AssignClampedFilterParam(filter.contrast, config.contrast);
-  AssignClampedFilterParam(filter.saturation, config.saturation);
-  AssignClampedFilterParam(filter.hue, config.hue);
-  AssignClampedFilterParam(filter.gamma, config.gamma);
-  filter.enabled = YES;
+}
+
+void OrvexApplyVideoAdjustToVideoView(UIView *videoView,
+                                      OrvexVideoAdjustConfig *config,
+                                      BOOL bypassForCompare)
+{
+  if (videoView == nil) return;
+  UIView *existing = [videoView viewWithTag:OrvexVideoColorOverlayTag];
+  OrvexVideoColorOverlayView *overlay = [existing isKindOfClass:OrvexVideoColorOverlayView.class]
+      ? (OrvexVideoColorOverlayView *)existing : nil;
+  BOOL shouldHide = (bypassForCompare || config == nil || [config isNeutral]);
+  if (overlay == nil) {
+    if (shouldHide) return;
+    overlay = [[OrvexVideoColorOverlayView alloc] initWithFrame:videoView.bounds];
+    overlay.tag = OrvexVideoColorOverlayTag;
+    [videoView addSubview:overlay];
+  }
+  overlay.frame = videoView.bounds;
+  [overlay applyConfig:config bypassForCompare:bypassForCompare];
+  if (!overlay.hidden) {
+    [videoView bringSubviewToFront:overlay];
+  }
 }

@@ -150,10 +150,16 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
   _statsHasMeasuredFps = NO;
 }
 
+- (void)applyVideoAdjustConfig:(OrvexVideoAdjustConfig *)cfg bypass:(BOOL)bypass
+{
+  OrvexApplyVideoAdjustToPlayer(_player, cfg, bypass);
+  OrvexApplyVideoAdjustToVideoView(_videoView, cfg, bypass);
+}
+
 - (void)applySavedVideoAdjustToPlayer
 {
   OrvexVideoAdjustConfig *cfg = [OrvexVideoAdjustConfig loadFromDefaults];
-  OrvexApplyVideoAdjustToPlayer(_player, cfg, _videoAdjustComparingOriginal);
+  [self applyVideoAdjustConfig:cfg bypass:_videoAdjustComparingOriginal];
 }
 
 - (void)beginCompareOriginalVideo
@@ -161,7 +167,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
   if (_videoAdjustComparingOriginal) return;
   _videoAdjustComparingOriginal = YES;
   OrvexVideoAdjustConfig *cfg = [OrvexVideoAdjustConfig loadFromDefaults];
-  OrvexApplyVideoAdjustToPlayer(_player, cfg, YES);
+  [self applyVideoAdjustConfig:cfg bypass:YES];
   [self showGestureFeedback:@"对比原画（松开恢复）" persistent:YES];
   [self refreshStatsHUDTick];
 }
@@ -171,7 +177,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
   if (!_videoAdjustComparingOriginal) return;
   _videoAdjustComparingOriginal = NO;
   OrvexVideoAdjustConfig *cfg = [OrvexVideoAdjustConfig loadFromDefaults];
-  OrvexApplyVideoAdjustToPlayer(_player, cfg, NO);
+  [self applyVideoAdjustConfig:cfg bypass:NO];
   [self showGestureFeedback:[NSString stringWithFormat:@"色彩：%@", [cfg displayPresetName]] persistent:NO];
   [self refreshStatsHUDTick];
 }
@@ -421,7 +427,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
       if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
       OrvexVideoAdjustConfig *next = [OrvexVideoAdjustConfig configForPresetId:pid];
       [next saveToDefaults];
-      OrvexApplyVideoAdjustToPlayer(owner->_player, next, NO);
+      [owner applyVideoAdjustConfig:next bypass:NO];
       [owner showGestureFeedback:[NSString stringWithFormat:@"画面预设：%@", [next displayPresetName]] persistent:NO];
       owner->_activeControlType = @"videoAdjustPreset";
       [owner emitControlEvent:@"controlApplied" requestId:@"" value:pid error:nil];
@@ -448,7 +454,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
       OrvexVideoAdjustConfig *next = [OrvexVideoAdjustConfig loadFromDefaults];
       next.presetId = OrvexVideoAdjustPresetCustom;
       setter(next, v);
-      OrvexApplyVideoAdjustToPlayer(owner->_player, next, owner->_videoAdjustComparingOriginal);
+      [owner applyVideoAdjustConfig:next bypass:owner->_videoAdjustComparingOriginal];
       if (ended) {
         [next saveToDefaults];
       }
@@ -491,7 +497,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
     OrvexVideoAdjustConfig *stdCfg = [OrvexVideoAdjustConfig standardConfig];
     [stdCfg saveToDefaults];
     owner->_videoAdjustComparingOriginal = NO;
-    OrvexApplyVideoAdjustToPlayer(owner->_player, stdCfg, NO);
+    [owner applyVideoAdjustConfig:stdCfg bypass:NO];
     [owner showGestureFeedback:@"画面色彩已还原默认" persistent:NO];
     owner->_activeControlType = @"videoAdjustReset";
     [owner emitControlEvent:@"controlApplied" requestId:@"" value:OrvexVideoAdjustPresetStandard error:nil];
@@ -529,7 +535,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
     OrvexVideoAdjustConfig *cfg = [OrvexVideoAdjustConfig configForPresetId:presetId];
     [cfg saveToDefaults];
     _videoAdjustComparingOriginal = NO;
-    OrvexApplyVideoAdjustToPlayer(_player, cfg, NO);
+    [self applyVideoAdjustConfig:cfg bypass:NO];
     [self showGestureFeedback:[NSString stringWithFormat:@"画面预设：%@", [cfg displayPresetName]] persistent:NO];
     [self emitControlEvent:@"controlApplied" requestId:requestId value:cfg.presetId error:nil];
     return YES;
@@ -538,7 +544,7 @@ static void StyleDiagnosticCardButton(UIView *view, BOOL selected, BOOL accent)
     OrvexVideoAdjustConfig *cfg = [OrvexVideoAdjustConfig standardConfig];
     [cfg saveToDefaults];
     _videoAdjustComparingOriginal = NO;
-    OrvexApplyVideoAdjustToPlayer(_player, cfg, NO);
+    [self applyVideoAdjustConfig:cfg bypass:NO];
     [self emitControlEvent:@"controlApplied" requestId:requestId value:OrvexVideoAdjustPresetStandard error:nil];
     return YES;
   }
