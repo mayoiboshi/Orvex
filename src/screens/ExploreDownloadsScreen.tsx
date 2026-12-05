@@ -365,6 +365,7 @@ export function ExploreDownloadsTabHost({
   accent,
   wide = false,
   initialSearchRequest,
+  onConsumeSearchRequest,
   onPlayDownloadedTask,
 }: {
   dark: boolean;
@@ -373,6 +374,7 @@ export function ExploreDownloadsTabHost({
   accent: string;
   wide?: boolean;
   initialSearchRequest?: {query: string; seq: number} | null;
+  onConsumeSearchRequest?: () => void;
   onPlayDownloadedTask: (task: DownloadTaskSnapshot) => void;
 }) {
   const controller = useDownloadController({
@@ -385,8 +387,9 @@ export function ExploreDownloadsTabHost({
     if (initialSearchRequest && initialSearchRequest.seq !== handledSeqRef.current) {
       handledSeqRef.current = initialSearchRequest.seq;
       searchForTitle(initialSearchRequest.query);
+      onConsumeSearchRequest?.();
     }
-  }, [initialSearchRequest, searchForTitle]);
+  }, [initialSearchRequest, onConsumeSearchRequest, searchForTitle]);
 
   return (
     <ExploreDownloadsPage
@@ -454,25 +457,40 @@ export function ExploreDownloadsPage({
   }, [controller]);
 
   const confirmRemoveTask = useCallback((task: DownloadTaskSnapshot) => {
+    const remoteKind = task.remoteBackendId
+      ? controller.remoteBackends.find(b => b.id === task.remoteBackendId)?.kind
+      : undefined;
+    const supportsFileDeletion = !remoteKind || remoteKind === 'qbittorrent';
     Alert.alert(
       '移除下载任务',
-      `选择移除「${task.title}」的方式：`,
-      [
-        {text: '取消', style: 'cancel'},
-        {
-          text: '仅移除记录',
-          onPress: () => {
-            controller.removeTask(task.taskId, false).catch(() => undefined);
-          },
-        },
-        {
-          text: '删除任务与文件',
-          style: 'destructive',
-          onPress: () => {
-            controller.removeTask(task.taskId, true).catch(() => undefined);
-          },
-        },
-      ],
+      supportsFileDeletion ? `选择移除「${task.title}」的方式：` : `确认从远程队列移除「${task.title}」的记录？`,
+      supportsFileDeletion
+        ? [
+            {text: '取消', style: 'cancel'},
+            {
+              text: '仅移除记录',
+              onPress: () => {
+                controller.removeTask(task.taskId, false).catch(() => undefined);
+              },
+            },
+            {
+              text: '删除任务与文件',
+              style: 'destructive',
+              onPress: () => {
+                controller.removeTask(task.taskId, true).catch(() => undefined);
+              },
+            },
+          ]
+        : [
+            {text: '取消', style: 'cancel'},
+            {
+              text: '仅移除记录',
+              style: 'destructive',
+              onPress: () => {
+                controller.removeTask(task.taskId, false).catch(() => undefined);
+              },
+            },
+          ],
     );
   }, [controller]);
 

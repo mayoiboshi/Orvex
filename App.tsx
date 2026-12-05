@@ -813,6 +813,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   accent={accent}
                   wide={wide}
                   initialSearchRequest={exploreSearchRequest}
+                  onConsumeSearchRequest={() => setExploreSearchRequest(null)}
                   onPlayDownloadedTask={task => {playDownloadedTask(task).catch(() => undefined);}}
                 />
               ) : tab === 'history' ? (

@@ -7,7 +7,7 @@ import {
   parseRssOrTorznabXml,
   searchAcrossSources,
 } from './searchProviders';
-import {parseCustomSourcesJson, validateSearchSource} from './searchSourceStore';
+import {ensureUniqueSearchSourceIds, parseCustomSourcesJson, validateSearchSource} from './searchSourceStore';
 
 const sampleRss = `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa" xmlns:torznab="http://torznab.com/schemas/2015/feed">
@@ -159,5 +159,61 @@ describe('searchProviders & searchSourceStore', () => {
       },
     }));
     expect(parsed.ok).toBe(true);
+  });
+
+  test('picks Atom enclosure links rather than HTML alternate links, separates HTML login pages from empty feeds, and deduplicates source IDs', async () => {
+    const atomSrc: SearchSourceConfig = {
+      id: 'atom-src',
+      name: 'Atom',
+      protocol: 'rss',
+      urlTemplate: 'https://atom.example.com/feed?q={query}',
+      enabled: true,
+    };
+    const atomXml = `<?xml version="1.0" encoding="utf-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <entry>
+          <title>[Sub] Show - 05 [1080p]</title>
+          <link rel="alternate" type="text/html" href="https://atom.example.com/page/5" />
+          <link rel="enclosure" type="application/x-bittorrent" length="104857600" href="https://atom.example.com/5.torrent" />
+        </entry>
+      </feed>`;
+    const parsedItems = parseRssOrTorznabXml(atomXml, atomSrc);
+    expect(parsedItems).toHaveLength(1);
+    expect(parsedItems[0]).toMatchObject({
+      downloadUrl: 'https://atom.example.com/5.torrent',
+      downloadKind: 'torrent',
+      pageUrl: 'https://atom.example.com/page/5',
+      sizeBytes: 104857600,
+    });
+
+    const loginSrc: SearchSourceConfig = {
+      id: 'login-src',
+      name: 'LoginPage',
+      protocol: 'rss',
+      urlTemplate: 'https://login.example.com/feed?q={query}',
+      enabled: true,
+    };
+    const emptySrc: SearchSourceConfig = {
+      id: 'empty-src',
+      name: 'EmptyFeed',
+      protocol: 'rss',
+      urlTemplate: 'https://empty.example.com/feed?q={query}',
+      enabled: true,
+    };
+    const fetchMock = jest.fn(async (url: string) => {
+      if (url.includes('login.example.com')) {
+        return {ok: true, status: 200, text: async () => '<!DOCTYPE html><html><body>Please login</body></html>'} as unknown as Response;
+      }
+      return {ok: true, status: 200, text: async () => '<feed xmlns="http://www.w3.org/2005/Atom"></feed>'} as unknown as Response;
+    });
+    const {statuses} = await searchAcrossSources('Show', [loginSrc, emptySrc], {fetchImpl: fetchMock as typeof fetch});
+    expect(statuses[0].ok).toBe(false);
+    expect(statuses[1]).toEqual({sourceId: 'empty-src', sourceName: 'EmptyFeed', ok: true, count: 0});
+
+    const unique = ensureUniqueSearchSourceIds(
+      [{id: 'mikan', name: 'Dup Mikan', protocol: 'rss', urlTemplate: 'https://dup.example.com?q={query}', enabled: true, apiKey: 'k2'}],
+      [{id: 'mikan', name: 'Mikan', protocol: 'rss', urlTemplate: 'https://mikanani.me/RSS/Search?searchstr={query}', enabled: true, apiKey: 'k1'}],
+    );
+    expect(unique[0].id).not.toBe('mikan');
   });
 });

@@ -15,6 +15,7 @@ function makeController(overrides: Partial<ReturnType<typeof useDownloadControll
     sortMode: 'seeders',
     changeSortMode: jest.fn(),
     sources: [{id: 'mikan', name: 'Mikan', protocol: 'rss', urlTemplate: 'https://mikanani.me/RSS/Search?searchstr={query}', enabled: true}],
+    sourcesReady: true,
     updateSources: jest.fn(async s => s),
     restoreDefaultSources: jest.fn(async () => []),
     remoteBackends: [],

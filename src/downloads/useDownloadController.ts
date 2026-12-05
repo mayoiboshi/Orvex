@@ -20,7 +20,12 @@ import {
   runIdempotentExtract,
 } from './extractors';
 import {parseManualDownloadInput} from './manualLinkParser';
-import {loadRemoteBackends, saveRemoteBackends} from './remoteBackendStore';
+import {
+  loadRemoteBackends,
+  loadSelectedDispatchTarget,
+  saveRemoteBackends,
+  saveSelectedDispatchTarget,
+} from './remoteBackendStore';
 import {
   addRemoteBackendTask,
   controlRemoteBackendTask,
@@ -70,14 +75,21 @@ export function useDownloadController({
   const [searchQuery, setSearchQuery] = useState(cachedExploreUiState.searchQuery);
   const [sortMode, setSortMode] = useState<SearchSortMode>(cachedExploreUiState.sortMode);
   const [sources, setSources] = useState<SearchSourceConfig[]>(DEFAULT_PRESET_SOURCES);
+  const [sourcesReady, setSourcesReady] = useState(false);
+  const sourcesReadyRef = useRef(false);
+  const sourcesRef = useRef<SearchSourceConfig[]>(DEFAULT_PRESET_SOURCES);
+  sourcesRef.current = sources;
+  const pendingTitleSearchRef = useRef<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [startingResultId, setStartingResultId] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>(cachedExploreUiState.searchResults);
   const [searchStatuses, setSearchStatuses] = useState<SearchSourceStatus[]>(cachedExploreUiState.searchStatuses);
 
   const [remoteBackends, setRemoteBackends] = useState<RemoteBackendConfig[]>([]);
-  const [dispatchTarget, setDispatchTarget] = useState<string>(cachedExploreUiState.dispatchTarget);
+  const [backendsReady, setBackendsReady] = useState(false);
+  const [dispatchTarget, setDispatchTargetState] = useState<string>(cachedExploreUiState.dispatchTarget);
   const [remoteTasks, setRemoteTasks] = useState<DownloadTaskSnapshot[]>([]);
+  const trackedOpenListTasksRef = useRef<Record<string, DownloadTaskSnapshot>>({});
 
   const [snapshot, setSnapshot] = useState<DownloadStateSnapshot>({
     supported: downloadBridge.isSupported(),
@@ -109,28 +121,96 @@ export function useDownloadController({
     [dispatchTarget, remoteBackends],
   );
 
+  const setDispatchTarget = useCallback((nextTarget: string) => {
+    const normalized = nextTarget.trim() || 'local';
+    setDispatchTargetState(normalized);
+    cachedExploreUiState.dispatchTarget = normalized;
+    saveSelectedDispatchTarget(normalized).catch(() => undefined);
+  }, []);
+
   const refreshRemoteTasks = useCallback(async (backendsList: RemoteBackendConfig[] = remoteBackends) => {
-    const queryable = backendsList.filter(b => b.enabled && (b.kind === 'aria2' || b.kind === 'qbittorrent'));
+    const queryable = backendsList.filter(b => b.enabled);
     if (queryable.length === 0) {
       setRemoteTasks([]);
       return;
     }
     const settled = await Promise.allSettled(queryable.map(b => listRemoteBackendTasks(b)));
     const combined: DownloadTaskSnapshot[] = [];
+    const seen = new Set<string>();
     for (const r of settled) {
-      if (r.status === 'fulfilled') combined.push(...r.value);
+      if (r.status === 'fulfilled') {
+        for (const t of r.value) {
+          seen.add(t.taskId);
+          combined.push(t);
+        }
+      }
+    }
+    for (const [taskId, tracked] of Object.entries(trackedOpenListTasksRef.current)) {
+      if (!seen.has(taskId) && backendsList.some(b => b.id === tracked.remoteBackendId && b.enabled)) {
+        combined.push(tracked);
+      } else if (seen.has(taskId)) {
+        delete trackedOpenListTasksRef.current[taskId];
+      }
     }
     setRemoteTasks(combined);
   }, [remoteBackends]);
 
+  const runSearch = useCallback(async (overrideQuery?: string, overrideSort?: SearchSortMode, overrideSources?: SearchSourceConfig[]) => {
+    const q = (overrideQuery ?? searchQuery).trim();
+    if (!q) {
+      setSearchResults([]);
+      setSearchStatuses([]);
+      return;
+    }
+    const seq = ++searchSeqRef.current;
+    setSearching(true);
+    try {
+      const result = await searchAcrossSources(q, overrideSources ?? sourcesRef.current, {
+        sortMode: overrideSort ?? sortMode,
+      });
+      if (seq !== searchSeqRef.current) return;
+      setSearchResults(result.items);
+      setSearchStatuses(result.statuses);
+    } finally {
+      if (seq === searchSeqRef.current) setSearching(false);
+    }
+  }, [searchQuery, sortMode]);
+
   useEffect(() => {
     let active = true;
-    loadSearchSources().then(loaded => {
-      if (active) setSources(loaded);
-    }).catch(() => undefined);
-    loadRemoteBackends().then(loaded => {
-      if (active) setRemoteBackends(loaded);
-    }).catch(() => undefined);
+    loadSearchSources()
+      .then(loaded => {
+        if (!active) return;
+        sourcesRef.current = loaded;
+        setSources(loaded);
+        sourcesReadyRef.current = true;
+        setSourcesReady(true);
+        const queued = pendingTitleSearchRef.current;
+        if (queued) {
+          pendingTitleSearchRef.current = null;
+          runSearch(queued, undefined, loaded).catch(() => undefined);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        sourcesReadyRef.current = true;
+        setSourcesReady(true);
+      });
+    Promise.all([loadRemoteBackends(), loadSelectedDispatchTarget()])
+      .then(([loadedBackends, savedTarget]) => {
+        if (!active) return;
+        setRemoteBackends(loadedBackends);
+        const validTarget =
+          savedTarget !== 'local' && loadedBackends.some(b => b.id === savedTarget && b.enabled)
+            ? savedTarget
+            : 'local';
+        setDispatchTargetState(validTarget);
+        cachedExploreUiState.dispatchTarget = validTarget;
+        setBackendsReady(true);
+      })
+      .catch(() => {
+        if (active) setBackendsReady(true);
+      });
 
     if (downloadBridge.isSupported()) {
       downloadBridge.getStateSnapshot().then(snap => {
@@ -149,11 +229,11 @@ export function useDownloadController({
       unsubState();
       unsubDone();
     };
-  }, []);
+  }, [runSearch]);
 
   useEffect(() => {
     if (segment !== 'queue') return undefined;
-    const hasPollable = remoteBackends.some(b => b.enabled && (b.kind === 'aria2' || b.kind === 'qbittorrent'));
+    const hasPollable = remoteBackends.some(b => b.enabled);
     if (!hasPollable) {
       setRemoteTasks([]);
       return undefined;
@@ -187,35 +267,14 @@ export function useDownloadController({
         autoRelinkAttemptedRef.current.delete(task.taskId);
         continue;
       }
-      if (task.extractorHint && !autoRelinkAttemptedRef.current.has(task.taskId)) {
-        autoRelinkAttemptedRef.current.add(task.taskId);
-        runIdempotentExtract(task.extractorHint, remoteBackends)
-          .then(extracted => downloadBridge.relinkHttpDownload(task.taskId, extracted.uri, {headers: extracted.headers}))
-          .catch(() => undefined);
-      }
+      if (!task.extractorHint || autoRelinkAttemptedRef.current.has(task.taskId)) continue;
+      if (task.extractorHint.extractorId === 'openlist' && !backendsReady) continue;
+      autoRelinkAttemptedRef.current.add(task.taskId);
+      runIdempotentExtract(task.extractorHint, remoteBackends)
+        .then(extracted => downloadBridge.relinkHttpDownload(task.taskId, extracted.uri, {headers: extracted.headers}))
+        .catch(() => undefined);
     }
-  }, [snapshot.tasks, remoteBackends]);
-
-  const runSearch = useCallback(async (overrideQuery?: string, overrideSort?: SearchSortMode, overrideSources?: SearchSourceConfig[]) => {
-    const q = (overrideQuery ?? searchQuery).trim();
-    if (!q) {
-      setSearchResults([]);
-      setSearchStatuses([]);
-      return;
-    }
-    const seq = ++searchSeqRef.current;
-    setSearching(true);
-    try {
-      const result = await searchAcrossSources(q, overrideSources ?? sources, {
-        sortMode: overrideSort ?? sortMode,
-      });
-      if (seq !== searchSeqRef.current) return;
-      setSearchResults(result.items);
-      setSearchStatuses(result.statuses);
-    } finally {
-      if (seq === searchSeqRef.current) setSearching(false);
-    }
-  }, [searchQuery, sortMode, sources]);
+  }, [snapshot.tasks, remoteBackends, backendsReady]);
 
   const changeSortMode = useCallback((nextSort: SearchSortMode) => {
     setSortMode(nextSort);
@@ -243,7 +302,7 @@ export function useDownloadController({
       setDispatchTarget('local');
     }
     return saved;
-  }, [dispatchTarget]);
+  }, [dispatchTarget, setDispatchTarget]);
 
   const startSearchResultDownload = useCallback(async (item: SearchResultItem) => {
     if (startingResultId === item.id) return;
@@ -253,13 +312,37 @@ export function useDownloadController({
         const uri = item.downloadKind === 'magnet' || !item.infoHash
           ? item.downloadUrl
           : item.downloadUrl;
-        await addRemoteBackendTask(activeRemoteBackend, uri);
-        if (activeRemoteBackend.kind === 'openlist') {
-          Alert.alert('已提交云离线', `任务已发送至「${activeRemoteBackend.name}」离线队列`);
-        } else {
-          setSegment('queue');
-          refreshRemoteTasks().catch(() => undefined);
+        const submittedId = await addRemoteBackendTask(activeRemoteBackend, uri);
+        if (activeRemoteBackend.kind === 'openlist' && submittedId) {
+          const now = Date.now();
+          const taskId = `remote:${activeRemoteBackend.id}:openlist:${submittedId}`;
+          trackedOpenListTasksRef.current[taskId] = {
+            taskId,
+            engineKind: 'remote-rpc',
+            kind: 'http',
+            title: item.title || `OpenList #${submittedId}`,
+            sourceURI: submittedId,
+            savePath: activeRemoteBackend.downloadDir || '/',
+            state: 'queued',
+            progress: 0,
+            totalBytes: item.sizeBytes ?? 0,
+            downloadedBytes: 0,
+            downloadRateBps: 0,
+            uploadRateBps: 0,
+            numPeers: 0,
+            numSeeds: 0,
+            hasMetadata: true,
+            sequential: false,
+            keepAwake: false,
+            remoteBackendId: activeRemoteBackend.id,
+            remoteBackendName: activeRemoteBackend.name,
+            files: [],
+            createdAtMs: now,
+            updatedAtMs: now,
+          };
         }
+        setSegment('queue');
+        refreshRemoteTasks().catch(() => undefined);
         return;
       }
 
@@ -314,24 +397,72 @@ export function useDownloadController({
       return false;
     }
     try {
-      if (activeRemoteBackend && (parsed.kind === 'magnet' || parsed.kind === 'torrent' || !options.extractPage)) {
-        await addRemoteBackendTask(activeRemoteBackend, parsed.uri);
-        setManualImportVisible(false);
-        if (activeRemoteBackend.kind === 'openlist') {
-          Alert.alert('已提交云离线', `已推送到「${activeRemoteBackend.name}」`);
-        } else {
-          setSegment('queue');
-          refreshRemoteTasks().catch(() => undefined);
+      const title = customTitle?.trim() || parsed.titleHint || null;
+      const customHeaders: Record<string, string> | undefined = options.referer?.trim()
+        ? {Referer: options.referer.trim()}
+        : undefined;
+
+      let resolvedKind = parsed.kind;
+      let resolvedUri = parsed.uri;
+      let resolvedTitle = title;
+      let resolvedHeaders: Record<string, string> | undefined = customHeaders;
+      let resolvedHint: DownloadTaskSnapshot['extractorHint'];
+
+      if (parsed.kind === 'http' && (options.extractPage || parsed.likelyWebPage)) {
+        try {
+          const extracted = await extractFromHtmlMediaPage(parsed.uri);
+          resolvedKind = extracted.kind;
+          resolvedUri = extracted.uri;
+          resolvedTitle = customTitle?.trim() || extracted.titleHint || title;
+          resolvedHeaders = {...extracted.headers, ...customHeaders};
+          resolvedHint = extracted.extractorHint;
+        } catch (extractErr) {
+          if (options.extractPage) throw extractErr;
         }
+      }
+
+      if (activeRemoteBackend) {
+        if (resolvedKind === 'hls' && activeRemoteBackend.kind === 'qbittorrent') {
+          throw new Error('qBittorrent 不支持直接抓取 HLS m3u8，请切换本机或 aria2');
+        }
+        const submittedId = await addRemoteBackendTask(activeRemoteBackend, resolvedUri);
+        if (activeRemoteBackend.kind === 'openlist' && submittedId) {
+          const now = Date.now();
+          const taskId = `remote:${activeRemoteBackend.id}:openlist:${submittedId}`;
+          trackedOpenListTasksRef.current[taskId] = {
+            taskId,
+            engineKind: 'remote-rpc',
+            kind: 'http',
+            title: resolvedTitle || `OpenList #${submittedId}`,
+            sourceURI: submittedId,
+            savePath: activeRemoteBackend.downloadDir || '/',
+            state: 'queued',
+            progress: 0,
+            totalBytes: 0,
+            downloadedBytes: 0,
+            downloadRateBps: 0,
+            uploadRateBps: 0,
+            numPeers: 0,
+            numSeeds: 0,
+            hasMetadata: true,
+            sequential: false,
+            keepAwake: false,
+            remoteBackendId: activeRemoteBackend.id,
+            remoteBackendName: activeRemoteBackend.name,
+            files: [],
+            createdAtMs: now,
+            updatedAtMs: now,
+          };
+        }
+        setManualImportVisible(false);
+        setSegment('queue');
+        refreshRemoteTasks().catch(() => undefined);
         return true;
       }
 
-      const title = customTitle?.trim() || parsed.titleHint || null;
-      const customHeaders = options.referer?.trim() ? {Referer: options.referer.trim()} : undefined;
-
-      if (parsed.kind === 'magnet') {
-        const task = await downloadBridge.addMagnet(parsed.uri, {
-          title,
+      if (resolvedKind === 'magnet') {
+        const task = await downloadBridge.addMagnet(resolvedUri, {
+          title: resolvedTitle,
           sequential: false,
           metadataOnly: true,
         });
@@ -340,47 +471,29 @@ export function useDownloadController({
         setFilePickerTaskId(task.taskId);
         return true;
       }
-      if (parsed.kind === 'torrent') {
-        const localPath = await downloadBridge.downloadRemoteTorrentFile(parsed.uri);
+      if (resolvedKind === 'torrent') {
+        const localPath = await downloadBridge.downloadRemoteTorrentFile(resolvedUri);
         const torrentMeta = await downloadBridge.parseTorrentFile(localPath);
         setManualImportVisible(false);
         setPendingTorrentDraft({path: localPath, parsed: torrentMeta});
         return true;
       }
-      if (parsed.kind === 'hls') {
-        await downloadBridge.addHlsDownload(parsed.uri, {title, headers: customHeaders});
+      if (resolvedKind === 'hls') {
+        await downloadBridge.addHlsDownload(resolvedUri, {
+          title: resolvedTitle,
+          headers: resolvedHeaders,
+          ...(resolvedHint ? {extractorHint: resolvedHint} : {}),
+        });
         setManualImportVisible(false);
         setSegment('queue');
         return true;
       }
 
-      if (options.extractPage || parsed.likelyWebPage) {
-        try {
-          const extracted = await extractFromHtmlMediaPage(parsed.uri);
-          const mergedHeaders = {...extracted.headers, ...customHeaders};
-          const chosenTitle = customTitle?.trim() || extracted.titleHint || title;
-          if (extracted.kind === 'hls') {
-            await downloadBridge.addHlsDownload(extracted.uri, {
-              title: chosenTitle,
-              headers: mergedHeaders,
-              extractorHint: extracted.extractorHint,
-            });
-          } else {
-            await downloadBridge.addHttpDownload(extracted.uri, {
-              title: chosenTitle,
-              headers: mergedHeaders,
-              extractorHint: extracted.extractorHint,
-            });
-          }
-          setManualImportVisible(false);
-          setSegment('queue');
-          return true;
-        } catch (extractErr) {
-          if (options.extractPage) throw extractErr;
-        }
-      }
-
-      await downloadBridge.addHttpDownload(parsed.uri, {title, headers: customHeaders});
+      await downloadBridge.addHttpDownload(resolvedUri, {
+        title: resolvedTitle,
+        headers: resolvedHeaders,
+        ...(resolvedHint ? {extractorHint: resolvedHint} : {}),
+      });
       setManualImportVisible(false);
       setSegment('queue');
       return true;
@@ -475,6 +588,7 @@ export function useDownloadController({
       const backend = remoteBackends.find(b => b.id === parsedRemote.backendId);
       if (!backend) return false;
       await controlRemoteBackendTask(backend, parsedRemote.rawId, 'remove', deleteFiles);
+      delete trackedOpenListTasksRef.current[taskId];
       await refreshRemoteTasks();
       return true;
     }
@@ -504,9 +618,12 @@ export function useDownloadController({
     const trimmed = title.trim();
     setSegment('search');
     setSearchQuery(trimmed);
-    if (trimmed) {
-      runSearch(trimmed).catch(() => undefined);
+    if (!trimmed) return;
+    if (!sourcesReadyRef.current) {
+      pendingTitleSearchRef.current = trimmed;
+      return;
     }
+    runSearch(trimmed).catch(() => undefined);
   }, [runSearch]);
 
   const mergedSnapshot = useMemo<DownloadStateSnapshot>(() => ({
@@ -526,6 +643,7 @@ export function useDownloadController({
     sortMode,
     changeSortMode,
     sources,
+    sourcesReady,
     updateSources,
     restoreDefaultSources,
     remoteBackends,
