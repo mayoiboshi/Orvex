@@ -81,6 +81,7 @@ disk-check:
 	  echo 'Warning: Free disk space below 45 GiB warning threshold (see docs/BUILD_ARTIFACTS.md).' >&2; \
 	fi
 
+# Whisper/Llama/LibTorrent ship iphoneos arm64 device slices only (device-first acceptance baseline).
 build-ios-simulator: disk-check ios-deps
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination 'generic/platform=iOS Simulator' -derivedDataPath $(DERIVED_DATA) \

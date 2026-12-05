@@ -101,7 +101,7 @@ index 40001c6d1b..ce0e11ee61 100644
  
 +- (CVPixelBufferRef)copyPiPCompositedPixelBuffer:(CVPixelBufferRef)sourceBuffer
 +                                      subpicture:(const vlc_render_subpicture *)subpicture {
-+    if (!sourceBuffer)
++    if (!sourceBuffer || subpicture == NULL || subpicture->regions.size == 0)
 +        return NULL;
 +
 +    size_t bufW = CVPixelBufferGetWidth(sourceBuffer);
@@ -329,7 +329,7 @@ index 40001c6d1b..ce0e11ee61 100644
      }
  
 +    bool isComposited = false;
-+    if (pipActive) {
++    if (pipActive && subpicture != NULL && subpicture->regions.size > 0) {
 +        CVPixelBufferRef composited = [sys copyPiPCompositedPixelBuffer:pixelBuffer
 +                                                             subpicture:subpicture];
 +        if (composited != NULL) {
