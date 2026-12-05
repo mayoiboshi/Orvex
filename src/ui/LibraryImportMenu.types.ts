@@ -4,4 +4,5 @@ export type LibraryImportMenuProps = {
   embedded?: boolean;
   onImportVideo: () => void;
   onImportFolder: () => void;
+  onManageMediaServers?: () => void;
 };

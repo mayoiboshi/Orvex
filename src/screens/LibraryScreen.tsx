@@ -1,5 +1,5 @@
 import React, {useMemo, useRef, useState} from 'react';
-import {Pressable, Text, TextInput, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 
 import {type FolderEntryV1, type FolderRootV1, naturalCompare} from '../media/folderLibrary';
 import {localMediaCaption} from '../media/displayFormat';
@@ -26,6 +26,14 @@ import {MediaRow} from '../ui/MediaRow';
 import {styles} from '../ui/styles';
 import {SurfaceCard} from '../ui/surfaces';
 import {FilterChipV2, GroupedListV2, GroupedRowDivider, GroupedRowIcon, SegmentedControlV2} from '../ui/V2Chrome';
+import type {EmbyJellyfinClient} from '../mediaServer/embyJellyfinClient';
+import type {
+  MediaServerConfig,
+  MediaServerRuntimeState,
+  RemoteLibraryView,
+  RemoteMediaItem,
+} from '../mediaServer/mediaServerTypes';
+import {RemoteLibraryBrowser} from '../mediaServer/RemoteLibraryBrowser';
 
 export type LibraryPageProps = {
   dark: boolean;
@@ -62,6 +70,14 @@ export type LibraryPageProps = {
   onScanFolderRoot: (root: FolderRootV1) => void;
   onReauthorizeFolderRoot: (root: FolderRootV1) => void;
   onRemoveFolderRoot?: (root: FolderRootV1) => void;
+  mediaServers?: MediaServerConfig[];
+  mediaServerViewsById?: Record<string, RemoteLibraryView[]>;
+  mediaServerRuntimeById?: Record<string, MediaServerRuntimeState>;
+  mediaServerClient?: EmbyJellyfinClient;
+  selectedRemoteServerId?: string | null;
+  onSelectRemoteServerId?: (serverId: string | null) => void;
+  onSelectRemoteItem?: (item: RemoteMediaItem) => void;
+  onOpenMediaServers?: () => void;
 };
 
 export function LibraryPage({
@@ -99,6 +115,14 @@ export function LibraryPage({
   onScanFolderRoot,
   onReauthorizeFolderRoot,
   onRemoveFolderRoot,
+  mediaServers = [],
+  mediaServerViewsById = {},
+  mediaServerRuntimeById = {},
+  mediaServerClient,
+  selectedRemoteServerId = null,
+  onSelectRemoteServerId,
+  onSelectRemoteItem,
+  onOpenMediaServers,
 }: LibraryPageProps) {
   const [browsingRootId, setBrowsingRootId] = useState<string | null>(null);
   const [browsingPath, setBrowsingPath] = useState('');
@@ -114,6 +138,10 @@ export function LibraryPage({
     sortDescending,
   );
   const matchingIds = new Set(filteredMedia.map(item => item.id));
+  const enabledRemoteServers = mediaServers.filter(server => server.enabled);
+  const activeRemoteServer = selectedRemoteServerId
+    ? enabledRemoteServers.find(server => server.id === selectedRemoteServerId) ?? null
+    : null;
   const filteredWorks = sortAnimeLibraryWorks(
     works.filter(work =>
       work.files.some(item => matchingIds.has(item.id)),
@@ -148,7 +176,7 @@ export function LibraryPage({
             accessibilityLabel="搜索作品或文件名"
             value={query}
             onChangeText={onQueryChange}
-            placeholder="搜索作品或文件名"
+            placeholder={activeRemoteServer ? `搜索 ${activeRemoteServer.name} 媒体` : '搜索作品或文件名'}
             placeholderTextColor={secondary}
             returnKeyType="search"
             style={[styles.searchInput, styles.librarySearchInput, {color: foreground}]}
@@ -206,7 +234,56 @@ export function LibraryPage({
           onRemoveFolder={(id: string) => {const current = folderActionsRef.current; const root = current.roots.find(item => item.id === id); if (root && current.libraryReady && !current.busy && current.remove) {if (browsingRootId === id) {setBrowsingRootId(null); setBrowsingPath('');} current.remove(root);}}}
         />
       </View>
-      <View style={styles.libraryControlsRow}>
+      {enabledRemoteServers.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          testID="library-source-pills"
+          contentContainerStyle={remoteSourceStyles.row}
+        >
+          <FilterChipV2
+            label="本地媒体"
+            selected={!activeRemoteServer}
+            dark={dark}
+            onPress={() => onSelectRemoteServerId?.(null)}
+          />
+          {enabledRemoteServers.map(server => (
+            <FilterChipV2
+              key={server.id}
+              label={server.name}
+              selected={activeRemoteServer?.id === server.id}
+              dark={dark}
+              onPress={() => onSelectRemoteServerId?.(server.id)}
+            />
+          ))}
+          {onOpenMediaServers ? (
+            <FilterChipV2
+              label="管理服务器"
+              selected={false}
+              dark={dark}
+              onPress={onOpenMediaServers}
+            />
+          ) : null}
+        </ScrollView>
+      ) : null}
+      {activeRemoteServer && mediaServerClient ? (
+        <RemoteLibraryBrowser
+          server={activeRemoteServer}
+          views={mediaServerViewsById[activeRemoteServer.id] ?? []}
+          runtimeState={mediaServerRuntimeById[activeRemoteServer.id]}
+          client={mediaServerClient}
+          query={query}
+          width={width}
+          dark={dark}
+          foreground={foreground}
+          secondary={secondary}
+          accent={accent}
+          onSelectItem={item => onSelectRemoteItem?.(item)}
+          onOpenServerSettings={() => onOpenMediaServers?.()}
+        />
+      ) : (
+        <>
+          <View style={styles.libraryControlsRow}>
         <SegmentedControlV2
           options={[
             {value: 'works', label: '作品'},
@@ -560,6 +637,12 @@ export function LibraryPage({
           )}
         </>
       )}
+        </>
+      )}
     </View>
   );
 }
+
+const remoteSourceStyles = StyleSheet.create({
+  row: {gap: 8, paddingVertical: 2},
+});

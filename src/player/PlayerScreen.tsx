@@ -451,6 +451,7 @@ export function PlayerPage({
   const previousPlayerVisible = useRef(playerVisible);
   const pauseOnMinimizePending = useRef(false);
   const lastMiniTransportRequest = useRef<{id: number; sessionId: string} | null>(null);
+  const remoteSubtitlesSentForRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (playerVisible) {
@@ -483,6 +484,16 @@ export function PlayerPage({
       };
     }
   }, [activeSessionId, controlStatus, miniTransportRequest, nativeGeneration, sendCommand]);
+
+  useEffect(() => {
+    const subs = request?.media.remoteSubtitles;
+    if (!activeSessionId || !nativeGeneration || !subs || subs.length === 0) return;
+    const token = `${activeSessionId}:${nativeGeneration}`;
+    if (remoteSubtitlesSentForRef.current === token) return;
+    if (sendCommand('addRemoteSubtitles', JSON.stringify(subs))) {
+      remoteSubtitlesSentForRef.current = token;
+    }
+  }, [activeSessionId, nativeGeneration, request?.media.remoteSubtitles, sendCommand]);
 
   const restoreSubtitleDelayForCurrentGeneration = useCallback(() => {
     if (!subtitlePreferenceReadyRef.current || !tracks?.subtitleReady ||

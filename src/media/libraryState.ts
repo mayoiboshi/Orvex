@@ -1,12 +1,23 @@
+export type RemoteSubtitleEntry = {
+  url: string;
+  title: string;
+  isDefault?: boolean;
+};
+
 export type ImportedMedia = {
   id: string;
   relativePath: string;
   name: string;
   importedAtMs: number;
-  /** Additive marker for rows backed by a separately persisted folder bookmark. */
-  sourceKind?: 'folder' | 'reference';
+  /** Additive marker for rows backed by a separately persisted folder bookmark or transient remote stream. */
+  sourceKind?: 'folder' | 'reference' | 'remote';
   folderEntryId?: string;
   referenceSourceId?: string;
+  /** Transient only: remote media server playback fields are never persisted into @orvex/library/v1. */
+  remoteServerId?: string;
+  remoteItemId?: string;
+  remoteMediaSourceId?: string;
+  remoteSubtitles?: RemoteSubtitleEntry[];
   /** Transient only: private reference grants are never serialized here. */
   fileGrant?: string;
   fileIdentity?: string;

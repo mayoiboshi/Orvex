@@ -149,11 +149,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "aa4d9fe962d3063af2b95c9bc63af82fafbc230894d27c66e0251bc3abef09f6",
+        "source_digest": "bce4ded27c657ac792926c811e5c144e81fa03edadebbf1440ee3aff8de5364f",
         "content_digest": "473b2f1281e5a0d8dc5cbc2260c55f7e102506a3aecca29f05cb8f00d51ef1e4",
-        "note": "已同步 openspec/specs/video-playback/spec.md 为永久旁路 VLCAdjustFilter、改由 OrvexVideoColorOverlayView 提供色彩预设与调节"
+        "note": "核对 video-playback spec 与横屏播放弹窗改动：updateControlGlass 保持 UIUserInterfaceStyleDark 与按钮白色 tintColor，契约一致"
       }
     },
     {
@@ -452,11 +452,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "7545346b423043991841796c42214a81601f582d1b4eded7f0d65357a69f67a4",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "2da7d30fb254cacd4376a97f6f815646eb5523659fc88a04542e309c678b3bfc",
         "content_digest": "5e6784ca080d9b69413ccdfae1689fafbb32e37a9a990500c6b9eda80ed60127",
-        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
+        "note": "核对 media-library spec 与 referenceAccess 改动：remote 瞬时条目不走本地 bookmark 鉴权"
       }
     },
     {
@@ -535,11 +535,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "1ff305eaf331a7437c5ed411a5a72fea2afa30bb48726ece243b89a9b4ed663b",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "9930b164bd41ff715297a054affa418539c5d5fa27b50894efbaf19299241a92",
         "content_digest": "9c19f4ad0d0d0fa9f2b70dd89f27cca1e09f8322fe0c118ebb00f8a47536875b",
-        "note": "补齐剧场版/单文件作品独立详情页路由、TMDB 电影详情支持与 WorkDetailScreen 电影态 UI 适配"
+        "note": "核对 home-and-history spec 与 main(chores/ui-token-unification) 及 homeStyles/HomePage Emby/Jellyfin 合并代码一致"
       }
     },
     {
@@ -611,11 +611,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "7aaf2c40a22dfa0a838eda967e199578eec79d73",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
         "reviewed_on": "2026-12-05",
-        "source_digest": "d7a20ab17acc4e083cef4ba253e3ef13f3ba0e897d828cd40475994356c7f4ee",
+        "source_digest": "9e5024bb31df5bcae6ebaa3ced5289e930b09a5af2a7d3e3ed6a7e0a9378b520",
         "content_digest": "66ddfa540aec1d7d1a8c5fc114f03b12f374187a4737404919f4433154809003",
-        "note": "AnimeMetadataSheet.tsx 将匹配与取消关联反馈升级为 Liquid Glass 悬浮 Toast（testID=metadata-action-toast），并在 metadataUi.test.tsx 校验通过"
+        "note": "核对 metadata-and-work-detail spec，main 合入仅作设计令牌收敛与 SheetChrome 统一，语义契约一致"
       }
     },
     {
@@ -696,11 +696,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "bcaa3b94b00cddaded6abfa478878349db2cad866568b4cd5404706ae5a0821b",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "7837c26108e365b3994a50400952b96cbad7b3f03597b9f57b5890bf983b0be8",
         "content_digest": "42fb9e7368030eef4b4b00d5500c087c37470d561df887b64807ca8eb2a33055",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "核对 settings-and-design-system spec、DESIGN_SYSTEM.md 及合并后的 designTokens/LibraryImportMenu 一致"
       }
     },
     {
@@ -777,11 +777,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "8c7d85e66911ae32beb52a5ecebdc15250bc2ba40d637bc97ff89de0c5c4091e",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "20b59c47918a61519e1f73d0ee22921e9d180e02176e5d924369dc61f648e8ec",
         "content_digest": "ebeedf81e2dfbc0b27429f8ca5d05b6d9be5bd2243ec5e248378aa00a6912b65",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "核对 danmaku-system spec 与弹幕面板前景色改动：复用 OrvexSubtitleForeground 适配深色浮层与对比度"
       }
     },
     {
@@ -992,11 +992,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "bfbc68788a053730b4ada35f7ff9f3ad0407d65a9a94b7b3a417ddffab3a54ea",
+        "reviewed_commit": "9d88966ec273cd5e488a98aff34c98338dfc2f9a",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "ef35e601d730e301cfd19e46a1eef71f041d8631234885d58c5a4c2f0797344d",
         "content_digest": "89368ce2db99d72045ef7f625ec21c262763b555be1aa43ea527734d47117c07",
-        "note": "修复 eslint 未使用变量并核对源码"
+        "note": "核对 resource-search-and-downloader spec，main 合入仅对 ExploreDownloadsScreen 及弹窗做令牌收敛"
       }
     },
     {
@@ -1077,11 +1077,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "54c9ccb2fccf49a6f5d7a279545576505e3546861bc77bd3c2efaeb1c824a671",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "4e3833c53a5d07e98ddbcd99addf303af643e2f5b082a40be4542c1a913a3532",
         "content_digest": "d3fcd1f626cf4025bb6b0b3baf040473671b8f84db9fbdd0cb2a25bd9155693b",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "DATA_MODEL.md 补充 @orvex/media-servers/v1 与 mediaServer.token.* Keychain 隔离，本地文件身份五类标识未变"
       }
     },
     {
@@ -1171,11 +1171,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "6027c5e0816eb3cd292ec3b043e5e4c50d52ee93",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "a7fcb79bfcc3644b4cb7d602377370e7a0a6d26ba8d1e037137edde260679799",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "a6c65033c2b6f97896f29b8852697df37038c1743cc4ca905ac6c41882545053",
         "content_digest": "fa7fad1fbbf6719ebbf4a9424b3258f531a71f930b06a7c4bf2ae9d4f3f5e8f7",
-        "note": "完成全局代码 Review 批次 1 与批次 2 稳定性/性能/持久化保护修复并核对源码"
+        "note": "PlayerScreen 与 RCTOrvexVLCPlayer 使用 JSON 字符串透传 addRemoteSubtitles 外挂字幕列表，满足 sendCommand 类型约束"
       }
     },
     {
@@ -1259,11 +1259,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "16f4ebcfb2117b50942957707b8091e9457ae801",
-        "reviewed_on": "2026-12-04",
-        "source_digest": "1215de56fdb5a322b64678db9973a386f05ea91c07cda3a3e9b011dca3f24142",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
+        "reviewed_on": "2026-12-05",
+        "source_digest": "6fe9ab6d523d5b431e11a16db99df942cea9480c95730270c5243046e9047cf4",
         "content_digest": "d160f63d88745bd31522b3f2a2567cfb371cb1b0da9b495290a6f7a92f2a36a7",
-        "note": "完成 Keychain 敏感凭据迁移、OrvexWhisperEngine 分片流式解码与 STATUS/DATA_MODEL/native-build 文档核对"
+        "note": "DATA_MODEL.md 与 libraryState 明确 remote 为瞬态条目且不进入 @orvex/library/v1，confirmCatalogReset 保留远端服务器配置"
       }
     },
     {
@@ -1428,11 +1428,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "9e0ed72fa98ef70f1a6a670f733bd245268c5ec3",
         "reviewed_on": "2026-12-05",
-        "source_digest": "9e0e3651e0c4519b2cd2736d6f864940e94cfee7b18d966a4dddbb828f4cdc65",
+        "source_digest": "576acf56496c7aaa185b052757361f5148d749898b36b3b6c69f26b89a2d0858",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
+        "note": "LibraryScreen 未改动本地文件/文件夹导入与授权流程"
       }
     },
     {
@@ -1508,11 +1508,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "d4d15c0a4f976f91d4926dbce6cb83b558994b75189aded4629d3f3d223ce0c2",
+        "source_digest": "157c58781709e984b444ece16b358c3720edb9677dfb5d6ea423fa2549da24ec",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "已同步 docs/knowledge/flows.md 中 _videoView 挂载 OrvexVideoColorOverlayView 并旁路 VLCAdjustFilter 的说明"
+        "note": "核对 flows.md 播放呈示流程：仅修正横屏浮层与图标渲染色，展示/交互流无变更"
       }
     },
     {
@@ -1787,11 +1787,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "52f7398c97c49cd6b585f553c736cff9398f846c838b651053241b898ee90ac7",
+        "source_digest": "3ef0a71b922c89684377cdd333f2a1225002d1a15db7681ed927b827cdf93c49",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
+        "note": "核对 download-to-library 流程与 referenceAccess/App.tsx 改动：下载入库本地路径逻辑无变化"
       }
     },
     {
@@ -1876,11 +1876,11 @@
         }
       ],
       "review": {
-        "reviewed_commit": "280546fabb68083f2a9f32e5683802df93e1ba13",
+        "reviewed_commit": "cadadafd270cccf348d04e21ab5cd2de586f86a4",
         "reviewed_on": "2026-12-05",
-        "source_digest": "97fca439481f199a0dd82fffd3588b9d8ecc669e8862c2dffab3dc902b4a22fb",
+        "source_digest": "da683fcd0982c29a7e2e8a456430fc6a4c291833d093d98c25f9f11655f93140",
         "content_digest": "dece4249c519d6956d4c1f1eaaab3ce36e493cb41f94471dcfa403742507b087",
-        "note": "仅修改共享文件 docs/knowledge/flows.md 第 28 行（flow.playback-presentation 色彩遮罩层说明），未改动本流程条款与源码"
+        "note": "核对 flows.md 投屏返场流程：投屏与浮层共享 updateControlGlass 深色样式，返回逻辑无变化"
       }
     }
   ]

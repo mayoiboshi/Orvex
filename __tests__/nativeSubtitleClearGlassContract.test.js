@@ -23,7 +23,7 @@ test('both transparency switches retain opaque semantic contrast; no broad wash'
   const update = part('- (void)updateControlGlass:(UIVisualEffectView *)glass\n', '- (void)layoutSubviews');
   expect(update).toContain('_reduceTransparency || UIAccessibilityIsReduceTransparencyEnabled()');
   expect(update).toContain('glass == _subtitleChildGlass ? OrvexSubtitleChildGlassEffect() : OrvexSubtitleGlassEffect()');
-  expect(update).toContain('clearMaterial ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight');
+  expect(update).toContain('glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;');
   expect(update).toContain('opaque ? UIColor.secondarySystemGroupedBackgroundColor : UIColor.clearColor');
   const glyph = part('void OrvexSubtitleGlyphContrast(', 'NSURL *OrvexURLForRelativePath(', commonMm);
   expect(glyph).toContain('UILabel.class');

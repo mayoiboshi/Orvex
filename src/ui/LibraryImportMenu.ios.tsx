@@ -6,7 +6,14 @@ import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {orvexRadius} from './designTokens';
 import type {LibraryImportMenuProps} from './LibraryImportMenu.types';
 
-export function LibraryImportMenu({dark, tintColor, embedded = false, onImportVideo, onImportFolder}: LibraryImportMenuProps) {
+export function LibraryImportMenu({
+  dark,
+  tintColor,
+  embedded = false,
+  onImportVideo,
+  onImportFolder,
+  onManageMediaServers,
+}: LibraryImportMenuProps) {
   return (
     <View style={[styles.trigger, embedded && styles.triggerEmbedded]}>
       {!embedded ? <OrvexGlassSurface testID="library-import-glass" style={styles.glass} /> : null}
@@ -16,6 +23,9 @@ export function LibraryImportMenu({dark, tintColor, embedded = false, onImportVi
         ]}>
           <Button label="导入视频" systemImage="film" onPress={onImportVideo} />
           <Button label="导入文件夹" systemImage="folder.badge.plus" onPress={onImportFolder} />
+          {onManageMediaServers ? (
+            <Button label="添加 Emby / Jellyfin" systemImage="server.rack" onPress={onManageMediaServers} />
+          ) : null}
         </Menu>
       </Host>
     </View>
