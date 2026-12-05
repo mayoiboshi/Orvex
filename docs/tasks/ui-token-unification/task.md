@@ -1,12 +1,12 @@
 # ui-token-unification：iOS UI 风格统一（令牌收敛与弹窗 Chrome 规范化）
 
 - 等级及依据：M（沿用 Orvex Glass V2 现有架构与分层规范，跨模块收敛圆角、字阶、语义色板与弹窗样式；不改信息架构与原生玻璃分层；若需改造导航结构或新增原生玻璃组件则升级为 L 并走双关卡）
-- 状态：开发中
-- 当前阶段：Implementation（B3 已完成，待真机覆盖安装与确认后进入 B4）
+- 状态：待验收
+- 当前阶段：Acceptance（B0–B5 均已完成，待双端真机视觉验收后合入 `main`）
 - 工作树/分支/基线：`/Users/wanzhenyu/AntiGravityProjects/orvex_rn-ui-unification` / `chores/ui-token-unification`（基于 `main` `9e0ed72`）
 - 负责人及并发占用：主智能体；与 `feature/emby-jellyfin-library` 主工作区通过独立 worktree 隔离
 - 阻碍：无
-- 下一步：完成 B3 提交与真机覆盖安装；确认后进入 B4/B5（小组件收尾与 ESLint 防回退规则）
+- 下一步：用户在 iPhone 与 iPad 真机验收浅/深色、降低透明度、大字体、各弹窗与横竖屏表现；确认后合入 `main`
 
 ## 需求与验收标准
 
@@ -34,8 +34,15 @@
 - [x] **B1**：迁移 `src/ui/styles.ts`、`mediaComponents.tsx`、`MediaRow.tsx`、`LibraryWorkArtwork.tsx`（`styles.ts` 硬编码圆角/字号归零，仅保留视频纯黑 `#000000` 与 `borderRadius: 0`；`make check` 106/584 通过）
 - [x] **B2**：在 `V2Chrome.tsx` 新增 `SheetHeaderV2` 与 `SheetButtonV2` 原语并统一 8 个 `pageSheet` 弹窗（8 个弹窗硬编码圆角/字号/UI 色清零；`make check` 106/584 通过）
 - [x] **B3**：迁移 `WorkDetailScreen`、`ExploreDownloadsScreen`、`homeStyles`、`HistoryScreen`（4 个文件 UI 硬编码清零，仅保留评分品牌色与渐变；`make check` 106/584 通过）
-- [ ] **B4**：收敛小组件（`ImportToast`、`*Menu.tsx` fallback、`MetadataSettingsControls`、`ErrorBoundary`）
-- [ ] **B5**：配置 ESLint `no-restricted-syntax` 防回退规则并汇总控件混用清单
+- [x] **B4**：收敛小组件（`ImportToast`、`*Menu`、fallback、`MetadataSettingsControls`、`V2Chrome`、`libraryGeometry` 硬编码清零）
+- [x] **B5**：配置 `.eslintrc.js` `no-restricted-syntax` 防回退规则（豁免 `*.test.*`、`designTokens.ts`、`diagnostics/`、`player/`）并汇总控件混用清单
+
+## 原生 SwiftUI Button 与 Pressable 混用核对清单（仅记录，未改动）
+
+1. **原生 SwiftUI 菜单/按钮层（`@expo/ui/swift-ui`）**：共 6 个 iOS 专用组件（[HomeCustomizeMenu.ios.tsx](../../../src/ui/HomeCustomizeMenu.ios.tsx)、[HomeGlassButton.ios.tsx](../../../src/ui/HomeGlassButton.ios.tsx)、[LibraryImportMenu.ios.tsx](../../../src/ui/LibraryImportMenu.ios.tsx)、[LibraryOptionsMenu.ios.tsx](../../../src/ui/LibraryOptionsMenu.ios.tsx)、[LibrarySortControl.ios.tsx](../../../src/ui/LibrarySortControl.ios.tsx)、[SettingsOptionMenu.ios.tsx](../../../src/ui/SettingsOptionMenu.ios.tsx)），均属于顶部导航操作或系统菜单触发器，符合 Liquid Glass 分层铁律。
+2. **RN `Pressable` 交互层**：
+   - 内容/表单/列表交互（`ExploreDownloadsScreen` 14 处、`RemoteBackendsModal` 10 处、`WorkDetailScreen` 7 处、`AnimeMetadataSheet` 7 处、`DanmakuSettingsModal` 7 处、`HomePage` 4 处、`MediaRow` 3 处、`V2Chrome` 分段/芯片/列表行 7 处）保持实色容器 + `Pressable`，符合“内容层保持实色与高对比”。
+   - **待确认项（跨层观感差异）**：`TopActionCapsule`（`V2Chrome.tsx`）和 `MediaRow` 尾部 `OrvexGlassSurface` 按钮使用 `Pressable + OrvexGlassSurface` 叠加自绘按压，而相邻顶栏菜单按钮（`LibraryImportMenu.ios.tsx`、`HomeCustomizeMenu.ios.tsx`）使用 SwiftUI `Menu / Button`，在按压反馈与系统菜单展开动画上存在差异；后续如需统一为纯 SwiftUI 胶囊或统一按压态，可单开任务评估。
 
 ## 验收与交接
 
@@ -46,4 +53,5 @@
 | B1 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
 | B2 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
 | B3 静态与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（typecheck、lint、106 suites / 584 tests、knowledge:check、git diff --check） | — |
+| B4+B5 静态、ESLint 防回退与单测 | macOS worktree (`chores/ui-token-unification`) | `make check` | 通过（`typecheck`、`lint` 含 `no-restricted-syntax`、106 suites / 584 tests、`knowledge:check`、`git diff --check`） | — |
 | 双端真机视觉验收 | iOS 26 iPhone & iPad | 浅/深色 × 降低透明度 × 大字体 × 横竖屏 | 未验证 | — |

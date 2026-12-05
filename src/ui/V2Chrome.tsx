@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, Text, View, type ViewStyle} from 'react-native';
 
 import {OrvexGlassSurface} from '../native/OrvexGlassSurface';
 import {OrvexSymbol} from '../native/OrvexSymbol';
-import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from './designTokens';
+import {getOrvexTheme, orvexDarkPalette, orvexLightPalette, orvexRadius, orvexSpace, orvexType} from './designTokens';
 
 export type TopActionItem = {
   key: string;
@@ -29,7 +29,7 @@ export function TopActionCapsule({
   style?: ViewStyle;
 }) {
   const theme = getOrvexTheme(dark);
-  const iconColor = clearOnMedia ? '#FFFFFF' : theme.label;
+  const iconColor = clearOnMedia ? orvexDarkPalette.onMedia : theme.label;
   const surfaceStyle = clearOnMedia ? v2Styles.clearGlass : !dark ? v2Styles.lightGlass : undefined;
   const glassDark = clearOnMedia ? true : undefined;
   if (items.length === 0) return null;
@@ -383,13 +383,13 @@ const v2Styles = StyleSheet.create({
     elevation: 2,
   },
   segmentedLightShadow: {
-    shadowColor: '#141E3C',
+    shadowColor: orvexLightPalette.label,
     shadowOpacity: 0.12,
     shadowRadius: 6,
     shadowOffset: {width: 0, height: 2},
   },
   segmentedText: {
-    fontSize: 14,
+    ...orvexType.footnote,
     fontWeight: '600',
   },
   chip: {
@@ -405,7 +405,7 @@ const v2Styles = StyleSheet.create({
     height: 15,
   },
   chipLabel: {
-    fontSize: 14,
+    ...orvexType.footnote,
     fontWeight: '600',
   },
   group: {
@@ -413,7 +413,7 @@ const v2Styles = StyleSheet.create({
     overflow: 'hidden',
   },
   groupLightShadow: {
-    shadowColor: '#141E3C',
+    shadowColor: orvexLightPalette.label,
     shadowOpacity: 0.05,
     shadowRadius: 12,
     shadowOffset: {width: 0, height: 4},
@@ -421,7 +421,7 @@ const v2Styles = StyleSheet.create({
   rowIcon: {
     width: 30,
     height: 30,
-    borderRadius: 9,
+    borderRadius: orvexRadius.xs,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
