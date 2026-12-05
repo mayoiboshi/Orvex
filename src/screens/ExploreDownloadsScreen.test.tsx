@@ -15,6 +15,7 @@ function makeController(overrides: Partial<ReturnType<typeof useDownloadControll
     sortMode: 'seeders',
     changeSortMode: jest.fn(),
     sources: [{id: 'mikan', name: 'Mikan', protocol: 'rss', urlTemplate: 'https://mikanani.me/RSS/Search?searchstr={query}', enabled: true}],
+    sourcesReady: true,
     updateSources: jest.fn(async s => s),
     restoreDefaultSources: jest.fn(async () => []),
     remoteBackends: [],
@@ -205,6 +206,13 @@ describe('ExploreDownloadsPage', () => {
       renderer.root.findByProps({testID: 'remove-task-bt-1'}).props.onPress();
     });
     expect(alertSpy).toHaveBeenCalled();
+
+    expect(renderer.root.findAllByProps({testID: 'explore-keep-awake-switch'})).toHaveLength(0);
+    await ReactTestRenderer.act(async () => {
+      renderer.root.findByProps({testID: 'explore-queue-settings-toggle'}).props.onPress();
+    });
+    expect(renderer.root.findAllByProps({testID: 'explore-keep-awake-switch'}).length).toBeGreaterThan(0);
+
     alertSpy.mockRestore();
     await ReactTestRenderer.act(() => renderer.unmount());
   });

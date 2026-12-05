@@ -7,13 +7,38 @@
 static const NSInteger kOrvexHLSMaxConcurrency = 6;
 static const NSInteger kOrvexHLSMaxRetries = 3;
 
-static void OrvexHLSApplyHeaders(NSMutableURLRequest *req, NSDictionary<NSString *, NSString *> * _Nullable headers)
+static BOOL OrvexHLSSameOrigin(NSString * _Nullable a, NSString * _Nullable b)
+{
+  NSURL *ua = [NSURL URLWithString:a ?: @""];
+  NSURL *ub = [NSURL URLWithString:b ?: @""];
+  if (!ua.scheme || !ub.scheme || !ua.host || !ub.host) return NO;
+  if (![ua.scheme.lowercaseString isEqualToString:ub.scheme.lowercaseString]) return NO;
+  if (![ua.host.lowercaseString isEqualToString:ub.host.lowercaseString]) return NO;
+  NSInteger pa = ua.port ? ua.port.integerValue : ([ua.scheme.lowercaseString isEqualToString:@"https"] ? 443 : 80);
+  NSInteger pb = ub.port ? ub.port.integerValue : ([ub.scheme.lowercaseString isEqualToString:@"https"] ? 443 : 80);
+  return pa == pb;
+}
+
+static BOOL OrvexHLSIsSensitiveHeader(NSString *lowerKey)
+{
+  return [lowerKey isEqualToString:@"authorization"] ||
+      [lowerKey isEqualToString:@"proxy-authorization"] ||
+      [lowerKey isEqualToString:@"cookie"] ||
+      [lowerKey isEqualToString:@"x-api-key"] ||
+      [lowerKey isEqualToString:@"x-auth-token"] ||
+      [lowerKey isEqualToString:@"token"];
+}
+
+static void OrvexHLSApplyHeaders(NSMutableURLRequest *req,
+                                 NSDictionary<NSString *, NSString *> * _Nullable headers,
+                                 BOOL sameOrigin)
 {
   if (headers.count > 0) {
     [headers enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *val, BOOL * __unused stop) {
       if (![key isKindOfClass:NSString.class] || ![val isKindOfClass:NSString.class]) return;
       NSString *lower = key.lowercaseString;
       if ([lower isEqualToString:@"accept-encoding"] || [lower isEqualToString:@"host"] || [lower isEqualToString:@"content-length"]) return;
+      if (!sameOrigin && OrvexHLSIsSensitiveHeader(lower)) return;
       if (key.length > 0 && val.length > 0) [req setValue:val forHTTPHeaderField:key];
     }];
   }
@@ -306,7 +331,8 @@ static void OrvexHLSSequenceIV(uint64_t seq, uint8_t outIV[16])
   NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url
                                                      cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                  timeoutInterval:25.0];
-  OrvexHLSApplyHeaders(req, t.headers);
+  BOOL sameOrigin = OrvexHLSSameOrigin(t.sourceURI, urlString);
+  OrvexHLSApplyHeaders(req, t.headers, sameOrigin);
   if (hasRange && byteLen > 0) {
     [req setValue:[NSString stringWithFormat:@"bytes=%lld-%lld", byteOff, byteOff + byteLen - 1] forHTTPHeaderField:@"Range"];
   }

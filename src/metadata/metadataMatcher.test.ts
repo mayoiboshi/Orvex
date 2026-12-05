@@ -1,6 +1,7 @@
 import type {ImportedMedia} from '../media/libraryState';
 import type {AnimeSubject} from './animeModels';
-import {exactAnimeMatches} from './metadataMatcher';
+import {parseAnimeMetadataRecord} from './animeModels';
+import {animeMediaFingerprint, exactAnimeMatches} from './metadataMatcher';
 
 const video: ImportedMedia = {
   id: '8fa2e557-9ff1-44c3-8c51-520f99ccfa3d',
@@ -52,5 +53,28 @@ describe('conservative Bangumi metadata matching', () => {
     ];
     const result = exactAnimeMatches(video, candidates);
     expect(result.subjects.map(item => item.id)).toEqual([11]);
+  });
+
+  it('keeps animeMediaFingerprint bounded for very long filenames while distinguishing episodes', () => {
+    const longTitle = 'UltraLongAnimeTitleWithoutSpacesOrBreaks'.repeat(10);
+    const ep1: ImportedMedia = {...video, name: `[Group] ${longTitle} - 01.mkv`};
+    const ep2: ImportedMedia = {...video, name: `[Group] ${longTitle} - 02.mkv`};
+    const fp1 = animeMediaFingerprint(ep1);
+    const fp2 = animeMediaFingerprint(ep2);
+    expect(fp1.length).toBeLessThanOrEqual(200);
+    expect(fp2.length).toBeLessThanOrEqual(200);
+    expect(fp1).not.toBe(fp2);
+    const parsed = parseAnimeMetadataRecord({
+      mediaId: video.id,
+      query: longTitle,
+      status: 'matched',
+      updatedAtMs: 1000,
+      matcherVersion: 2,
+      mediaFingerprint: fp1,
+      subject: subject(),
+      candidates: [],
+      manual: false,
+    });
+    expect(parsed?.mediaFingerprint).toBe(fp1);
   });
 });

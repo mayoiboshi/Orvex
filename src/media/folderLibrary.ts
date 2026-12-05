@@ -354,7 +354,9 @@ export function reconcileFolderScan(
       const identityIsUnique = oldIdentityCounts.get(identity) === 1 && scannedIdentityCounts.get(identity) === 1;
       if (identityIsUnique) {
         const matched = oldByUniqueIdentity.get(identity);
-        if (matched && !used.has(matched.id) && matched.directory === raw.directory) {
+        const locationMatchValid = !identity.startsWith('location:') ||
+          (matched !== undefined && matched.size === size && matched.modifiedAtMs === modifiedAtMs);
+        if (matched && !used.has(matched.id) && matched.directory === raw.directory && locationMatchValid) {
           existing = matched;
         }
       }

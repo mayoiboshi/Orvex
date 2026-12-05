@@ -18,7 +18,7 @@ import {
 } from './metadataStore';
 
 type MetadataClient = Pick<BangumiClient, 'searchSubjects' | 'getSubject'>;
-type QueuedMedia = {media: ImportedMedia; manual: boolean};
+type QueuedMedia = {media: ImportedMedia; manual: boolean; bypassNegativeCache?: boolean};
 type InterruptedWork = {work: QueuedMedia; index: number};
 type ControllerDependencies = {
   client?: MetadataClient;
@@ -133,7 +133,7 @@ export class MetadataController {
 
     const validIds = new Set(media.map(item => item.id));
     const records = Object.fromEntries(
-      Object.entries(this.snapshot.state.records).filter(([id]) => validIds.has(id)),
+      Object.entries(this.snapshot.state.records).filter(([id, record]) => validIds.has(id) || record.manual),
     );
     const state = {...this.snapshot.state, records};
     const changed = Object.keys(records).length !== Object.keys(this.snapshot.state.records).length;
@@ -188,7 +188,7 @@ export class MetadataController {
     if (!media || record?.manual) return;
     if (record && record.status !== 'failed' && record.status !== 'notFound') return;
     this.queue = this.queue.filter(item => item.media.id !== mediaId);
-    this.queue.push({media, manual: true});
+    this.queue.push({media, manual: true, bypassNegativeCache: true});
     this.publish();
     this.drainQueue().catch(() => undefined);
   }
@@ -391,12 +391,13 @@ export class MetadataController {
         const query = parseAnimeFilename(item.name).title.trim();
         try {
           const cached = this.cachedQuery(query);
-          const page = cached
+          const skipCachedNegative = Boolean(currentWork?.bypassNegativeCache && cached && cached.subjects.length === 0);
+          const page = cached && !skipCachedNegative
             ? {total: cached.total, offset: cached.offset, data: cached.subjects}
             : await this.client.searchSubjects(query, {limit: 20, offset: 0}, {signal: controller.signal});
           const results = page.data;
           if (!this.isCurrent(generation, mediaRevision, item, controller)) continue;
-          if (!cached) this.cacheQuery(query, results, page.total, page.offset);
+          if (!cached || skipCachedNegative) this.cacheQuery(query, results, page.total, page.offset);
           const exact = exactAnimeMatches(item, results);
           const complete = page.offset === 0 && page.total !== null && page.total === results.length;
           let record: AnimeMetadataRecord;

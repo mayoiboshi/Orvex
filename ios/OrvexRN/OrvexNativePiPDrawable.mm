@@ -178,7 +178,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 
 - (BOOL)beginNativePictureInPicture
 {
-  if (!NSThread.isMainThread || _pipController == nil || _pipActive) {
+  if (!NSThread.isMainThread || _pipController == nil || _pipActive || _castActive) {
     return NO;
   }
   _manualPiPRequestedUntil = CACurrentMediaTime() + 3.0;
@@ -280,6 +280,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 
 - (void)play
 {
+  if (_castActive) return;
   VLCMediaPlayer *player = _player;
   if (player == nil) return;
   [player play];
@@ -288,6 +289,7 @@ static inline BOOL OrvexAutoMiniWindowEnabled(void)
 
 - (void)pause
 {
+  if (_castActive) return;
   VLCMediaPlayer *player = _player;
   if (player == nil) return;
   [player pause];

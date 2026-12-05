@@ -1,24 +1,76 @@
 #import "OrvexOnlineSubtitleService.h"
+#import <Security/Security.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
 NSString *const OrvexOnlineSubtitleAssrtTokenKey = @"orvex.onlineSubtitle.assrtToken";
+static NSString *const OrvexOnlineSubtitleKeychainService = @"dev.orvex.orvex.onlineSubtitle";
+static NSString *const OrvexOnlineSubtitleKeychainAccount = @"assrtToken";
+static const NSUInteger kOrvexOnlineSubtitleMaxBytes = 10u * 1024u * 1024u;
+
+static NSMutableDictionary *OrvexOnlineSubtitleKeychainQuery(void)
+{
+  return [@{
+    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+    (__bridge id)kSecAttrService: OrvexOnlineSubtitleKeychainService,
+    (__bridge id)kSecAttrAccount: OrvexOnlineSubtitleKeychainAccount,
+  } mutableCopy];
+}
+
+static void OrvexOnlineSubtitleWriteKeychainToken(NSString *trimmed)
+{
+  NSMutableDictionary *query = OrvexOnlineSubtitleKeychainQuery();
+  if (trimmed.length == 0) {
+    SecItemDelete((__bridge CFDictionaryRef)query);
+    return;
+  }
+  NSData *data = [trimmed dataUsingEncoding:NSUTF8StringEncoding];
+  if (!data) return;
+  NSDictionary *update = @{
+    (__bridge id)kSecValueData: data,
+    (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+  };
+  OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)update);
+  if (status == errSecItemNotFound) {
+    NSMutableDictionary *addQuery = [query mutableCopy];
+    [addQuery addEntriesFromDictionary:update];
+    SecItemAdd((__bridge CFDictionaryRef)addQuery, NULL);
+  }
+}
 
 NSString *OrvexOnlineSubtitleReadAssrtToken(void)
 {
-  NSString *token = [NSUserDefaults.standardUserDefaults stringForKey:OrvexOnlineSubtitleAssrtTokenKey];
-  NSString *trimmed = [token stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-  return trimmed.length ? trimmed : @"";
+  NSMutableDictionary *query = OrvexOnlineSubtitleKeychainQuery();
+  query[(__bridge id)kSecReturnData] = @YES;
+  query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+  CFTypeRef result = NULL;
+  OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+  if (status == errSecSuccess && result != NULL) {
+    NSData *data = CFBridgingRelease(result);
+    NSString *stored = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSString *trimmed = [stored stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([NSUserDefaults.standardUserDefaults objectForKey:OrvexOnlineSubtitleAssrtTokenKey] != nil) {
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:OrvexOnlineSubtitleAssrtTokenKey];
+    }
+    return trimmed.length ? trimmed : @"";
+  }
+  if (result != NULL) CFRelease(result);
+  NSString *legacy = [NSUserDefaults.standardUserDefaults stringForKey:OrvexOnlineSubtitleAssrtTokenKey];
+  NSString *trimmedLegacy = [legacy stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (legacy != nil) {
+    if (trimmedLegacy.length > 0) {
+      OrvexOnlineSubtitleWriteKeychainToken(trimmedLegacy);
+    }
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:OrvexOnlineSubtitleAssrtTokenKey];
+  }
+  return trimmedLegacy.length ? trimmedLegacy : @"";
 }
 
 void OrvexOnlineSubtitleWriteAssrtToken(NSString * _Nullable token)
 {
-  NSString *trimmed = [token stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-  if (trimmed.length) {
-    [NSUserDefaults.standardUserDefaults setObject:trimmed forKey:OrvexOnlineSubtitleAssrtTokenKey];
-  } else {
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:OrvexOnlineSubtitleAssrtTokenKey];
-  }
+  NSString *trimmed = [token stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+  OrvexOnlineSubtitleWriteKeychainToken(trimmed);
+  [NSUserDefaults.standardUserDefaults removeObjectForKey:OrvexOnlineSubtitleAssrtTokenKey];
 }
 
 NSString *OrvexOnlineSubtitleDefaultQuery(NSString * _Nullable displayTitle,
@@ -84,10 +136,46 @@ BOOL OrvexOnlineSubtitleHTTPResponseValid(NSURLResponse * _Nullable response)
   return OrvexOnlineSubtitleSecureURL(http.URL.absoluteString) != nil;
 }
 
-@interface OrvexOnlineSubtitleSessionDelegate : NSObject <NSURLSessionTaskDelegate>
+@interface OrvexOnlineSubtitleStreamState : NSObject
+@property (nonatomic, strong) NSMutableData *buffer;
+@property (nonatomic, strong, nullable) NSURLResponse *response;
+@property (nonatomic, strong, nullable) NSError *limitError;
+@property (nonatomic, copy) void (^completion)(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error);
 @end
 
-@implementation OrvexOnlineSubtitleSessionDelegate
+@implementation OrvexOnlineSubtitleStreamState
+@end
+
+@interface OrvexOnlineSubtitleSessionDelegate : NSObject <NSURLSessionTaskDelegate, NSURLSessionDataDelegate>
+- (void)registerDataTask:(NSURLSessionDataTask *)task
+              completion:(void (^)(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error))completion;
+@end
+
+@implementation OrvexOnlineSubtitleSessionDelegate {
+  NSMutableDictionary<NSNumber *, OrvexOnlineSubtitleStreamState *> *_streams;
+  NSLock *_lock;
+}
+
+- (instancetype)init
+{
+  if (self = [super init]) {
+    _streams = [NSMutableDictionary new];
+    _lock = [NSLock new];
+  }
+  return self;
+}
+
+- (void)registerDataTask:(NSURLSessionDataTask *)task
+              completion:(void (^)(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error))completion
+{
+  OrvexOnlineSubtitleStreamState *state = [OrvexOnlineSubtitleStreamState new];
+  state.buffer = [NSMutableData new];
+  state.completion = completion;
+  [_lock lock];
+  _streams[@(task.taskIdentifier)] = state;
+  [_lock unlock];
+}
+
 - (void)URLSession:(NSURLSession *)session
               task:(NSURLSessionTask *)task
 willPerformHTTPRedirection:(NSHTTPURLResponse *)response
@@ -103,19 +191,104 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response
     completionHandler(nil);
   }
 }
+
+- (void)URLSession:(NSURLSession *)session
+          dataTask:(NSURLSessionDataTask *)dataTask
+didReceiveResponse:(NSURLResponse *)response
+ completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler
+{
+  (void)session;
+  [_lock lock];
+  OrvexOnlineSubtitleStreamState *state = _streams[@(dataTask.taskIdentifier)];
+  if (!state) {
+    [_lock unlock];
+    completionHandler(NSURLSessionResponseAllow);
+    return;
+  }
+  state.response = response;
+  if (!OrvexOnlineSubtitleHTTPResponseValid(response)) {
+    state.limitError = [NSError errorWithDomain:@"OrvexOnlineSubtitle"
+                                           code:20
+                                       userInfo:@{NSLocalizedDescriptionKey: @"字幕服务返回异常状态或非 HTTPS 响应"}];
+    [_lock unlock];
+    completionHandler(NSURLSessionResponseCancel);
+    return;
+  }
+  if (response.expectedContentLength > (long long)kOrvexOnlineSubtitleMaxBytes) {
+    state.limitError = [NSError errorWithDomain:@"OrvexOnlineSubtitle"
+                                           code:21
+                                       userInfo:@{NSLocalizedDescriptionKey: @"字幕文件体积超出 10MB 限制"}];
+    [_lock unlock];
+    completionHandler(NSURLSessionResponseCancel);
+    return;
+  }
+  [_lock unlock];
+  completionHandler(NSURLSessionResponseAllow);
+}
+
+- (void)URLSession:(NSURLSession *)session
+          dataTask:(NSURLSessionDataTask *)dataTask
+    didReceiveData:(NSData *)data
+{
+  (void)session;
+  BOOL abortTask = NO;
+  [_lock lock];
+  OrvexOnlineSubtitleStreamState *state = _streams[@(dataTask.taskIdentifier)];
+  if (state) {
+    if (state.buffer.length + data.length > kOrvexOnlineSubtitleMaxBytes) {
+      state.limitError = [NSError errorWithDomain:@"OrvexOnlineSubtitle"
+                                             code:21
+                                         userInfo:@{NSLocalizedDescriptionKey: @"字幕文件体积超出 10MB 限制"}];
+      abortTask = YES;
+    } else {
+      [state.buffer appendData:data];
+    }
+  }
+  [_lock unlock];
+  if (abortTask) {
+    [dataTask cancel];
+  }
+}
+
+- (void)URLSession:(NSURLSession *)session
+              task:(NSURLSessionTask *)task
+didCompleteWithError:(nullable NSError *)error
+{
+  (void)session;
+  [_lock lock];
+  OrvexOnlineSubtitleStreamState *state = _streams[@(task.taskIdentifier)];
+  if (state) {
+    [_streams removeObjectForKey:@(task.taskIdentifier)];
+  }
+  [_lock unlock];
+  if (!state || !state.completion) return;
+  NSError *effectiveError = state.limitError ?: error;
+  NSData *payload = effectiveError ? nil : [state.buffer copy];
+  state.completion(payload, state.response ?: task.response, effectiveError);
+}
 @end
+
+static OrvexOnlineSubtitleSessionDelegate *OrvexOnlineSubtitleSharedDelegate(void)
+{
+  static OrvexOnlineSubtitleSessionDelegate *delegate = nil;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    delegate = [OrvexOnlineSubtitleSessionDelegate new];
+  });
+  return delegate;
+}
 
 static NSURLSession *OrvexOnlineSubtitleURLSession(void)
 {
   static NSURLSession *session = nil;
-  static OrvexOnlineSubtitleSessionDelegate *delegate = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
     NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
     config.timeoutIntervalForRequest = 12.0;
     config.timeoutIntervalForResource = 20.0;
-    delegate = [OrvexOnlineSubtitleSessionDelegate new];
-    session = [NSURLSession sessionWithConfiguration:config delegate:delegate delegateQueue:nil];
+    session = [NSURLSession sessionWithConfiguration:config
+                                              delegate:OrvexOnlineSubtitleSharedDelegate()
+                                         delegateQueue:nil];
   });
   return session;
 }
@@ -360,10 +533,14 @@ void OrvexOnlineSubtitleDownloadDirect(
   }
   NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
   req.timeoutInterval = 15.0;
-  [[OrvexOnlineSubtitleURLSession() dataTaskWithRequest:req
-                                      completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+  NSURLSessionDataTask *task = [OrvexOnlineSubtitleURLSession() dataTaskWithRequest:req];
+  [OrvexOnlineSubtitleSharedDelegate() registerDataTask:task
+                                             completion:^(NSData * _Nullable data,
+                                                          NSURLResponse * _Nullable response,
+                                                          NSError * _Nullable error) {
     OrvexOnlineSubtitleSaveDataAndFinish(data, response, itemId, ext, error, completion);
-  }] resume];
+  }];
+  [task resume];
 }
 
 void OrvexOnlineSubtitleDownload(

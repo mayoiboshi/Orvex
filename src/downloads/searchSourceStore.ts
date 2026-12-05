@@ -113,6 +113,26 @@ export function validateSearchSource(raw: unknown): SearchSourceConfig | null {
   };
 }
 
+export function ensureUniqueSearchSourceIds(
+  sources: SearchSourceConfig[],
+  existing: SearchSourceConfig[] = [],
+): SearchSourceConfig[] {
+  const seen = new Set(existing.map(s => s.id));
+  return sources.map((src, idx) => {
+    let candidateId = src.id;
+    if (seen.has(candidateId)) {
+      let suffix = 1;
+      const base = candidateId.startsWith('builtin-') ? `custom-${candidateId}` : candidateId;
+      while (seen.has(`${base}-${suffix}`)) suffix += 1;
+      candidateId = `${base}-${suffix}`;
+    } else if (src.builtin !== true && existing.some(e => e.id === candidateId) && idx >= 0) {
+      candidateId = `${candidateId}-${Date.now()}-${idx}`;
+    }
+    seen.add(candidateId);
+    return candidateId === src.id ? src : {...src, id: candidateId, builtin: false};
+  });
+}
+
 export function parseCustomSourcesJson(rawJson: string): {ok: true; sources: SearchSourceConfig[]} | {ok: false; error: string} {
   let parsed: unknown;
   try {
@@ -197,7 +217,21 @@ export async function loadSearchSources(): Promise<SearchSourceConfig[]> {
 }
 
 export async function saveSearchSources(sources: SearchSourceConfig[]): Promise<SearchSourceConfig[]> {
-  const sanitized = sources.map(validateSearchSource).filter((item): item is SearchSourceConfig => item !== null);
+  const deduped: SearchSourceConfig[] = [];
+  const usedIds = new Set<string>();
+  for (const rawItem of sources) {
+    const valid = validateSearchSource(rawItem);
+    if (!valid) continue;
+    let id = valid.id;
+    if (usedIds.has(id)) {
+      let suffix = 1;
+      while (usedIds.has(`${id}-${suffix}`)) suffix += 1;
+      id = `${id}-${suffix}`;
+    }
+    usedIds.add(id);
+    deduped.push(id === valid.id ? valid : {...valid, id, builtin: false});
+  }
+  const sanitized = deduped;
   const write = writes.catch(() => undefined).then(async () => {
     const rawPrev = await AsyncStorage.getItem(DOWNLOAD_SOURCES_STORAGE_KEY);
     let prevIds: string[] = [];

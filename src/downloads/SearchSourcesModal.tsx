@@ -2,7 +2,11 @@ import React, {useState} from 'react';
 import {Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View} from 'react-native';
 
 import type {SearchProtocol, SearchSourceConfig} from './downloadTypes';
-import {isValidSourceUrlTemplate, parseCustomSourcesJson} from './searchSourceStore';
+import {
+  ensureUniqueSearchSourceIds,
+  isValidSourceUrlTemplate,
+  parseCustomSourcesJson,
+} from './searchSourceStore';
 import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from '../ui/designTokens';
 import {SheetButtonV2, SheetHeaderV2} from '../ui/V2Chrome';
 
@@ -60,9 +64,10 @@ export function SearchSourcesModal({visible, dark, sources, onSaveSources, onRes
       Alert.alert('导入失败', parsed.error);
       return;
     }
-    await onSaveSources([...sources, ...parsed.sources]);
+    const uniqueIncoming = ensureUniqueSearchSourceIds(parsed.sources, sources);
+    await onSaveSources([...sources, ...uniqueIncoming]);
     setJsonImportText('');
-    Alert.alert('已导入搜索源', `新增 ${parsed.sources.length} 条自定义源配置`);
+    Alert.alert('已导入搜索源', `新增 ${uniqueIncoming.length} 条自定义源配置`);
   };
 
   return (

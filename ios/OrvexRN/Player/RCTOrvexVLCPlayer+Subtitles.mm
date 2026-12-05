@@ -690,7 +690,9 @@ using namespace facebook::react;
       return;
     }
   }
-  [self showSubtitlePanelPage:[self subtitleExternalActionsAllowed] ? @"local" : @"online"];
+  BOOL shouldOpenOnline = ![self subtitleExternalActionsAllowed];
+  (void)shouldOpenOnline;
+  [self showSubtitlePanelPage:[self subtitleExternalActionsAllowed] ? @"local" : @"root"];
 #else
   if (!enabled) {
     if (_player.currentVideoSubTitleIndex >= 0) _lastEnabledPrimaryToken = @(_player.currentVideoSubTitleIndex);
@@ -993,7 +995,27 @@ using namespace facebook::react;
       fellBackToAICache = YES;
     }
   }
-  if (!url) { _subtitleDirectoryStatus = @"上次字幕副本不可用，请重新选择"; return; }
+  if (!url) {
+    if (_embeddedSubtitleTracks.count > 0) {
+#if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
+      NSDictionary *fallback = OrvexSubtitleFallbackEmbeddedChoice(_embeddedSubtitleTracks, selected.intValue);
+      if ([fallback[@"kind"] isEqual:@"embedded"]) {
+        _subtitleDirectoryStatus = @"上次外置字幕副本不可用，已回退内嵌字幕";
+        [self modernSelectBackgroundSubtitle:fallback[@"id"] unavailable:NO];
+        return;
+      }
+#else
+      NSDictionary *fallback = OrvexSubtitleFallbackEmbeddedChoice(_embeddedSubtitleTracks, _player.currentVideoSubTitleIndex);
+      if ([fallback[@"kind"] isEqual:@"embedded"]) {
+        _player.currentVideoSubTitleIndex = [fallback[@"id"] intValue];
+        _subtitleDirectoryStatus = @"上次外置字幕副本不可用，已回退内嵌字幕";
+        return;
+      }
+#endif
+    }
+    _subtitleDirectoryStatus = @"上次字幕副本不可用，请重新选择";
+    return;
+  }
   if ([record[@"route"] isEqual:@"ai"]) {
     NSDictionary *cachedAI = _player.media.url.isFileURL
         ? [OrvexAISubtitleBridge cachedSubtitleForMediaURL:_player.media.url]
@@ -1029,7 +1051,7 @@ using namespace facebook::react;
   });
 }
 
-- (void)startAISubtitleGenerationForRequestId:(nullable NSString *)requestId
+- (void)startAISubtitleGenerationForRequestId:(nullable NSString *)requestId forceRegenerate:(BOOL)forceRegenerate
 {
   NSURL *mediaURL = _player.media.url;
   if (_player == nil || _player.media == nil || mediaURL == nil) {
@@ -1057,6 +1079,33 @@ using namespace facebook::react;
     return;
   }
 
+  BOOL generateSecondary = (_subtitleSlotIndex == 1);
+  if (!forceRegenerate) {
+    NSDictionary *cachedAI = [OrvexAISubtitleBridge cachedSubtitleForMediaURL:mediaURL];
+    NSURL *cachedURL = [cachedAI[@"url"] isKindOfClass:NSURL.class] ? cachedAI[@"url"] : nil;
+    NSString *reqModel = [OrvexAISubtitleBridge selectedModelId];
+    NSString *reqTrans = [OrvexAISubtitleBridge selectedTranslationModelId];
+    NSString *reqLang = [OrvexAISubtitleBridge sourceLanguage];
+    NSString *reqMode = [OrvexAISubtitleBridge outputMode];
+    BOOL cacheMatches = cachedURL != nil &&
+        [cachedAI[@"modelId"] isEqual:reqModel] &&
+        [cachedAI[@"translationModelId"] isEqual:reqTrans] &&
+        [cachedAI[@"outputMode"] isEqual:reqMode] &&
+        ([cachedAI[@"sourceLanguage"] isEqual:reqLang] ||
+         ([reqLang isEqualToString:@"auto"] && [cachedAI[@"sourceLanguage"] length] > 0));
+    if (cacheMatches) {
+      _aiSubtitleStatusNotice = @"已直接启用本地匹配的 AI 字幕";
+      [self attachGeneratedAISubtitleAtURL:cachedURL
+                                 displayName:cachedAI[@"displayName"] ?: @"AI 字幕"
+                                    remember:!generateSecondary
+                             toSecondarySlot:generateSecondary];
+      if (requestId.length) {
+        [self emitControlEvent:@"controlApplied" requestId:requestId value:@"cached" error:nil];
+      }
+      return;
+    }
+  }
+
   __block NSString *audioTrackId = nil;
   NSArray<VLCMediaPlayerTrack *> *audioTracks = _player.audioTracks;
   if (audioTracks.count > 1) {
@@ -1068,9 +1117,9 @@ using namespace facebook::react;
     }];
   }
 
-  BOOL generateSecondary = (_subtitleSlotIndex == 1);
   NSString *session = [_sessionId copy];
   NSUInteger generation = _viewGeneration;
+  NSUInteger aiIntentRevision = _subtitleIntentRevision;
   VLCMediaPlayer *player = _player;
   VLCMedia *media = _player.media;
   _aiSubtitleStatusNotice = nil;
@@ -1101,6 +1150,11 @@ using namespace facebook::react;
       [owner renderSubtitlePanel];
       return;
     }
+    if (owner->_subtitleIntentRevision != aiIntentRevision) {
+      owner->_aiSubtitleStatusNotice = @"AI 字幕已生成并保存（保留当前手动选择）";
+      [owner renderSubtitlePanel];
+      return;
+    }
     owner->_aiSubtitleStatusNotice = warning.length > 0 ? warning : @"AI 字幕已生成并启用";
     [owner attachGeneratedAISubtitleAtURL:srtURL
                                displayName:displayName.length > 0 ? displayName : @"AI 字幕"
@@ -1117,6 +1171,11 @@ using namespace facebook::react;
       [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"无法启动 AI 字幕任务"];
     }
   }
+}
+
+- (void)startAISubtitleGenerationForRequestId:(nullable NSString *)requestId
+{
+  [self startAISubtitleGenerationForRequestId:requestId forceRegenerate:NO];
 }
 
 - (void)attachGeneratedAISubtitleAtURL:(NSURL *)srtURL
@@ -1408,6 +1467,7 @@ using namespace facebook::react;
   _pendingSubtitleBaseline = nil;
   _pendingSubtitleFileURL = nil; _pendingSubtitleFileName = nil; _pendingSubtitleRoute = nil; _pendingOnlineSubtitleId = nil;
   _pendingSubtitleRemember = NO; _pendingSubtitleRestore = NO;
+  _pendingSubtitleOwnsSourceURL = NO;
   _pendingSubtitleSlotIndex = 0;
   UIDocumentPickerViewController *picker = _subtitleDocumentPicker;
   _subtitleDocumentPicker = nil;
@@ -1617,6 +1677,7 @@ using namespace facebook::react;
     owner->_pendingOnlineSubtitleId = itemId;
     owner->_onlineSubtitleStatus = @"正在挂载字幕…";
     [owner renderSubtitlePanel];
+    owner->_pendingSubtitleOwnsSourceURL = YES;
     [owner importExternalSubtitleAtURL:fileURL directoryScope:nil];
   });
 }
@@ -1659,8 +1720,11 @@ using namespace facebook::react;
                                                           preferredStyle:UIAlertControllerStyleAlert];
   NSString *existing = OrvexOnlineSubtitleReadAssrtToken();
   [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-    textField.text = existing;
-    textField.placeholder = @"留空则仅使用迅雷公开字幕源";
+    textField.text = @"";
+    textField.secureTextEntry = YES;
+    textField.placeholder = existing.length > 0
+        ? @"已配置（输入新 Token 替换或点清除）"
+        : @"留空则仅使用迅雷公开字幕源";
     textField.clearButtonMode = UITextFieldViewModeWhileEditing;
     textField.autocorrectionType = UITextAutocorrectionTypeNo;
     textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
@@ -1683,6 +1747,11 @@ using namespace facebook::react;
     RCTOrvexVLCPlayer *owner = weakSelf;
     if (!owner || !a) return;
     NSString *token = [a.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    if (token.length == 0 && existing.length > 0) {
+      owner->_onlineSubtitleStatus = @"已保留当前 ASSRT Token（如需移除请点击清除）";
+      [owner renderSubtitlePanel];
+      return;
+    }
     OrvexOnlineSubtitleWriteAssrtToken(token);
     owner->_onlineSubtitleStatus = token.length ? @"ASSRT Token 已保存，点击重新搜索生效" : @"已清除 ASSRT Token";
     [owner renderSubtitlePanel];
@@ -1697,11 +1766,19 @@ using namespace facebook::react;
 
 - (void)importExternalSubtitleAtURL:(NSURL *)url directoryScope:(OrvexFolderScope *)directoryScope
 {
+  BOOL ownsTemporaryFile = _pendingSubtitleOwnsSourceURL;
+  _pendingSubtitleOwnsSourceURL = NO;
   if (![self subtitleExternalActionsAllowed] || _subtitleDirectoryQuarantined) {
+    if (ownsTemporaryFile && url.isFileURL) {
+      [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+    }
     [self finishExternalSubtitleRequest:_pendingSubtitleRequestId error:@"字幕轨道未就绪或先前请求未确认，请重新打开视频后选择" value:nil]; return;
   }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   if (![self modernTrackWritesAvailable]) {
+    if (ownsTemporaryFile && url.isFileURL) {
+      [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+    }
     [self finishExternalSubtitleRequest:_pendingSubtitleRequestId error:@"播放器正在处理其他轨道请求" value:nil];
     return;
   }
@@ -1716,6 +1793,9 @@ using namespace facebook::react;
   NSString *extension = url.pathExtension.lowercaseString;
   NSSet<NSString *> *supportedExtensions = [NSSet setWithArray:@[@"srt", @"ass", @"ssa", @"vtt"]];
   if (url == nil || !url.isFileURL || ![supportedExtensions containsObject:extension]) {
+    if (ownsTemporaryFile && url.isFileURL) {
+      [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+    }
     [self finishExternalSubtitleRequest:requestId error:@"请选择 SRT、ASS、SSA 或 WebVTT 字幕文件" value:nil];
     return;
   }
@@ -1759,7 +1839,7 @@ using namespace facebook::react;
       // Atomic same-volume rename publishes only a complete subtitle copy.
     }
     if (accessGranted) [url stopAccessingSecurityScopedResource];
-    if ([url.path containsString:@"/Orvex/OnlineSubtitles/"]) {
+    if (ownsTemporaryFile) {
       [fileManager removeItemAtURL:url error:nil];
     }
 
@@ -1977,18 +2057,42 @@ using namespace facebook::react;
     if (access) [url stopAccessingSecurityScopedResource];
     return;
   }
-  CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)dest, kCTFontManagerScopeProcess, NULL);
-  [fm removeItemAtURL:dest error:nil];
+  NSString *safeExt = [@[@"ttf", @"otf", @"ttc"] containsObject:ext] ? ext : @"ttf";
+  NSURL *stagingURL = [dir URLByAppendingPathComponent:[NSString stringWithFormat:@".font-stage-%@.%@", NSUUID.UUID.UUIDString.lowercaseString, safeExt]
+                                           isDirectory:NO];
   NSError *copyErr = nil;
-  [fm copyItemAtURL:url toURL:dest error:&copyErr];
+  [fm copyItemAtURL:url toURL:stagingURL error:&copyErr];
   if (access) [url stopAccessingSecurityScopedResource];
-  if (copyErr != nil) return;
+  if (copyErr != nil) {
+    [fm removeItemAtURL:stagingURL error:nil];
+    return;
+  }
+  CFErrorRef validateError = NULL;
+  BOOL validated = CTFontManagerRegisterFontsForURL((__bridge CFURLRef)stagingURL, kCTFontManagerScopeProcess, &validateError);
+  if (validateError != NULL) CFRelease(validateError);
+  if (!validated) {
+    [fm removeItemAtURL:stagingURL error:nil];
+    return;
+  }
+  CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)stagingURL, kCTFontManagerScopeProcess, NULL);
+  CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)dest, kCTFontManagerScopeProcess, NULL);
+  NSError *replaceErr = nil;
+  [fm replaceItemAtURL:dest
+         withItemAtURL:stagingURL
+        backupItemName:nil
+               options:NSFileManagerItemReplacementUsingNewMetadataOnly
+      resultingItemURL:nil
+                 error:&replaceErr];
+  if (replaceErr != nil) {
+    [fm removeItemAtURL:stagingURL error:nil];
+    CTFontManagerRegisterFontsForURL((__bridge CFURLRef)dest, kCTFontManagerScopeProcess, NULL);
+    return;
+  }
   [dest setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
   CFErrorRef regError = NULL;
   BOOL registered = CTFontManagerRegisterFontsForURL((__bridge CFURLRef)dest, kCTFontManagerScopeProcess, &regError);
   if (regError != NULL) CFRelease(regError);
   if (!registered) {
-    [fm removeItemAtURL:dest error:nil];
     return;
   }
   NSString *family = OrvexSubtitleFontFamilyForFileURL(dest);

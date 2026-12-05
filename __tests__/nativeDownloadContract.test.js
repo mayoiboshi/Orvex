@@ -92,4 +92,23 @@ describe('Native LibTorrent & Downloader architecture contracts', () => {
     expect(hls).toContain('HLS AES-128 密钥地址无效或缺失');
     expect(hls).toContain('HLS 分片缺少有效的 AES-128 解密密钥');
   });
+
+  it('settles HTTP completion on final byte, protects completed output on removal, strips cross-origin auth, and enforces rate limit', () => {
+    const http = readRepoFile('ios/OrvexRN/Downloads/OrvexHTTPDownloadEngine.mm');
+    const hls = readRepoFile('ios/OrvexRN/Downloads/OrvexHLSDownloadEngine.mm');
+    const store = readRepoFile('ios/OrvexRN/Downloads/OrvexDiskTruthStore.mm');
+    const types = readRepoFile('ios/OrvexRN/Downloads/OrvexDownloadTypes.mm');
+    const manager = readRepoFile('ios/OrvexRN/Downloads/OrvexDownloadManager.mm');
+
+    expect(http).toContain('allSegmentsCompleteLocked:');
+    expect(http).toContain('OrvexHTTPParseContentRange');
+    expect(http).toContain('OrvexHTTPSameOrigin');
+    expect(http).toContain('_relinkProbesByTaskId');
+    expect(http).toContain('_throttledTasks');
+    expect(hls).toContain('OrvexHLSSameOrigin');
+    expect(store).toContain('taskCompleted:(BOOL)taskCompleted');
+    expect(store).toContain('relativizeManagedPath:');
+    expect(types).toContain('toPublicDictionary');
+    expect(manager).toContain('OrvexDownloadKindTorrentFile');
+  });
 });

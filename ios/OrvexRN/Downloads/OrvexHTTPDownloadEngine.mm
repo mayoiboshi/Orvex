@@ -5,6 +5,75 @@
 
 static const int64_t kOrvexMinMultiSegmentBytes = 4LL * 1024LL * 1024LL;
 static const int64_t kOrvexMinSplitChunkBytes = 2LL * 1024LL * 1024LL;
+static const NSTimeInterval kOrvexRateWindowSec = 0.25;
+
+static BOOL OrvexHTTPSameOrigin(NSString * _Nullable a, NSString * _Nullable b)
+{
+  NSURL *ua = [NSURL URLWithString:a ?: @""];
+  NSURL *ub = [NSURL URLWithString:b ?: @""];
+  if (!ua.scheme || !ub.scheme || !ua.host || !ub.host) return NO;
+  if (![ua.scheme.lowercaseString isEqualToString:ub.scheme.lowercaseString]) return NO;
+  if (![ua.host.lowercaseString isEqualToString:ub.host.lowercaseString]) return NO;
+  NSInteger pa = ua.port ? ua.port.integerValue : ([ua.scheme.lowercaseString isEqualToString:@"https"] ? 443 : 80);
+  NSInteger pb = ub.port ? ub.port.integerValue : ([ub.scheme.lowercaseString isEqualToString:@"https"] ? 443 : 80);
+  return pa == pb;
+}
+
+static BOOL OrvexHTTPIsSensitiveHeader(NSString *lowerKey)
+{
+  return [lowerKey isEqualToString:@"authorization"] ||
+      [lowerKey isEqualToString:@"proxy-authorization"] ||
+      [lowerKey isEqualToString:@"cookie"] ||
+      [lowerKey isEqualToString:@"x-api-key"] ||
+      [lowerKey isEqualToString:@"x-auth-token"] ||
+      [lowerKey isEqualToString:@"token"];
+}
+
+static NSDictionary<NSString *, NSString *> * _Nullable OrvexHTTPFilterHeadersForOrigin(
+    NSDictionary<NSString *, NSString *> * _Nullable headers,
+    BOOL sameOrigin)
+{
+  if (headers.count == 0) return nil;
+  if (sameOrigin) return headers;
+  NSMutableDictionary<NSString *, NSString *> *filtered = [NSMutableDictionary new];
+  [headers enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *val, BOOL * __unused stop) {
+    if (![key isKindOfClass:NSString.class] || ![val isKindOfClass:NSString.class]) return;
+    if (!OrvexHTTPIsSensitiveHeader(key.lowercaseString)) {
+      filtered[key] = val;
+    }
+  }];
+  return filtered.count > 0 ? filtered : nil;
+}
+
+static BOOL OrvexHTTPParseContentRange(NSString * _Nullable cr,
+                                       int64_t *outStart,
+                                       int64_t *outEnd,
+                                       int64_t *outTotal)
+{
+  if (outStart) *outStart = -1;
+  if (outEnd) *outEnd = -1;
+  if (outTotal) *outTotal = -1;
+  if (cr.length == 0) return NO;
+  NSString *trimmed = [cr stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (![trimmed.lowercaseString hasPrefix:@"bytes "]) return NO;
+  NSString *rest = [trimmed substringFromIndex:6];
+  NSRange slash = [rest rangeOfString:@"/"];
+  if (slash.location == NSNotFound) return NO;
+  NSString *rangePart = [rest substringToIndex:slash.location];
+  NSString *totalPart = [rest substringFromIndex:slash.location + 1];
+  if (![totalPart isEqualToString:@"*"]) {
+    int64_t tot = [totalPart longLongValue];
+    if (tot > 0 && outTotal) *outTotal = tot;
+  }
+  NSRange dash = [rangePart rangeOfString:@"-"];
+  if (dash.location == NSNotFound) return NO;
+  int64_t s = [[rangePart substringToIndex:dash.location] longLongValue];
+  int64_t e = [[rangePart substringFromIndex:dash.location + 1] longLongValue];
+  if (s < 0 || e < s) return NO;
+  if (outStart) *outStart = s;
+  if (outEnd) *outEnd = e;
+  return YES;
+}
 
 static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
                                          NSDictionary<NSString *, NSString *> * _Nullable headers)
@@ -121,6 +190,15 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
   NSMutableDictionary<NSString *, OrvexHTTPTransferState *> *_transfersByTaskId;
   NSMutableDictionary<NSNumber *, NSString *> *_taskIdByDataTaskId;
   NSMutableDictionary<NSNumber *, OrvexHTTPSegmentState *> *_segmentByDataTaskId;
+  NSMutableDictionary<NSNumber *, OrvexHTTPTransferState *> *_probeTransferByDataTaskId;
+  NSMutableDictionary<NSString *, NSURLSessionDataTask *> *_relinkProbesByTaskId;
+  NSMutableDictionary<NSNumber *, void (^)(NSHTTPURLResponse * _Nullable, NSError * _Nullable)> *_relinkCallbacksByDataTaskId;
+  NSMutableDictionary<NSString *, NSNumber *> *_relinkGenerationByTaskId;
+  NSMutableSet<NSString *> *_removedTaskIds;
+  NSMutableArray<NSURLSessionDataTask *> *_throttledTasks;
+  CFAbsoluteTime _rateWindowStartAt;
+  int64_t _rateWindowBytes;
+  BOOL _rateResumeScheduled;
   int64_t _downloadLimitBps;
   NSInteger _maxSegments;
 }
@@ -145,6 +223,12 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
     _transfersByTaskId = [NSMutableDictionary new];
     _taskIdByDataTaskId = [NSMutableDictionary new];
     _segmentByDataTaskId = [NSMutableDictionary new];
+    _probeTransferByDataTaskId = [NSMutableDictionary new];
+    _relinkProbesByTaskId = [NSMutableDictionary new];
+    _relinkCallbacksByDataTaskId = [NSMutableDictionary new];
+    _relinkGenerationByTaskId = [NSMutableDictionary new];
+    _removedTaskIds = [NSMutableSet new];
+    _throttledTasks = [NSMutableArray new];
     _maxSegments = 8;
   }
   return self;
@@ -189,6 +273,13 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
     [self->_transfersByTaskId removeAllObjects];
     [self->_taskIdByDataTaskId removeAllObjects];
     [self->_segmentByDataTaskId removeAllObjects];
+    [self->_probeTransferByDataTaskId removeAllObjects];
+    for (NSURLSessionDataTask *relinkTask in self->_relinkProbesByTaskId.allValues) {
+      [relinkTask cancel];
+    }
+    [self->_relinkProbesByTaskId removeAllObjects];
+    [self->_relinkCallbacksByDataTaskId removeAllObjects];
+    [self->_throttledTasks removeAllObjects];
     [self->_session invalidateAndCancel];
     self->_session = nil;
   });
@@ -253,8 +344,11 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
 - (void)cancelTransferWorkersLocked:(OrvexHTTPTransferState *)transfer
 {
   transfer.cancelled = YES;
-  [transfer.probeTask cancel];
-  transfer.probeTask = nil;
+  if (transfer.probeTask != nil) {
+    [_probeTransferByDataTaskId removeObjectForKey:@(transfer.probeTask.taskIdentifier)];
+    [transfer.probeTask cancel];
+    transfer.probeTask = nil;
+  }
   for (OrvexHTTPSegmentState *seg in transfer.segments) {
     if (seg.dataTask != nil) {
       NSNumber *key = @(seg.dataTask.taskIdentifier);
@@ -370,6 +464,19 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
                    errorMessage:nil];
 }
 
+- (BOOL)allSegmentsCompleteLocked:(OrvexHTTPTransferState *)transfer
+{
+  if (transfer.segments.count == 0) return NO;
+  for (OrvexHTTPSegmentState *s in transfer.segments) {
+    if (s.end >= 0) {
+      if (s.cursor <= s.end) return NO;
+    } else if (!s.completed) {
+      return NO;
+    }
+  }
+  return YES;
+}
+
 - (void)completeTransferLocked:(OrvexHTTPTransferState *)transfer
 {
   if (transfer.finished) return;
@@ -377,6 +484,10 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
   [self cancelTransferWorkersLocked:transfer];
   [transfer closeFD];
   [_transfersByTaskId removeObjectForKey:transfer.taskId];
+  if (transfer.partPath.length > 0) {
+    [NSFileManager.defaultManager removeItemAtPath:transfer.partPath error:nil];
+  }
+  transfer.headers = nil;
   int64_t done = [transfer totalDownloadedBytes];
   int64_t finalTotal = transfer.totalBytes > 0 ? transfer.totalBytes : done;
   [self.delegate httpEngineTask:transfer.taskId
@@ -436,10 +547,15 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
   if (rangeFallback) {
     req.HTTPMethod = @"GET";
     [req setValue:@"bytes=0-0" forHTTPHeaderField:@"Range"];
-  } else {
-    req.HTTPMethod = @"HEAD";
+    // Delegate-driven task cancels immediately on didReceiveResponse so 200 full bodies never buffer in memory.
+    NSURLSessionDataTask *probe = [_session dataTaskWithRequest:req];
+    transfer.probeTask = probe;
+    _probeTransferByDataTaskId[@(probe.taskIdentifier)] = transfer;
+    [probe resume];
+    return;
   }
 
+  req.HTTPMethod = @"HEAD";
   __weak OrvexHTTPDownloadEngine *weakSelf = self;
   NSURLSessionDataTask *probe = [_session dataTaskWithRequest:req
                                             completionHandler:^(__unused NSData *data, NSURLResponse *response, NSError *error) {
@@ -453,63 +569,67 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
       return;
     }
 
-    NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
-    NSInteger code = http ? http.statusCode : 0;
-    if (code == 403 || code == 410) {
-      [owner failTransferLocked:transfer state:OrvexDownloadStateExpired errorMessage:@"下载链接已过期，请更新直链或等待自动 Relink"];
-      return;
-    }
-
-    if (!rangeFallback && (code == 405 || code == 501 || code < 200 || code >= 400)) {
-      [owner probeTransferLocked:transfer useRangeGetFallback:YES];
-      return;
-    }
-
-    if (code < 200 || code >= 400) {
-      [owner failTransferLocked:transfer
-                          state:OrvexDownloadStateError
-                   errorMessage:[NSString stringWithFormat:@"HTTP 请求失败（状态码 %ld）", (long)code]];
-      return;
-    }
-
-    NSString *encoding = http.allHeaderFields[@"Content-Encoding"];
-    BOOL compressed = encoding.length > 0 && ![encoding.lowercaseString isEqualToString:@"identity"];
-    int64_t detectedTotal = -1;
-    BOOL supportsRange = NO;
-
-    if (code == 206) {
-      supportsRange = YES;
-      NSString *cr = http.allHeaderFields[@"Content-Range"] ?: @"";
-      NSRange slash = [cr rangeOfString:@"/"];
-      if (slash.location != NSNotFound) {
-        int64_t parsed = [[cr substringFromIndex:slash.location + 1] longLongValue];
-        if (parsed > 0) detectedTotal = parsed;
-      }
-    } else if (!compressed) {
-      if (http.expectedContentLength > 0) detectedTotal = http.expectedContentLength;
-      NSString *acceptRanges = [http.allHeaderFields[@"Accept-Ranges"] lowercaseString] ?: @"";
-      if ([acceptRanges containsString:@"bytes"]) supportsRange = YES;
-      if (!rangeFallback && detectedTotal <= 0) {
-        [owner probeTransferLocked:transfer useRangeGetFallback:YES];
-        return;
-      }
-    }
-
-    if (!rangeFallback && !supportsRange && detectedTotal >= kOrvexMinMultiSegmentBytes) {
-      // Double-check whether server honors Range even without Accept-Ranges header on HEAD.
-      [owner probeTransferLocked:transfer useRangeGetFallback:YES];
-      return;
-    }
-
-    if (detectedTotal > 0) transfer.totalBytes = detectedTotal;
-    transfer.supportsRange = supportsRange;
-    NSString *etag = http.allHeaderFields[@"ETag"];
-    if (etag.length > 0) transfer.etag = etag;
-
-    [owner launchSegmentsForTransferLocked:transfer];
+    [owner handleProbeHTTPResponse:(NSHTTPURLResponse *)response forTransfer:transfer rangeFallback:NO];
   }];
   transfer.probeTask = probe;
   [probe resume];
+}
+
+- (void)handleProbeHTTPResponse:(NSHTTPURLResponse * _Nullable)http
+                    forTransfer:(OrvexHTTPTransferState *)transfer
+                  rangeFallback:(BOOL)rangeFallback
+{
+  if (transfer.cancelled || transfer.finished) return;
+  NSInteger code = http ? http.statusCode : 0;
+  if (code == 403 || code == 410) {
+    [self failTransferLocked:transfer state:OrvexDownloadStateExpired errorMessage:@"下载链接已过期，请更新直链或等待自动 Relink"];
+    return;
+  }
+
+  if (!rangeFallback && (code == 405 || code == 501 || code < 200 || code >= 400)) {
+    [self probeTransferLocked:transfer useRangeGetFallback:YES];
+    return;
+  }
+
+  if (code < 200 || code >= 400) {
+    [self failTransferLocked:transfer
+                       state:OrvexDownloadStateError
+                errorMessage:[NSString stringWithFormat:@"HTTP 请求失败（状态码 %ld）", (long)code]];
+    return;
+  }
+
+  NSString *encoding = http.allHeaderFields[@"Content-Encoding"];
+  BOOL compressed = encoding.length > 0 && ![encoding.lowercaseString isEqualToString:@"identity"];
+  int64_t detectedTotal = -1;
+  BOOL supportsRange = NO;
+
+  if (code == 206) {
+    supportsRange = YES;
+    int64_t crTotal = -1;
+    OrvexHTTPParseContentRange(http.allHeaderFields[@"Content-Range"], NULL, NULL, &crTotal);
+    if (crTotal > 0) detectedTotal = crTotal;
+  } else if (!compressed) {
+    if (http.expectedContentLength > 0) detectedTotal = http.expectedContentLength;
+    NSString *acceptRanges = [http.allHeaderFields[@"Accept-Ranges"] lowercaseString] ?: @"";
+    if ([acceptRanges containsString:@"bytes"]) supportsRange = YES;
+    if (!rangeFallback && detectedTotal <= 0) {
+      [self probeTransferLocked:transfer useRangeGetFallback:YES];
+      return;
+    }
+  }
+
+  if (!rangeFallback && !supportsRange && detectedTotal >= kOrvexMinMultiSegmentBytes) {
+    // Double-check whether server honors Range even without Accept-Ranges header on HEAD.
+    [self probeTransferLocked:transfer useRangeGetFallback:YES];
+    return;
+  }
+
+  if (detectedTotal > 0) transfer.totalBytes = detectedTotal;
+  transfer.supportsRange = supportsRange;
+  NSString *etag = http.allHeaderFields[@"ETag"];
+  if (etag.length > 0) transfer.etag = etag;
+
+  [self launchSegmentsForTransferLocked:transfer];
 }
 
 - (BOOL)startOrResumeTask:(OrvexDownloadTaskRecord *)task
@@ -527,6 +647,7 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
 
   dispatch_async(_ioQueue, ^{
     [self ensureSessionLocked];
+    [self->_removedTaskIds removeObject:task.taskId];
 
     OrvexHTTPTransferState *existing = self->_transfersByTaskId[task.taskId];
     if (existing != nil) {
@@ -610,6 +731,14 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
 - (BOOL)pauseTask:(NSString *)taskId
 {
   dispatch_async(_ioQueue, ^{
+    NSUInteger nextGen = [self->_relinkGenerationByTaskId[taskId] unsignedIntegerValue] + 1;
+    self->_relinkGenerationByTaskId[taskId] = @(nextGen);
+    NSURLSessionDataTask *relinkTask = self->_relinkProbesByTaskId[taskId];
+    if (relinkTask) {
+      [self->_relinkCallbacksByDataTaskId removeObjectForKey:@(relinkTask.taskIdentifier)];
+      [relinkTask cancel];
+      [self->_relinkProbesByTaskId removeObjectForKey:taskId];
+    }
     OrvexHTTPTransferState *transfer = self->_transfersByTaskId[taskId];
     if (!transfer) return;
     [self cancelTransferWorkersLocked:transfer];
@@ -636,6 +765,15 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
 - (BOOL)removeTask:(NSString *)taskId deleteFiles:(BOOL) __unused deleteFiles
 {
   dispatch_async(_ioQueue, ^{
+    [self->_removedTaskIds addObject:taskId];
+    NSUInteger nextGen = [self->_relinkGenerationByTaskId[taskId] unsignedIntegerValue] + 1;
+    self->_relinkGenerationByTaskId[taskId] = @(nextGen);
+    NSURLSessionDataTask *relinkTask = self->_relinkProbesByTaskId[taskId];
+    if (relinkTask) {
+      [self->_relinkCallbacksByDataTaskId removeObjectForKey:@(relinkTask.taskIdentifier)];
+      [relinkTask cancel];
+      [self->_relinkProbesByTaskId removeObjectForKey:taskId];
+    }
     OrvexHTTPTransferState *transfer = self->_transfersByTaskId[taskId];
     if (!transfer) return;
     [self cancelTransferWorkersLocked:transfer];
@@ -657,7 +795,10 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
     return;
   }
 
-  NSDictionary<NSString *, NSString *> *mergedHeaders = headers ?: task.headers;
+  BOOL sameOrigin = OrvexHTTPSameOrigin(task.sourceURI, newURLString);
+  NSDictionary<NSString *, NSString *> *mergedHeaders = headers
+      ? headers
+      : OrvexHTTPFilterHeadersForOrigin(task.headers, sameOrigin);
   NSMutableURLRequest *probe = [NSMutableURLRequest requestWithURL:url
                                                        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                    timeoutInterval:15.0];
@@ -666,14 +807,34 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
   [probe setValue:@"bytes=0-0" forHTTPHeaderField:@"Range"];
 
   dispatch_async(_ioQueue, ^{
+    if ([self->_removedTaskIds containsObject:task.taskId]) {
+      if (completion) completion(NO, @"下载任务已被移除");
+      return;
+    }
     [self ensureSessionLocked];
-    NSURLSessionDataTask *probeTask = [self->_session dataTaskWithRequest:probe
-                                                        completionHandler:^(__unused NSData *data, NSURLResponse *response, NSError *error) {
+    NSURLSessionDataTask *prevProbe = self->_relinkProbesByTaskId[task.taskId];
+    if (prevProbe) {
+      [self->_relinkCallbacksByDataTaskId removeObjectForKey:@(prevProbe.taskIdentifier)];
+      [prevProbe cancel];
+    }
+    NSUInteger gen = [self->_relinkGenerationByTaskId[task.taskId] unsignedIntegerValue] + 1;
+    self->_relinkGenerationByTaskId[task.taskId] = @(gen);
+
+    NSURLSessionDataTask *probeTask = [self->_session dataTaskWithRequest:probe];
+    __weak OrvexHTTPDownloadEngine *weakSelf = self;
+    self->_relinkCallbacksByDataTaskId[@(probeTask.taskIdentifier)] = ^(NSHTTPURLResponse * _Nullable http, NSError * _Nullable error) {
+      OrvexHTTPDownloadEngine *owner = weakSelf;
+      if (!owner) return;
+      [owner->_relinkProbesByTaskId removeObjectForKey:task.taskId];
+      if ([owner->_removedTaskIds containsObject:task.taskId] ||
+          [owner->_relinkGenerationByTaskId[task.taskId] unsignedIntegerValue] != gen) {
+        if (completion) completion(NO, @"下载任务已取消或移除");
+        return;
+      }
       if (error) {
         if (completion) completion(NO, error.localizedDescription ?: @"校验新链接失败");
         return;
       }
-      NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
       if (!http || http.statusCode < 200 || http.statusCode >= 400) {
         if (completion) completion(NO, [NSString stringWithFormat:@"新链接不可用（HTTP %ld）", (long)(http ? http.statusCode : 0)]);
         return;
@@ -682,14 +843,18 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
       BOOL compressed = encoding.length > 0 && ![encoding.lowercaseString isEqualToString:@"identity"];
       int64_t serverLength = -1;
       if (http.statusCode == 206) {
-        NSString *cr = http.allHeaderFields[@"Content-Range"] ?: @"";
-        NSRange slash = [cr rangeOfString:@"/"];
-        if (slash.location != NSNotFound) serverLength = [[cr substringFromIndex:slash.location + 1] longLongValue];
+        int64_t crStart = -1;
+        int64_t crTotal = -1;
+        if (!OrvexHTTPParseContentRange(http.allHeaderFields[@"Content-Range"], &crStart, NULL, &crTotal) || crStart != 0) {
+          if (completion) completion(NO, @"新链接返回的 Content-Range 异常，无法安全续传");
+          return;
+        }
+        serverLength = crTotal;
       } else if (!compressed) {
         serverLength = http.expectedContentLength;
       }
-      if (task.totalBytes > 0 && serverLength > 0 && serverLength != task.totalBytes) {
-        if (completion) completion(NO, @"新链接对应的文件总大小与原断点不一致，无法安全续传");
+      if (task.totalBytes > 0 && (serverLength <= 0 || serverLength != task.totalBytes)) {
+        if (completion) completion(NO, @"新链接对应的文件总大小未知或与原断点不一致，无法安全续传");
         return;
       }
       OrvexDownloadTaskRecord *updated = [task copy];
@@ -699,9 +864,10 @@ static void OrvexHTTPApplyRequestHeaders(NSMutableURLRequest *req,
       NSString *etag = http.allHeaderFields[@"ETag"];
       if (etag.length > 0) updated.etag = etag;
       NSError *startErr = nil;
-      [self startOrResumeTask:updated error:&startErr];
+      [owner startOrResumeTask:updated error:&startErr];
       if (completion) completion(startErr == nil, startErr.localizedDescription);
-    }];
+    };
+    self->_relinkProbesByTaskId[task.taskId] = probeTask;
     [probeTask resume];
   });
 }
@@ -714,10 +880,28 @@ didReceiveResponse:(NSURLResponse *)response
  completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler
 {
   NSNumber *dtKey = @(dataTask.taskIdentifier);
+  NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+
+  void (^relinkBlock)(NSHTTPURLResponse * _Nullable, NSError * _Nullable) = _relinkCallbacksByDataTaskId[dtKey];
+  if (relinkBlock) {
+    [_relinkCallbacksByDataTaskId removeObjectForKey:dtKey];
+    completionHandler(NSURLSessionResponseCancel);
+    relinkBlock(http, nil);
+    return;
+  }
+
+  OrvexHTTPTransferState *probeTransfer = _probeTransferByDataTaskId[dtKey];
+  if (probeTransfer) {
+    [_probeTransferByDataTaskId removeObjectForKey:dtKey];
+    if (probeTransfer.probeTask == dataTask) probeTransfer.probeTask = nil;
+    completionHandler(NSURLSessionResponseCancel);
+    [self handleProbeHTTPResponse:http forTransfer:probeTransfer rangeFallback:YES];
+    return;
+  }
+
   NSString *taskId = _taskIdByDataTaskId[dtKey];
   OrvexHTTPSegmentState *seg = _segmentByDataTaskId[dtKey];
   OrvexHTTPTransferState *transfer = taskId ? _transfersByTaskId[taskId] : nil;
-  NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
 
   if (!transfer || !seg || !seg.active || transfer.cancelled || transfer.finished || !http) {
     completionHandler(NSURLSessionResponseCancel);
@@ -743,7 +927,19 @@ didReceiveResponse:(NSURLResponse *)response
 
   NSString *encoding = http.allHeaderFields[@"Content-Encoding"];
   BOOL compressed = encoding.length > 0 && ![encoding.lowercaseString isEqualToString:@"identity"];
-  if (code == 200) {
+  if (code == 206) {
+    int64_t crStart = -1;
+    int64_t crTotal = -1;
+    if (!OrvexHTTPParseContentRange(http.allHeaderFields[@"Content-Range"], &crStart, NULL, &crTotal) ||
+        crStart != seg.cursor ||
+        (transfer.totalBytes > 0 && crTotal > 0 && crTotal != transfer.totalBytes)) {
+      [self failTransferLocked:transfer
+                         state:OrvexDownloadStateError
+                  errorMessage:@"分片 Content-Range 与本地断点不一致，已终止写入"];
+      completionHandler(NSURLSessionResponseCancel);
+      return;
+    }
+  } else if (code == 200) {
     if (transfer.segments.count > 1 || seg.cursor > seg.start) {
       // Server ignored Range and restarted from 0: collapse cleanly to single stream from byte 0 without cancelling current dataTask.
       [transfer.probeTask cancel];
@@ -804,6 +1000,9 @@ didReceiveResponse:(NSURLResponse *)response
       [dataTask cancel];
       seg.dataTask = nil;
       [self maybeStealWorkForTransferLocked:transfer];
+      if ([self allSegmentsCompleteLocked:transfer]) {
+        [self completeTransferLocked:transfer];
+      }
       return;
     }
     if ((int64_t)writable > remaining) writable = (size_t)remaining;
@@ -837,6 +1036,43 @@ didReceiveResponse:(NSURLResponse *)response
     [dataTask cancel];
     seg.dataTask = nil;
     [self maybeStealWorkForTransferLocked:transfer];
+    if ([self allSegmentsCompleteLocked:transfer]) {
+      [self completeTransferLocked:transfer];
+      return;
+    }
+  }
+
+  if (_downloadLimitBps > 0 && !transfer.finished) {
+    CFAbsoluteTime nowRate = CFAbsoluteTimeGetCurrent();
+    if (_rateWindowStartAt <= 0 || (nowRate - _rateWindowStartAt) >= kOrvexRateWindowSec) {
+      _rateWindowStartAt = nowRate;
+      _rateWindowBytes = 0;
+    }
+    _rateWindowBytes += (int64_t)writtenTotal;
+    int64_t windowBudget = MAX(1024LL, (int64_t)(_downloadLimitBps * kOrvexRateWindowSec));
+    if (_rateWindowBytes >= windowBudget && dataTask.state == NSURLSessionTaskStateRunning) {
+      [dataTask suspend];
+      [_throttledTasks addObject:dataTask];
+      if (!_rateResumeScheduled) {
+        _rateResumeScheduled = YES;
+        NSTimeInterval waitSec = MAX(0.02, kOrvexRateWindowSec - (nowRate - _rateWindowStartAt));
+        __weak OrvexHTTPDownloadEngine *weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(waitSec * NSEC_PER_SEC)), _ioQueue, ^{
+          OrvexHTTPDownloadEngine *owner = weakSelf;
+          if (!owner) return;
+          owner->_rateResumeScheduled = NO;
+          owner->_rateWindowStartAt = CFAbsoluteTimeGetCurrent();
+          owner->_rateWindowBytes = 0;
+          NSArray<NSURLSessionDataTask *> *pending = [owner->_throttledTasks copy];
+          [owner->_throttledTasks removeAllObjects];
+          for (NSURLSessionDataTask *t in pending) {
+            if (t.state == NSURLSessionTaskStateSuspended) {
+              [t resume];
+            }
+          }
+        });
+      }
+    }
   }
 
   CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
@@ -863,6 +1099,27 @@ didReceiveResponse:(NSURLResponse *)response
 didCompleteWithError:(NSError *)error
 {
   NSNumber *dtKey = @(task.taskIdentifier);
+
+  void (^relinkBlock)(NSHTTPURLResponse * _Nullable, NSError * _Nullable) = _relinkCallbacksByDataTaskId[dtKey];
+  if (relinkBlock) {
+    [_relinkCallbacksByDataTaskId removeObjectForKey:dtKey];
+    NSHTTPURLResponse *http = [task.response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)task.response : nil;
+    relinkBlock(http, error);
+    return;
+  }
+
+  OrvexHTTPTransferState *probeTransfer = _probeTransferByDataTaskId[dtKey];
+  if (probeTransfer) {
+    [_probeTransferByDataTaskId removeObjectForKey:dtKey];
+    if (probeTransfer.probeTask == task) probeTransfer.probeTask = nil;
+    if (error && !([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled)) {
+      [self failTransferLocked:probeTransfer
+                         state:OrvexDownloadStateError
+                  errorMessage:(error.localizedDescription ?: @"HTTP 探测失败")];
+    }
+    return;
+  }
+
   NSString *taskId = _taskIdByDataTaskId[dtKey];
   OrvexHTTPSegmentState *seg = _segmentByDataTaskId[dtKey];
   OrvexHTTPTransferState *transfer = taskId ? _transfersByTaskId[taskId] : nil;

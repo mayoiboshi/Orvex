@@ -7,7 +7,7 @@ IOS_SCHEME := OrvexRN
 BUNDLE_ID := dev.orvex.orvex.rn
 DERIVED_DATA := build/DerivedData
 
-.PHONY: help install-deps vlckit whisper llama mobilevlc ios-deps lint typecheck test knowledge-build knowledge-check check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release
+.PHONY: help install-deps vlckit whisper llama libtorrent mobilevlc ios-deps lint typecheck test knowledge-build knowledge-check check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release
 
 help:
 	@printf '%s\n' \
@@ -15,8 +15,9 @@ help:
 	  'make vlckit                Prepare and verify local VLCKit 4.x xcframework' \
 	  'make whisper               Prepare and verify local whisper.cpp xcframework' \
 	  'make llama                 Prepare and verify local llama.cpp xcframework' \
+	  'make libtorrent            Prepare and verify local libtorrent xcframework' \
 	  'make mobilevlc             Prepare and verify local MobileVLCKit 3.7.5 xcframework' \
-	  'make ios-deps              Prepare VLCKit, WhisperCpp, LlamaCpp, and install iOS pods/codegen' \
+	  'make ios-deps              Prepare VLCKit, WhisperCpp, LlamaCpp, LibTorrent, and install iOS pods/codegen' \
 	  'make lint                  Run ESLint' \
 	  'make typecheck             Run the TypeScript compiler' \
 	  'make test                  Run full Jest suite (--runInBand --forceExit)' \
@@ -43,10 +44,13 @@ whisper:
 llama:
 	./scripts/bootstrap-llama.sh
 
+libtorrent:
+	./scripts/bootstrap-libtorrent.sh
+
 mobilevlc:
 	./scripts/bootstrap-mobilevlckit.sh
 
-ios-deps: vlckit whisper llama
+ios-deps: vlckit whisper llama libtorrent
 	pod install --project-directory=ios --silent
 
 lint:
@@ -102,7 +106,7 @@ install-device: disk-check ios-deps
 	  $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app
 
 install-device-fast: disk-check
-	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework || $(MAKE) ios-deps
+	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework -a -d local_pods/LibTorrent/orvex_libtorrent.xcframework || $(MAKE) ios-deps
 	@targets="$(DEVICE)"; \
 	if [ -z "$$targets" ]; then \
 	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
@@ -112,15 +116,17 @@ install-device-fast: disk-check
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination "id=$$primary" -derivedDataPath $(DERIVED_DATA) \
 	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
-	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build; \
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build || exit $$?; \
+	failed=0; \
 	for udid in $$targets; do \
 	  printf 'Installing OrvexRN-Test to %s...\n' "$$udid"; \
 	  xcrun devicectl device install app --device "$$udid" \
-	    $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app || true; \
-	done
+	    $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app || failed=1; \
+	done; \
+	exit $$failed
 
 install-device-release: disk-check
-	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework || $(MAKE) ios-deps
+	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework -a -d local_pods/LibTorrent/orvex_libtorrent.xcframework || $(MAKE) ios-deps
 	@targets="$(DEVICE)"; \
 	if [ -z "$$targets" ]; then \
 	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
@@ -130,9 +136,11 @@ install-device-release: disk-check
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Production -configuration Release \
 	  -destination "id=$$primary" -derivedDataPath $(DERIVED_DATA) \
 	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
-	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build; \
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build || exit $$?; \
+	failed=0; \
 	for udid in $$targets; do \
 	  printf 'Installing Orvex Release to %s...\n' "$$udid"; \
 	  xcrun devicectl device install app --device "$$udid" \
-	    $(DERIVED_DATA)/Build/Products/Release-iphoneos/OrvexRN.app || true; \
-	done
+	    $(DERIVED_DATA)/Build/Products/Release-iphoneos/OrvexRN.app || failed=1; \
+	done; \
+	exit $$failed

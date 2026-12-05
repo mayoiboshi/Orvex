@@ -23,4 +23,9 @@ NS_ASSUME_NONNULL_BEGIN
                          outputMode:(NSString *)outputMode;
 @end
 
+@interface OrvexAISubtitleMemoryBridge : NSObject
++ (NSInteger)clearAISubtitleMemoryRecords;
++ (NSDictionary<NSString *, NSNumber *> *)aiSubtitleMemoryStats;
+@end
+
 NS_ASSUME_NONNULL_END

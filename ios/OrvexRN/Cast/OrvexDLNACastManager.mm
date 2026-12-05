@@ -31,6 +31,9 @@
   double _pendingSeekSec;
   NSUInteger _castEpoch;
   BOOL _naturalEndEmittedForEpoch;
+  NSInteger _consecutivePollFailures;
+  NSTimeInterval _lastSuccessfulPollAt;
+  double _lastConfirmedNonZeroPosSec;
 }
 
 + (instancetype)sharedManager
@@ -263,6 +266,10 @@
   _castEpoch += 1;
   NSUInteger epoch = _castEpoch;
   _naturalEndEmittedForEpoch = NO;
+  _observedPlayingOnce = NO;
+  _consecutivePollFailures = 0;
+  _lastSuccessfulPollAt = CACurrentMediaTime();
+  _lastConfirmedNonZeroPosSec = MAX(0.0, startPositionMs / 1000.0);
 
   // Transfer independent ownership of security-scoped bookmark leases to cast session.
   _mediaScope = mediaScope;
@@ -360,18 +367,53 @@
     if (!owner || owner->_castEpoch != epoch || !owner->_activeDevice) return;
     OrvexDLNADevice *dev = owner->_activeDevice;
 
-    [[OrvexDLNAClient sharedClient] getPositionInfoOnDevice:dev completion:^(OrvexDLNAPositionInfo *info, NSString * __unused err) {
+    [[OrvexDLNAClient sharedClient] getPositionInfoOnDevice:dev completion:^(OrvexDLNAPositionInfo *info, NSString *err) {
       OrvexDLNACastManager *posOwner = weakSelf;
-      if (!posOwner || posOwner->_castEpoch != epoch || !info) return;
+      if (!posOwner || posOwner->_castEpoch != epoch) return;
+      if (!info || err.length > 0) {
+        posOwner->_consecutivePollFailures += 1;
+        if (posOwner->_consecutivePollFailures >= 4 ||
+            (CACurrentMediaTime() - posOwner->_lastSuccessfulPollAt >= 6.0)) {
+          posOwner->_positionSec = MAX(posOwner->_positionSec, posOwner->_lastConfirmedNonZeroPosSec);
+          posOwner->_lastErrorMessage = @"电视连接超时，投屏已断开";
+          posOwner->_state = OrvexDLNACastStateDisconnected;
+          posOwner->_castEpoch += 1;
+          [posOwner cleanupActiveMediaSessionResources];
+          [posOwner broadcastState];
+        }
+        return;
+      }
+      posOwner->_consecutivePollFailures = 0;
+      posOwner->_lastSuccessfulPollAt = CACurrentMediaTime();
+      double prevPos = posOwner->_positionSec;
       if (info.durationSec > 0) posOwner->_durationSec = info.durationSec;
-      if (info.positionSec >= 0) posOwner->_positionSec = info.positionSec;
+      if (info.positionSec > 1.0) posOwner->_lastConfirmedNonZeroPosSec = info.positionSec;
+      BOOL isZeroEOFDrop = (info.positionSec >= 0.0 && info.positionSec <= 0.5 &&
+                            prevPos > 2.0 && posOwner->_observedPlayingOnce &&
+                            posOwner->_durationSec > 5.0 &&
+                            posOwner->_lastConfirmedNonZeroPosSec >= posOwner->_durationSec - 15.0);
+      if (info.positionSec >= 0 && !isZeroEOFDrop) {
+        posOwner->_positionSec = info.positionSec;
+      }
 
       [[OrvexDLNAClient sharedClient] getTransportInfoOnDevice:dev completion:^(NSString *transportState, NSString *errMsg) {
         OrvexDLNACastManager *trOwner = weakSelf;
         if (!trOwner || trOwner->_castEpoch != epoch) return;
         if (errMsg && !transportState) {
+          trOwner->_consecutivePollFailures += 1;
+          if (trOwner->_consecutivePollFailures >= 4 ||
+              (CACurrentMediaTime() - trOwner->_lastSuccessfulPollAt >= 6.0)) {
+            trOwner->_positionSec = MAX(trOwner->_positionSec, trOwner->_lastConfirmedNonZeroPosSec);
+            trOwner->_lastErrorMessage = @"电视连接超时，投屏已断开";
+            trOwner->_state = OrvexDLNACastStateDisconnected;
+            trOwner->_castEpoch += 1;
+            [trOwner cleanupActiveMediaSessionResources];
+            [trOwner broadcastState];
+          }
           return;
         }
+        trOwner->_consecutivePollFailures = 0;
+        trOwner->_lastSuccessfulPollAt = CACurrentMediaTime();
         NSString *upper = (transportState ?: @"").uppercaseString;
         if ([upper isEqualToString:@"PLAYING"]) {
           trOwner->_state = OrvexDLNACastStatePlaying;
@@ -381,10 +423,12 @@
         } else if ([upper isEqualToString:@"TRANSITIONING"]) {
           trOwner->_state = OrvexDLNACastStateBuffering;
         } else if ([upper isEqualToString:@"STOPPED"]) {
+          double effectivePos = trOwner->_positionSec > 1.0 ? trOwner->_positionSec : trOwner->_lastConfirmedNonZeroPosSec;
           BOOL nearEnd = trOwner->_durationSec > 5.0 &&
-              (trOwner->_positionSec >= trOwner->_durationSec - 5.0);
+              (effectivePos >= trOwner->_durationSec - 15.0);
           if (trOwner->_observedPlayingOnce && nearEnd && !trOwner->_naturalEndEmittedForEpoch) {
             trOwner->_naturalEndEmittedForEpoch = YES;
+            if (trOwner->_durationSec > 0) trOwner->_positionSec = trOwner->_durationSec;
             NSString *endedSid = trOwner->_activeSessionId ?: @"";
             if (trOwner.onRemoteNaturalEnd) {
               dispatch_async(dispatch_get_main_queue(), ^{

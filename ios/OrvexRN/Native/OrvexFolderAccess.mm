@@ -604,6 +604,101 @@ RCT_EXPORT_METHOD(listFolder:(NSString *)handle path:(NSString *)path resolver:(
   resolve(output);
 }
 
+RCT_EXPORT_METHOD(listSubtitleDirectory:(NSString *)handle
+                  path:(NSString *)path
+                  videoName:(NSString *)videoName
+                  limit:(nonnull NSNumber *)limit
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  if (![handle isKindOfClass:NSString.class] || handle.length == 0) {
+    reject(@"folder_handle", @"目录授权无效", nil);
+    return;
+  }
+  OrvexFolderScope *scope = _scopes[handle];
+  if (scope == nil) { reject(@"folder_handle", @"目录授权已失效，请重新授权", nil); return; }
+  NSString *safePath = [path isKindOfClass:NSString.class] ? path : @"";
+  NSString *targetVideo = [videoName isKindOfClass:NSString.class] ? videoName : @"";
+  NSInteger maxCandidates = MIN((NSInteger)1000, MAX((NSInteger)1, limit.integerValue));
+  NSError *error = nil;
+  NSURL *directory = [self resolveFolderPath:safePath scope:scope error:&error];
+  if (directory == nil) { reject(@"folder_path", error.localizedDescription ?: @"目录位置无效", error); return; }
+
+  NSArray<NSURLResourceKey> *keys = @[NSURLIsDirectoryKey, NSURLIsRegularFileKey,
+      NSURLIsSymbolicLinkKey, NSURLIsPackageKey];
+  NSSet<NSString *> *subtitleExts = [NSSet setWithArray:@[@"srt", @"ass", @"ssa", @"vtt"]];
+  NSError *coordinationError = nil;
+  __block NSError *readError = nil;
+  __block NSMutableArray<NSDictionary *> *videoRows = [NSMutableArray new];
+  __block NSMutableArray<NSDictionary *> *candidates = [NSMutableArray new];
+  __block BOOL truncated = NO;
+  __block BOOL hasEntryError = NO;
+
+  NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
+  [coordinator coordinateReadingItemAtURL:directory options:0 error:&coordinationError byAccessor:^(NSURL *readable) {
+    NSDirectoryEnumerator<NSURL *> *enumerator = [[NSFileManager defaultManager]
+        enumeratorAtURL:readable
+        includingPropertiesForKeys:keys
+        options:(NSDirectoryEnumerationSkipsSubdirectoryDescendants | NSDirectoryEnumerationSkipsHiddenFiles)
+        errorHandler:^BOOL(NSURL * _Nonnull failedURL, NSError * _Nonnull entryError) {
+          (void)failedURL;
+          (void)entryError;
+          hasEntryError = YES;
+          return YES;
+        }];
+    if (enumerator == nil) {
+      readError = [NSError errorWithDomain:@"OrvexFolderAccess" code:1 userInfo:@{NSLocalizedDescriptionKey: @"无法读取目录"}];
+      return;
+    }
+    for (NSURL *child in enumerator) {
+      NSString *name = child.lastPathComponent ?: @"";
+      BOOL isTargetVideo = (targetVideo.length > 0 && [name isEqualToString:targetVideo]);
+      NSString *ext = name.pathExtension.lowercaseString;
+      BOOL isSubtitleExt = [subtitleExts containsObject:ext];
+      if (!isTargetVideo && !isSubtitleExt) continue;
+
+      NSError *childError = nil;
+      NSNumber *isDirectory = nil, *isRegular = nil, *isLink = nil, *isPackage = nil;
+      [child getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:&childError];
+      [child getResourceValue:&isRegular forKey:NSURLIsRegularFileKey error:&childError];
+      [child getResourceValue:&isLink forKey:NSURLIsSymbolicLinkKey error:&childError];
+      [child getResourceValue:&isPackage forKey:NSURLIsPackageKey error:&childError];
+      if (childError != nil) {
+        hasEntryError = YES;
+        continue;
+      }
+      if (isLink.boolValue || isPackage.boolValue || isDirectory.boolValue || !isRegular.boolValue) continue;
+      if (isTargetVideo) {
+        NSMutableDictionary *row = [@{@"name": name} mutableCopy];
+        NSString *canonicalIdentity = OrvexCanonicalFileIdentity(child);
+        if (canonicalIdentity.length > 0) row[@"canonicalIdentity"] = canonicalIdentity;
+        [videoRows addObject:row];
+      }
+      if (isSubtitleExt) {
+        if ((NSInteger)candidates.count < maxCandidates) {
+          [candidates addObject:@{@"name": name}];
+        } else {
+          truncated = YES;
+          if (videoRows.count > 0 || targetVideo.length == 0) {
+            break;
+          }
+        }
+      }
+    }
+  }];
+  if (coordinationError != nil || readError != nil) {
+    NSError *failure = coordinationError ?: readError;
+    reject(@"folder_read", failure.localizedDescription ?: @"无法读取目录", failure);
+    return;
+  }
+  resolve(@{
+    @"videoRows": videoRows,
+    @"candidates": candidates,
+    @"truncated": @(truncated),
+    @"hasError": @(hasEntryError),
+  });
+}
+
 RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 {
   if ([handle isKindOfClass:NSString.class] && handle.length > 0) {

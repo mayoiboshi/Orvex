@@ -29,9 +29,12 @@ int main(int argc, char **argv) { @autoreleasepool {
  CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"embedded",@"descriptor":descriptor},ambiguous,7)[@"kind"] isEqual:@"unavailable"]);
  CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"embedded",@"descriptor":@{@"language":@"fr"}},tracks,7)[@"kind"] isEqual:@"unavailable"]);
  CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"embedded",@"descriptor":descriptor},@[],-1)[@"kind"] isEqual:@"unavailable"]);
- CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"file"},tracks,9)[@"id"] isEqual:@9]);
- CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"file"},tracks,-1)[@"id"] isEqual:@7]);
+ CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"file"},tracks,9)[@"kind"] isEqual:@"file"]);
+ CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"file"},tracks,-1)[@"kind"] isEqual:@"file"]);
  CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"file"},@[],-1)[@"kind"] isEqual:@"file"]);
+ CHECK([OrvexSubtitleFallbackEmbeddedChoice(tracks,9)[@"id"] isEqual:@9]);
+ CHECK([OrvexSubtitleFallbackEmbeddedChoice(tracks,-1)[@"id"] isEqual:@7]);
+ CHECK([OrvexSubtitleFallbackEmbeddedChoice(@[],-1)[@"kind"] isEqual:@"unavailable"]);
  CHECK([OrvexSubtitleRestoreChoice(nil,@[],-1)[@"kind"] isEqual:@"none"]);
  CHECK([OrvexSubtitleRestoreChoice(@{@"kind":@"none"},@[],-1)[@"kind"] isEqual:@"none"]);
  CHECK(argc == 2);

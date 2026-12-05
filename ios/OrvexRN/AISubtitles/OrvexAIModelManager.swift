@@ -116,9 +116,11 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
   private var taskExactTotalBytes: [Int: Int64] = [:]
   private var taskRequestedOffset: [Int: Int64] = [:]
   private var taskPartURL: [Int: URL] = [:]
+  private var taskMirrorSource: [Int: String] = [:]
+  private var taskRepoPath: [Int: String] = [:]
   private var downloadProgressMap: [String: Double] = [:]
   private var downloadErrorMap: [String: String] = [:]
-  private var completionWaiters: [String: [(Bool, String?) -> Void]] = [:]
+  private var completionWaitersByTaskId: [Int: [(Bool, String?) -> Void]] = [:]
   private var lastProgressNotifyAt: CFTimeInterval = 0
 
   private lazy var session: URLSession = {
@@ -275,6 +277,49 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
     return localFileURL(for: modelId)?.appendingPathExtension("part")
   }
 
+  private func partialMetaURL(for modelId: String) -> URL? {
+    return localFileURL(for: modelId)?.appendingPathExtension("part.meta.json")
+  }
+
+  private func readPartialMeta(for modelId: String) -> [String: Any]? {
+    guard let url = partialMetaURL(for: modelId),
+          let data = try? Data(contentsOf: url),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      return nil
+    }
+    return obj
+  }
+
+  private func writePartialMeta(
+    for modelId: String,
+    mirrorSource: String,
+    repoPath: String,
+    etag: String?,
+    lastModified: String?,
+    exactTotal: Int64
+  ) {
+    guard let url = partialMetaURL(for: modelId) else { return }
+    var payload: [String: Any] = [
+      "mirrorSource": mirrorSource,
+      "repoPath": repoPath,
+      "exactTotal": exactTotal,
+    ]
+    if let etag, !etag.isEmpty { payload["etag"] = etag }
+    if let lastModified, !lastModified.isEmpty { payload["lastModified"] = lastModified }
+    if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) {
+      try? data.write(to: url, options: [.atomic])
+    }
+  }
+
+  private func clearPartialFiles(for modelId: String) {
+    if let partURL = partialFileURL(for: modelId) {
+      try? FileManager.default.removeItem(at: partURL)
+    }
+    if let metaURL = partialMetaURL(for: modelId) {
+      try? FileManager.default.removeItem(at: metaURL)
+    }
+  }
+
   public func partialSizeBytes(for modelId: String) -> Int64 {
     guard let url = partialFileURL(for: modelId),
           let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -335,17 +380,29 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
 
     _ = ensureModelsDirectory()
 
+    let activeMirror = mirrorSource
+
     lock.lock()
-    if let completion {
-      var list = completionWaiters[modelId] ?? []
-      list.append(completion)
-      completionWaiters[modelId] = list
-    }
-    if downloadTasks[modelId] != nil {
+    if let activeTask = downloadTasks[modelId] {
+      if let completion {
+        let tid = activeTask.taskIdentifier
+        var list = completionWaitersByTaskId[tid] ?? []
+        list.append(completion)
+        completionWaitersByTaskId[tid] = list
+      }
       lock.unlock()
       return
     }
-    let existingBytes = partialSizeBytes(for: modelId)
+    var existingBytes = partialSizeBytes(for: modelId)
+    if existingBytes > 0 {
+      let meta = readPartialMeta(for: modelId)
+      let metaMirror = meta?["mirrorSource"] as? String
+      let metaRepo = meta?["repoPath"] as? String
+      if meta == nil || metaMirror != activeMirror || metaRepo != desc.repoPath {
+        clearPartialFiles(for: modelId)
+        existingBytes = 0
+      }
+    }
     var request = URLRequest(url: remoteURL)
     if existingBytes > 0 {
       request.setValue("bytes=\(existingBytes)-", forHTTPHeaderField: "Range")
@@ -356,6 +413,9 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
     downloadErrorMap.removeValue(forKey: modelId)
     let task = session.dataTask(with: request)
     let taskId = task.taskIdentifier
+    if let completion {
+      completionWaitersByTaskId[taskId] = [completion]
+    }
     downloadTasks[modelId] = task
     taskToModelId[taskId] = modelId
     taskRequestedOffset[taskId] = existingBytes
@@ -363,6 +423,8 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
     taskExpectedBytes[taskId] = desc.approxSizeBytes
     taskExactTotalBytes[taskId] = 0
     taskPartURL[taskId] = partURL
+    taskMirrorSource[taskId] = activeMirror
+    taskRepoPath[taskId] = desc.repoPath
     lock.unlock()
 
     task.resume()
@@ -379,18 +441,22 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
     taskExactTotalBytes.removeValue(forKey: taskId)
     taskRequestedOffset.removeValue(forKey: taskId)
     taskPartURL.removeValue(forKey: taskId)
+    taskMirrorSource.removeValue(forKey: taskId)
+    taskRepoPath.removeValue(forKey: taskId)
   }
 
   @objc(cancelDownload:)
   public func cancelDownload(_ modelId: String) {
     lock.lock()
     let task = downloadTasks.removeValue(forKey: modelId)
+    var waiters: [(Bool, String?) -> Void] = []
     if let task {
-      taskToModelId.removeValue(forKey: task.taskIdentifier)
-      closeAndRemoveHandleLocked(forTaskId: task.taskIdentifier)
+      let tid = task.taskIdentifier
+      taskToModelId.removeValue(forKey: tid)
+      closeAndRemoveHandleLocked(forTaskId: tid)
+      waiters = completionWaitersByTaskId.removeValue(forKey: tid) ?? []
     }
     downloadProgressMap.removeValue(forKey: modelId)
-    let waiters = completionWaiters.removeValue(forKey: modelId) ?? []
     lock.unlock()
 
     task?.cancel()
@@ -406,9 +472,7 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
     if let url = localFileURL(for: modelId) {
       try? FileManager.default.removeItem(at: url)
     }
-    if let partURL = partialFileURL(for: modelId) {
-      try? FileManager.default.removeItem(at: partURL)
-    }
+    clearPartialFiles(for: modelId)
     lock.lock()
     downloadErrorMap.removeValue(forKey: modelId)
     lock.unlock()
@@ -673,6 +737,8 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
       return
     }
     let requestedOffset = taskRequestedOffset[taskId] ?? 0
+    let activeMirror = taskMirrorSource[taskId] ?? mirrorSource
+    let activeRepoPath = taskRepoPath[taskId] ?? ""
     lock.unlock()
 
     guard let desc = descriptor(for: modelId) else {
@@ -709,11 +775,15 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
       var exactTotal: Int64 = 0
       var progressTotal: Int64 = desc.approxSizeBytes
 
+      let responseETag = http.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let responseLastMod = http.value(forHTTPHeaderField: "Last-Modified")?.trimmingCharacters(in: .whitespacesAndNewlines)
+
       if statusCode == 206 {
         let contentRange = http.value(forHTTPHeaderField: "Content-Range")
         if let cr = contentRange?.trimmingCharacters(in: .whitespacesAndNewlines),
            !cr.isEmpty,
            !cr.lowercased().hasPrefix("bytes \(requestedOffset)-") {
+          clearPartialFiles(for: modelId)
           completionHandler(.cancel)
           finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "服务器断点偏移不匹配，请重试")
           return
@@ -731,6 +801,28 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
           exactTotal = requestedOffset + response.expectedContentLength
           progressTotal = exactTotal
         }
+        if let savedMeta = readPartialMeta(for: modelId) {
+          let savedETag = savedMeta["etag"] as? String
+          let savedLastMod = savedMeta["lastModified"] as? String
+          let savedTotal = (savedMeta["exactTotal"] as? NSNumber)?.int64Value ?? 0
+          let etagMismatch = (savedETag != nil && responseETag != nil && savedETag != responseETag)
+          let modMismatch = (savedETag == nil && savedLastMod != nil && responseLastMod != nil && savedLastMod != responseLastMod)
+          let totalMismatch = (savedTotal > 0 && exactTotal > 0 && savedTotal != exactTotal)
+          if etagMismatch || modMismatch || totalMismatch {
+            clearPartialFiles(for: modelId)
+            completionHandler(.cancel)
+            finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: "远端模型版本已变更，已清理旧断点，请重试")
+            return
+          }
+        }
+        writePartialMeta(
+          for: modelId,
+          mirrorSource: activeMirror,
+          repoPath: activeRepoPath.isEmpty ? desc.repoPath : activeRepoPath,
+          etag: responseETag,
+          lastModified: responseLastMod,
+          exactTotal: exactTotal
+        )
         let handle = try FileHandle(forWritingTo: partURL)
         try handle.seek(toOffset: UInt64(requestedOffset))
         try handle.truncate(atOffset: UInt64(requestedOffset))
@@ -762,6 +854,14 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
           exactTotal = response.expectedContentLength
           progressTotal = exactTotal
         }
+        writePartialMeta(
+          for: modelId,
+          mirrorSource: activeMirror,
+          repoPath: activeRepoPath.isEmpty ? desc.repoPath : activeRepoPath,
+          etag: responseETag,
+          lastModified: responseLastMod,
+          exactTotal: exactTotal
+        )
         let handle = try FileHandle(forWritingTo: partURL)
 
         lock.lock()
@@ -876,6 +976,9 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
       var values = URLResourceValues()
       values.isExcludedFromBackup = true
       try? resourceDest.setResourceValues(values)
+      if let metaURL = partialMetaURL(for: modelId) {
+        try? fm.removeItem(at: metaURL)
+      }
       finishDownload(modelId: modelId, taskIdentifier: taskId, success: true, errorMessage: nil)
     } catch {
       finishDownload(modelId: modelId, taskIdentifier: taskId, success: false, errorMessage: error.localizedDescription)
@@ -884,19 +987,22 @@ public final class OrvexAIModelManager: NSObject, URLSessionDataDelegate {
 
   private func finishDownload(modelId: String, taskIdentifier: Int, success: Bool, errorMessage: String?) {
     lock.lock()
-    downloadTasks.removeValue(forKey: modelId)
-    taskToModelId.removeValue(forKey: taskIdentifier)
-    closeAndRemoveHandleLocked(forTaskId: taskIdentifier)
-    if success {
-      downloadProgressMap[modelId] = 1.0
-      downloadErrorMap.removeValue(forKey: modelId)
-    } else {
-      downloadProgressMap.removeValue(forKey: modelId)
-      if let errorMessage, !errorMessage.isEmpty {
-        downloadErrorMap[modelId] = errorMessage
+    let isCurrentTask = (downloadTasks[modelId]?.taskIdentifier == taskIdentifier)
+    if isCurrentTask {
+      downloadTasks.removeValue(forKey: modelId)
+      if success {
+        downloadProgressMap[modelId] = 1.0
+        downloadErrorMap.removeValue(forKey: modelId)
+      } else {
+        downloadProgressMap.removeValue(forKey: modelId)
+        if let errorMessage, !errorMessage.isEmpty {
+          downloadErrorMap[modelId] = errorMessage
+        }
       }
     }
-    let waiters = completionWaiters.removeValue(forKey: modelId) ?? []
+    taskToModelId.removeValue(forKey: taskIdentifier)
+    closeAndRemoveHandleLocked(forTaskId: taskIdentifier)
+    let waiters = completionWaitersByTaskId.removeValue(forKey: taskIdentifier) ?? []
     lock.unlock()
 
     for cb in waiters {

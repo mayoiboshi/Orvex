@@ -96,7 +96,7 @@ using namespace facebook::react;
       dispatch_async(dispatch_get_main_queue(), ^{
         RCTOrvexVLCPlayer *owner = weakSelf;
         if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session] || owner->_player.media == nil) return;
-        [owner skipBy:(int)seconds];
+        [owner skipBy:(NSInteger)seconds * 1000];
         [owner updateNowPlayingInfo];
       });
     }
@@ -414,18 +414,31 @@ using namespace facebook::react;
   }
 }
 
-- (void)tickPlaybackEnhancements
+- (void)tickSleepTimerCountdown
 {
   if (_sleepTimerMode == OrvexSleepTimerModeCountdown && CACurrentMediaTime() >= _sleepTimerDeadline) {
     _sleepTimerMode = OrvexSleepTimerModeOff;
     _sleepTimerMinutes = 0;
     _sleepTimerDeadline = 0;
+    if (_castActive) {
+      OrvexDLNACastManager *mgr = [OrvexDLNACastManager sharedManager];
+      if (mgr.state == OrvexDLNACastStatePlaying) {
+        [mgr pause];
+      }
+      [self showGestureFeedback:@"定时关闭已暂停" persistent:NO];
+      return;
+    }
     if (_player != nil && _player.isPlaying) {
       [_player pause];
     }
     [self updateNowPlayingInfo];
     [self showGestureFeedback:@"定时关闭已暂停" persistent:NO];
   }
+}
+
+- (void)tickPlaybackEnhancements
+{
+  [self tickSleepTimerCountdown];
   [self updateSkipIntroButtonState];
   if (_player != nil && _player.media != nil && _player.isPlaying &&
       CACurrentMediaTime() - _lastNowPlayingUpdateAt >= 2.0) {

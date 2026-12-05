@@ -50,17 +50,35 @@ export class SubtitleDirectoryController {
           const lease = await folderAccess.acquire(media.folderGrant!); handle = lease.handle;
           if (!current()) return null;
           if (root.identity && lease.identity && root.identity !== lease.identity) return errorResult('目录身份已变化，请在媒体库重新扫描该文件夹，或从文件手动导入字幕');
-          const entries = await folderAccess.list(handle, parent);
+          const videoName = media.folderPath!.split('/').at(-1) ?? '';
+          const nativeSubtitles = typeof folderAccess.listSubtitles === 'function'
+            ? await folderAccess.listSubtitles(handle, parent, videoName, 1000)
+            : null;
           if (!current()) return null;
-          const videoRows = entries.filter(entry => entry.name === media.folderPath!.split('/').at(-1) && !entry.directory && !entry.error);
+          let videoRows: Array<{name: string; canonicalIdentity?: string}>;
+          let supported: Array<{name: string}>;
+          let truncated: boolean;
+          let hasEntryError: boolean;
+          if (nativeSubtitles) {
+            videoRows = nativeSubtitles.videoRows;
+            supported = nativeSubtitles.candidates;
+            truncated = nativeSubtitles.truncated;
+            hasEntryError = nativeSubtitles.hasError;
+          } else {
+            const entries = await folderAccess.list(handle, parent);
+            if (!current()) return null;
+            videoRows = entries.filter(entry => entry.name === videoName && !entry.directory && !entry.error);
+            const allSupported = entries.filter(entry => !entry.directory && !entry.error && /\.(srt|ass|ssa|vtt)$/i.test(entry.name));
+            truncated = allSupported.length > 1000;
+            supported = allSupported.slice(0, 1000);
+            hasEntryError = entries.some(entry => entry.error);
+          }
           if (videoRows.length !== 1 || (media.fileIdentity && videoRows[0].canonicalIdentity !== media.fileIdentity)) {
             return errorResult('当前视频的目录位置或身份已变化，请手动导入字幕');
           }
-          const supported = entries.filter(entry => !entry.directory && !entry.error && /\.(srt|ass|ssa|vtt)$/i.test(entry.name));
-          const truncated = supported.length > 1000;
           const duplicateNames = new Set(supported.map(entry => entry.name)).size !== supported.length;
-          const complete = !truncated && !duplicateNames && !entries.some(entry => entry.error);
-          const candidates = supported.slice(0, 1000).map(entry => ({id: entry.name, name: entry.name, rootId: media.folderRootId!, relativePath: parent ? `${parent}/${entry.name}` : entry.name}));
+          const complete = !truncated && !duplicateNames && !hasEntryError;
+          const candidates = supported.map(entry => ({id: entry.name, name: entry.name, rootId: media.folderRootId!, relativePath: parent ? `${parent}/${entry.name}` : entry.name}));
           const result = analyzeSubtitleDirectory({videoName: media.name, videoPath: media.folderPath!, authorizedRootId: media.folderRootId!,
             candidates, confirmedWorkId: knownWork(context), scanComplete: complete, ...options});
           return {token, items: result.candidates, automaticId: result.autoCandidateId,

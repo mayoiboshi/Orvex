@@ -121,6 +121,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   const completedSessionRef = useRef<string | null>(null);
   const observedPlayingRef = useRef<boolean | null>(null);
   const lastPersistAtRef = useRef(0);
+  const lastPausedCheckpointKeyRef = useRef<string | null>(null);
   const appForegroundRef = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const sequenceRef = useRef(0);
   const miniTransportSequenceRef = useRef(0);
@@ -154,6 +155,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
       const queued = queuedEventsRef.current.splice(0);
       queued.forEach(event => handlePlaybackEventRef.current(event));
     },
+    onHistoryCleared: () => { latestFrameRef.current = null; setMiniPlaybackFrame(null); },
   });
 
   const metadata = useMetadataCatalog(
@@ -167,6 +169,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   const [selectedRemoteServerId, setSelectedRemoteServerId] = useState<string | null>(null);
   const [selectedRemoteItem, setSelectedRemoteItem] = useState<RemoteMediaItem | null>(null);
   const openRemoteServerInLibrary = (serverId: string) => { setSelectedRemoteServerId(serverId); setTab('library'); };
+  const [libraryFolderRequest, setLibraryFolderRequest] = useState<{rootId: string | null; seq: number} | null>(null);
+  const openLibraryWithContext = (ctx?: {folderRootId?: string; onlyUnplayed?: boolean}) => {
+    setSelectedRemoteServerId(null); setOnlyUnplayed(Boolean(ctx?.onlyUnplayed));
+    setLibraryFolderRequest(prev => ({rootId: ctx?.folderRootId ?? null, seq: (prev?.seq ?? 0) + 1})); setTab('library');
+  };
   const [danmakuModalVisible, setDanmakuModalVisible] = useState(false);
   const [exploreSearchRequest, setExploreSearchRequest] = useState<{query: string; seq: number} | null>(null);
   const syncDownloadedRef = useRef(catalog.syncManagedDownloadsFolder);
@@ -269,6 +276,10 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
     mediaServers.syncPlaybackEvent(event);
 
     const ended = event.type === 'ended';
+    const pauseKey = event.type === 'paused' ? `${event.sessionId}:${event.mediaId}:${event.positionMs}:${event.durationMs}` : null;
+    if (pauseKey && lastPausedCheckpointKeyRef.current === pauseKey) return;
+    if (event.type === 'paused') lastPausedCheckpointKeyRef.current = pauseKey;
+    else if (event.type === 'progress' || ended) lastPausedCheckpointKeyRef.current = null;
     const isRemote = isRemotePlaybackMedia(playbackRequest?.media) ||
       event.mediaId?.startsWith('emby:') || event.mediaId?.startsWith('jellyfin:');
     const now = Date.now();
@@ -512,11 +523,10 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   }
 
   async function playDownloadedTask(task: DownloadTaskSnapshot) {
-    const item = await catalog.syncManagedDownloadsFolder(task.savePath);
-    if (item) {
-      openPlayer(item, undefined, undefined, undefined, false, item.folderRootId ? 'folder-directory' : undefined);
-      return;
-    }
+    const doneVideo = task.files.find(f => f.isVideo && f.progress >= 0.999);
+    const hintPath = doneVideo?.path ? `${task.savePath.replace(/\/$/, '')}/${doneVideo.path.replace(/^\//, '')}` : task.savePath;
+    const item = await catalog.syncManagedDownloadsFolder(hintPath);
+    if (item) { openPlayer(item, undefined, undefined, undefined, false, item.folderRootId ? 'folder-directory' : undefined); return; }
     Alert.alert('未找到可播放视频', '已刷新下载目录，请确认任务包含有效视频文件后从媒体库播放。');
   }
 
@@ -720,7 +730,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   recentCardWidth={recentCardWidth}
                   recentGridGap={recentGridLayout.gap}
                   onOpenPlayer={() => {catalog.pickVideoReference();}}
-                  onOpenLibrary={() => setTab('library')}
+                  onOpenLibrary={openLibraryWithContext}
                   onOpenHistory={() => setTab('history')}
                   history={catalog.library.history}
                   media={catalog.availableLibraryMedia}
@@ -799,6 +809,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   libraryReady={catalog.libraryReady}
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   metadataRecords={metadata.metadataSnapshot.state.records}
+                  folderContextRequest={libraryFolderRequest}
                 />
               ) : tab === 'explore' ? (
                 <ExploreDownloadsTabHost
@@ -808,6 +819,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   accent={accent}
                   wide={wide}
                   initialSearchRequest={exploreSearchRequest}
+                  onConsumeSearchRequest={() => setExploreSearchRequest(null)}
                   onPlayDownloadedTask={task => {playDownloadedTask(task).catch(() => undefined);}}
                 />
               ) : tab === 'history' ? (
@@ -818,10 +830,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   accent={accent}
                   width={width}
                   wide={wide}
-                  onOpenLibrary={() => setTab('library')}
+                  onOpenLibrary={openLibraryWithContext}
                   media={catalog.libraryMediaWithFolderGrants}
                   history={catalog.library.history}
                   onPlayMedia={(item, positionMs) => openPlayer(item, positionMs)}
+                  onRemoveHistoryItem={mediaId => catalog.applyHistoryMutation(prev => ({...prev, history: prev.history.filter(row => row.mediaId !== mediaId)}))}
                   libraryReady={catalog.libraryReady}
                 />
               ) : (
@@ -917,7 +930,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   pageInset={pageInset}
                   history={catalog.library.history}
                   folderRoots={catalog.folderIndex.roots}
-                  onPlayMedia={(item, queue) => openPlayer(item, undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
+                  onPlayMedia={(item, queue, explicitPosMs) => openPlayer(item, prefs.reopenBehavior === 'restart' ? explicitPosMs : undefined, queue, queue?.findIndex(row => row.id === item.id), false, queue ? 'collection' : undefined)}
                   onOpenMetadata={items => metadata.openMetadata(items)}
                   onOpenProviderSettings={() => metadata.setProviderModalVisible(true)}
                   onSearchResources={title => {

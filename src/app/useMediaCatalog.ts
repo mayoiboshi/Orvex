@@ -1,5 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Alert} from 'react-native';
+
+const PENDING_FOLDER_DELETE_KEY = 'orvex_pending_folder_delete_root_id_v1';
 
 import {CatalogResetRecoveryError, loadCatalogRecords, resetCatalogRecords} from '../media/catalogReset';
 import {downloadBridge} from '../downloads/downloadBridge';
@@ -40,6 +43,7 @@ export type MediaCatalogCallbacks = {
   onCatalogResetStart: () => void;
   onClearQueuedEvents: () => void;
   onReplayQueuedEvents: () => void;
+  onHistoryCleared?: () => void;
 };
 
 export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
@@ -71,6 +75,8 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   const libraryReadyRef = useRef(false);
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingHistoryOpsRef = useRef<Array<(prev: LibraryStateV1) => LibraryStateV1>>([]);
+  const pendingManagedSyncPathsRef = useRef<string[]>([]);
+  const folderScanQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const catalogEpochRef = useRef(0);
   const catalogResetLock = useRef(false);
   const catalogResetRunning = useRef(false);
@@ -172,13 +178,19 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   const verifyCandidateRef = useRef(verifyCandidate);
   verifyCandidateRef.current = verifyCandidate;
 
-  async function publishCatalog(next: LibraryStateV1, epoch: number) {
+  async function publishCatalog(next: LibraryStateV1, epoch: number, pruneOrphanHistory = false) {
     if (epoch !== catalogEpochRef.current || catalogResetLock.current) return false;
     catalogPublishing.current = true;
     try {
       await persistQueueRef.current;
       if (epoch !== catalogEpochRef.current || catalogResetLock.current) return false;
-      const snapshot = {...next, history: libraryRef.current.history};
+      const survivingIds = pruneOrphanHistory ? new Set(next.media.map(item => item.id)) : null;
+      const snapshot = {
+        ...next,
+        history: survivingIds
+          ? libraryRef.current.history.filter(row => survivingIds.has(row.mediaId))
+          : libraryRef.current.history,
+      };
       await saveLibrary(snapshot);
       if (epoch !== catalogEpochRef.current || catalogResetLock.current) return false;
       libraryRef.current = snapshot; setLibrary(snapshot);
@@ -257,14 +269,31 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
             if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
           }
         }
+        let hydratedSnapshot = snapshot;
+        const pendingDeleteRootId = await AsyncStorage.getItem(PENDING_FOLDER_DELETE_KEY).catch(() => null);
+        if (pendingDeleteRootId) {
+          if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
+          const cleanedFolderSnapshot: FolderLibraryV1 = {
+            schemaVersion: 1,
+            roots: hydratedFolderSnapshot.roots.filter(item => item.id !== pendingDeleteRootId),
+            entries: hydratedFolderSnapshot.entries.filter(item => item.rootId !== pendingDeleteRootId),
+          };
+          if (cleanedFolderSnapshot.roots.length !== hydratedFolderSnapshot.roots.length ||
+              cleanedFolderSnapshot.entries.length !== hydratedFolderSnapshot.entries.length) {
+            await saveFolderLibrary(cleanedFolderSnapshot);
+            hydratedFolderSnapshot = cleanedFolderSnapshot;
+          }
+          hydratedSnapshot = pruneRemovedFolderEntries(hydratedSnapshot, pendingDeleteRootId, new Set());
+          await AsyncStorage.removeItem(PENDING_FOLDER_DELETE_KEY).catch(() => undefined);
+        }
         referenceGrantsRef.current = grants; setReferenceGrants(grants);
         folderIndexRef.current = hydratedFolderSnapshot;
         setFolderIndex(hydratedFolderSnapshot);
-        libraryRef.current = snapshot;
+        libraryRef.current = hydratedSnapshot;
         const batchInputs: FolderMediaInput[] = [];
         for (const entry of hydratedFolderSnapshot.entries) {
           if (entry.directory) continue;
-          const verifiedMatchMediaId = resolveFolderMediaId(snapshot, entry.rootId, entry.id)
+          const verifiedMatchMediaId = resolveFolderMediaId(hydratedSnapshot, entry.rootId, entry.id)
             ? undefined
             : await verifyCandidateRef.current(folderCanonicalHint(entry));
           if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
@@ -279,13 +308,17 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
             verifiedMatchMediaId,
           });
         }
-        const merged = reconcileFolderMediaBatch(snapshot, batchInputs).state;
+        const merged = reconcileFolderMediaBatch(hydratedSnapshot, batchInputs).state;
         libraryRef.current = merged;
         setLibrary(merged);
         if (JSON.stringify(merged) !== JSON.stringify(snapshot)) persistSnapshot(merged);
         libraryReadyRef.current = true;
         setLibraryReady(true);
         callbacksRef.current.onReplayQueuedEvents();
+        const queuedSyncs = pendingManagedSyncPathsRef.current.splice(0);
+        for (const syncHint of queuedSyncs) {
+          syncManagedDownloadsFolderRef.current(syncHint || undefined).catch(() => undefined);
+        }
       })
       .catch(error => {
         if (!active || loadEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
@@ -302,7 +335,11 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   }, []);
 
   async function syncManagedDownloadsFolder(targetPathHint?: string) {
-    if (catalogResetLock.current || !libraryReadyRef.current || !downloadBridge.isSupported()) return undefined;
+    if (catalogResetLock.current || !downloadBridge.isSupported()) return undefined;
+    if (!libraryReadyRef.current) {
+      pendingManagedSyncPathsRef.current.push(targetPathHint ?? '');
+      return undefined;
+    }
     const managed = await downloadBridge.ensureManagedDownloadsBookmark().catch(() => null);
     if (!managed) return undefined;
 
@@ -371,18 +408,23 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     }
 
     if (!targetRoot) return undefined;
-    await scanFolderRoot(targetRoot, false);
+    await enqueueFolderScan(() => scanFolderRoot(targetRoot!, false));
 
     if (!targetPathHint) return undefined;
+    const managedMarker = '/OrvexDownloads/';
+    const markerIdx = targetPathHint.indexOf(managedMarker);
+    const relativeHint = markerIdx >= 0 ? targetPathHint.slice(markerIdx + managedMarker.length) : '';
     const baseName = targetPathHint.split('/').filter(Boolean).pop() ?? '';
-    if (!baseName) return undefined;
+    if (!baseName && !relativeHint) return undefined;
 
     const latestRoot = folderIndexRef.current.roots.find(row => row.id === targetRoot!.id) ?? targetRoot;
     const candidates = libraryRef.current.media
       .filter(item =>
         item.folderRootId === latestRoot.id &&
         item.folderPath &&
-        (item.folderPath === baseName || item.folderPath.startsWith(`${baseName}/`)),
+        (relativeHint
+          ? (item.folderPath === relativeHint || item.folderPath.startsWith(`${relativeHint}/`))
+          : (item.folderPath === baseName || item.folderPath.startsWith(`${baseName}/`))),
       )
       .sort((a, b) => naturalCompare(a.folderPath ?? a.name, b.folderPath ?? b.name));
     const chosen = candidates[0];
@@ -390,6 +432,9 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
       ? attachReferenceAccess(chosen, libraryRef.current, folderIndexRef.current, referenceGrantsRef.current)
       : undefined;
   }
+
+  const syncManagedDownloadsFolderRef = useRef(syncManagedDownloadsFolder);
+  syncManagedDownloadsFolderRef.current = syncManagedDownloadsFolder;
 
   async function pickVideoReference() {
     if (referencePickerBusy.current || catalogResetLock.current || !libraryReadyRef.current) return;
@@ -404,7 +449,17 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
       if (!selected || !isCurrent()) return;
       const imported = await serializeCatalog(async () => {
         if (!isCurrent()) return undefined;
-        const verifiedMatchMediaId = await verifyCandidate(selected.canonicalIdentity);
+        let verifiedMatchMediaId = await verifyCandidate(selected.canonicalIdentity);
+        if (!verifiedMatchMediaId && selected.canonicalIdentity) {
+          const candidates = canonicalCandidates(libraryRef.current, selected.canonicalIdentity);
+          if (candidates.length === 1) {
+            const candidateId = candidates[0];
+            const hasMatchingRefSource = (libraryRef.current.catalogSources ?? []).some(
+              source => source.kind === 'reference' && source.mediaId === candidateId && source.canonicalIdentity === selected.canonicalIdentity,
+            );
+            if (hasMatchingRefSource) verifiedMatchMediaId = candidateId;
+          }
+        }
         if (!isCurrent()) return undefined;
         const existing = verifiedMatchMediaId ? libraryRef.current.catalogSources?.find(source =>
           source.kind === 'reference' && source.mediaId === verifiedMatchMediaId && source.canonicalIdentity === selected.canonicalIdentity) : undefined;
@@ -431,6 +486,12 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     } finally {
       referencePickerBusy.current = false;
     }
+  }
+
+  function enqueueFolderScan<T>(task: () => Promise<T>): Promise<T> {
+    const queued = folderScanQueueRef.current.catch(() => undefined).then(task);
+    folderScanQueueRef.current = queued;
+    return queued;
   }
 
   async function scanFolderRoot(root: FolderRootV1, showImportToast = false) {
@@ -557,15 +618,37 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   }
 
   async function addFolderRoot() {
-    if (catalogResetLock.current) return;
+    if (catalogResetLock.current || !libraryReadyRef.current) return;
     const operationEpoch = catalogEpochRef.current;
     try {
       const selected = await folderAccess.pick();
       if (!selected || operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return;
       const duplicate = findExistingFolderRoot(folderIndexRef.current.roots, selected);
       if (duplicate) {
-        setFolderIssue(`“${duplicate.name}” 已在文件夹媒体库中，将重新扫描现有授权。`);
-        await scanFolderRoot(duplicate, true);
+        const refreshedDuplicate = await serializeCatalog(async () => {
+          if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current) return undefined;
+          const current = folderIndexRef.current.roots.find(row => row.id === duplicate.id);
+          if (!current) return undefined;
+          const nextRoot: FolderRootV1 = {
+            ...current,
+            name: selected.name,
+            grant: selected.grant,
+            ...(selected.identity ? {identity: selected.identity} : {}),
+            issue: undefined,
+          };
+          const nextIndex = {
+            ...folderIndexRef.current,
+            roots: folderIndexRef.current.roots.map(row => (row.id === duplicate.id ? nextRoot : row)),
+          };
+          await saveFolderLibrary(nextIndex);
+          folderIndexRef.current = nextIndex;
+          setFolderIndex(nextIndex);
+          return nextRoot;
+        });
+        if (refreshedDuplicate && operationEpoch === catalogEpochRef.current && !catalogResetLock.current) {
+          setFolderIssue(`“${refreshedDuplicate.name}” 已在文件夹媒体库中，已更新授权并重新扫描。`);
+          await enqueueFolderScan(() => scanFolderRoot(refreshedDuplicate, true));
+        }
         return;
       }
       const root: FolderRootV1 = {
@@ -585,7 +668,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
         return root;
       });
       if (persistedRoot && operationEpoch === catalogEpochRef.current && !catalogResetLock.current) {
-        await scanFolderRoot(persistedRoot, true);
+        await enqueueFolderScan(() => scanFolderRoot(persistedRoot, true));
       }
     } catch (error) {
       setFolderIssue(error instanceof Error ? error.message : '无法添加文件夹');
@@ -593,7 +676,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   }
 
   async function reauthorizeFolderRoot(root: FolderRootV1) {
-    if (catalogResetLock.current) return;
+    if (catalogResetLock.current || !libraryReadyRef.current) return;
     const operationEpoch = catalogEpochRef.current;
     try {
       const selected = await folderAccess.pick();
@@ -653,12 +736,13 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
   }
 
   async function removeFolderRoot(root: FolderRootV1) {
-    if (catalogResetLock.current || folderBusy) return;
+    if (catalogResetLock.current || !libraryReadyRef.current || folderBusy) return;
     const operation = ++folderOperationRef.current;
     const operationEpoch = catalogEpochRef.current;
     setFolderBusy(true);
     setFolderIssue('');
     try {
+      await AsyncStorage.setItem(PENDING_FOLDER_DELETE_KEY, root.id).catch(() => undefined);
       await revokeSubtitleDirectoryRootTrust(root.id);
       await serializeCatalog(async () => {
         if (operationEpoch !== catalogEpochRef.current || catalogResetLock.current || folderOperationRef.current !== operation) return;
@@ -673,7 +757,8 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
         setFolderIndex(nextIndex);
         callbacksRef.current.onActiveFolderRemoved(root.id);
         const nextLibrary = pruneRemovedFolderEntries(libraryRef.current, root.id, new Set());
-        await publishCatalog(nextLibrary, operationEpoch);
+        await publishCatalog(nextLibrary, operationEpoch, true);
+        await AsyncStorage.removeItem(PENDING_FOLDER_DELETE_KEY).catch(() => undefined);
       });
     } catch (error) {
       if (folderOperationRef.current === operation) {
@@ -713,7 +798,7 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
     const confirmedEpoch = catalogEpochRef.current;
     Alert.alert(
       '清空媒体记录（保留视频）？',
-      '不创建备份。将清空媒体库列表、单文件引用授权、文件夹来源与恢复副本、目录字幕确认及播放历史（并同步移除对应作品的本地 Bangumi 匹配记录，查询缓存与其余设置保留），不可撤销。Orvex 内已导入的视频及原始视频均不会删除。重新添加可能产生新记录，旧播放进度不会自动匹配。',
+      '不创建备份。将清空媒体库列表、单文件引用授权、文件夹来源与恢复副本、目录字幕确认及播放历史（已手动确认/忽略的 Bangumi 匹配记录、查询缓存与其余设置保留），不可撤销。Orvex 内已导入的视频及原始视频均不会删除。重新添加可能产生新记录，旧播放进度不会自动匹配。',
       [{text: '取消', style: 'cancel'}, {text: '清空记录', style: 'destructive', onPress: () => {if (confirmedEpoch === catalogEpochRef.current) {clearCatalogRecords();}}}],
     );
   }
@@ -725,7 +810,14 @@ export function useMediaCatalog(callbacks: MediaCatalogCallbacks) {
       '将移除播放历史列表与各视频已记录的观看进度，已导入的视频文件、文件夹与 Bangumi 资料均保留。',
       [
         {text: '取消', style: 'cancel'},
-        {text: '清空', style: 'destructive', onPress: () => applyHistoryMutation(prev => ({...prev, history: []}))},
+        {
+          text: '清空',
+          style: 'destructive',
+          onPress: () => {
+            applyHistoryMutation(prev => ({...prev, history: []}));
+            callbacksRef.current.onHistoryCleared?.();
+          },
+        },
       ],
     );
   }

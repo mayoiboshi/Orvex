@@ -172,3 +172,65 @@ static NSDictionary *OrvexSubtitleMemoryStoreFile(NSString *key, NSURL *source,
     return record;
   }
 }
+
+static NSInteger OrvexSubtitleMemoryClearRoute(NSString *route) {
+  if (![route isKindOfClass:NSString.class] || !route.length) return 0;
+  @synchronized(OrvexSubtitleMemoryLock()) {
+    NSURL *root = OrvexSubtitleMemoryRoot(NO, nil);
+    if (!root) return 0;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSArray<NSURL *> *entries = [fm contentsOfDirectoryAtURL:root
+                                  includingPropertiesForKeys:@[NSURLIsRegularFileKey]
+                                                     options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                       error:nil];
+    NSInteger cleared = 0;
+    for (NSURL *entry in entries ?: @[]) {
+      if (![entry.pathExtension.lowercaseString isEqualToString:@"plist"]) continue;
+      if (!OrvexSubtitleMemoryRegularFile(entry, 64 * 1024)) continue;
+      NSData *data = [NSData dataWithContentsOfURL:entry];
+      NSDictionary *record = data ? [NSPropertyListSerialization propertyListWithData:data
+          options:NSPropertyListImmutable format:nil error:nil] : nil;
+      if (!OrvexSubtitleMemoryRecordValid(record)) continue;
+      if ([record[@"kind"] isEqual:@"file"] && [record[@"route"] isEqual:route]) {
+        NSURL *copyURL = OrvexSubtitleMemoryFileURL(record);
+        if (copyURL) [fm removeItemAtURL:copyURL error:nil];
+        if ([fm removeItemAtURL:entry error:nil]) cleared++;
+      }
+    }
+    return cleared;
+  }
+}
+
+static NSDictionary<NSString *, NSNumber *> *OrvexSubtitleMemoryRouteStats(NSString *route) {
+  if (![route isKindOfClass:NSString.class] || !route.length) return @{@"count":@0, @"bytes":@0};
+  @synchronized(OrvexSubtitleMemoryLock()) {
+    NSURL *root = OrvexSubtitleMemoryRoot(NO, nil);
+    if (!root) return @{@"count":@0, @"bytes":@0};
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSArray<NSURL *> *entries = [fm contentsOfDirectoryAtURL:root
+                                  includingPropertiesForKeys:@[NSURLIsRegularFileKey]
+                                                     options:NSDirectoryEnumerationSkipsHiddenFiles
+                                                       error:nil];
+    NSInteger count = 0;
+    unsigned long long totalBytes = 0;
+    for (NSURL *entry in entries ?: @[]) {
+      if (![entry.pathExtension.lowercaseString isEqualToString:@"plist"]) continue;
+      if (!OrvexSubtitleMemoryRegularFile(entry, 64 * 1024)) continue;
+      NSData *data = [NSData dataWithContentsOfURL:entry];
+      NSDictionary *record = data ? [NSPropertyListSerialization propertyListWithData:data
+          options:NSPropertyListImmutable format:nil error:nil] : nil;
+      if (!OrvexSubtitleMemoryRecordValid(record)) continue;
+      if ([record[@"kind"] isEqual:@"file"] && [record[@"route"] isEqual:route]) {
+        count++;
+        NSURL *copyURL = OrvexSubtitleMemoryFileURL(record);
+        if (copyURL) {
+          NSDictionary *attrs = [fm attributesOfItemAtPath:copyURL.path error:nil];
+          totalBytes += [attrs[NSFileSize] unsignedLongLongValue];
+        }
+        NSDictionary *metaAttrs = [fm attributesOfItemAtPath:entry.path error:nil];
+        totalBytes += [metaAttrs[NSFileSize] unsignedLongLongValue];
+      }
+    }
+    return @{@"count":@(count), @"bytes":@(totalBytes)};
+  }
+}

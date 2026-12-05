@@ -345,8 +345,15 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
       chev.userInteractionEnabled = NO;
       [row addSubview:chev];
 
+      NSUInteger rowGen = _viewGeneration;
+      NSString *rowSession = [_sessionId copy];
       [row addAction:[UIAction actionWithHandler:^(__kindof UIAction * __unused a) {
         RCTOrvexVLCPlayer *owner = weakSelf;
+        if (!owner || owner->_viewGeneration != rowGen ||
+            (rowSession != nil && ![rowSession isEqualToString:owner->_sessionId]) ||
+            owner->_player.media == nil) {
+          return;
+        }
         [owner startCastingToDevice:dev];
         [owner closeControlPopover];
       }] forControlEvents:UIControlEventTouchUpInside];
@@ -395,16 +402,25 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
     tf.clearButtonMode = UITextFieldViewModeWhileEditing;
   }];
   __weak RCTOrvexVLCPlayer *weakSelf = self;
+  NSUInteger probeGen = _viewGeneration;
+  NSString *probeSession = [_sessionId copy];
   [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
   [alert addAction:[UIAlertAction actionWithTitle:@"探测并连接" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *act) {
     NSString *input = alert.textFields.firstObject.text ?: @"";
     RCTOrvexVLCPlayer *owner = weakSelf;
-    if (!owner || input.length == 0) return;
+    if (!owner || input.length == 0 || owner->_viewGeneration != probeGen ||
+        (probeSession != nil && ![probeSession isEqualToString:owner->_sessionId])) {
+      return;
+    }
     [owner showGestureFeedback:@"正在探测电视端口…" persistent:NO];
     [[OrvexDLNACastManager sharedManager] probeManualHost:input completion:^(OrvexDLNADevice *device, NSString *err) {
       dispatch_block_t handleResult = ^{
         RCTOrvexVLCPlayer *inner = weakSelf;
-        if (!inner) return;
+        if (!inner || inner->_viewGeneration != probeGen ||
+            (probeSession != nil && ![probeSession isEqualToString:inner->_sessionId]) ||
+            inner->_player.media == nil) {
+          return;
+        }
         if (device) {
           [inner showGestureFeedback:[NSString stringWithFormat:@"已连接 %@", device.friendlyName] persistent:NO];
           [inner startCastingToDevice:device];
@@ -469,7 +485,10 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   if (!device || _player == nil || _player.media == nil) return;
 
   NSInteger startPosMs = MAX(0, _player.time.intValue);
-  if (_naturalEndReached && _endedReplayPositionMs > 0) {
+  if (_castActive) {
+    NSInteger remoteMs = (NSInteger)llround([OrvexDLNACastManager sharedManager].positionSec * 1000.0);
+    startPosMs = MAX(0, MAX(_castLastRemotePositionMs, remoteMs));
+  } else if (_naturalEndReached && _endedReplayPositionMs > 0) {
     startPosMs = _endedReplayPositionMs;
   }
 
@@ -484,12 +503,22 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   if (_player.isPlaying) {
     [_player pause];
   }
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  if ([_videoView isKindOfClass:OrvexNativePiPDrawable.class]) {
+    OrvexNativePiPDrawable *pipDrawable = (OrvexNativePiPDrawable *)_videoView;
+    pipDrawable.castActive = YES;
+    if (pipDrawable.pipActive) {
+      [pipDrawable endNativePictureInPicture];
+    }
+  }
+#endif
   [self cancelActiveGestureRestoringRate:YES];
   [self restoreBrightness];
 
   _castActive = YES;
   _castLastRemotePositionMs = startPosMs;
-  _castLastRemoteDurationMs = MAX(0, _player.media.length.intValue);
+  _castLastRemoteDurationMs = MAX(_castLastRemoteDurationMs, MAX(0, _player.media.length.intValue));
+  _castLastEmittedState = (NSInteger)[OrvexDLNACastManager sharedManager].state;
   [self updateCastUIState];
   [self updateDanmakuVisibilityAndChrome];
   [self updateStatsHUDVisibilityAndTimer];
@@ -615,14 +644,31 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   BOOL wasActive = _castActive;
   _castActive = NO;
   _castActiveSubtitleURL = nil;
+#if ORVEX_NATIVE_PIP_DRAWABLE
+  if ([_videoView isKindOfClass:OrvexNativePiPDrawable.class]) {
+    ((OrvexNativePiPDrawable *)_videoView).castActive = NO;
+  }
+#endif
   [self updateCastUIState];
 
   [[OrvexDLNACastManager sharedManager] stopCastingSendingRemoteStop:YES completion:nil];
 
   if (wasActive && _player != nil && _player.media != nil) {
     NSInteger durMs = _player.media.length.intValue;
-    if (resumeMs > 1000 && _player.isSeekable && (durMs <= 0 || resumeMs < durMs - 1500)) {
-      _player.time = [VLCTime timeWithInt:(int)resumeMs];
+    if (resumeMs > 1000 && (durMs <= 0 || resumeMs < durMs - 1500)) {
+      if (_player.isSeekable && durMs > 0) {
+        _player.time = [VLCTime timeWithInt:(int)resumeMs];
+      }
+      _startPositionMs = (int)resumeMs;
+      _startPositionApplied = NO;
+      _resumeRestoreFailed = NO;
+      _resumeSeekAttempts = 0;
+      _resumeTargetMs = 0;
+      _resumeManualAwaitingTime = NO;
+      _resumeManualSubmittedAt = 0;
+      _resumeRestoreStartedAt = CACurrentMediaTime();
+      _resumeLastAttemptAt = 0;
+      _resumePausedAt = 0;
     }
     if (resumeLocal && !_naturalEndReached) {
       [_player play];
@@ -702,8 +748,11 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
   [self updatePlaybackIcon];
 
   NSTimeInterval now = CACurrentMediaTime();
-  if (now - _castLastEventEmitAt >= 0.9) {
+  NSInteger curState = (NSInteger)mgr.state;
+  BOOL stateChanged = (curState != _castLastEmittedState);
+  if (stateChanged || now - _castLastEventEmitAt >= 0.9) {
     _castLastEventEmitAt = now;
+    _castLastEmittedState = curState;
     NSString *evtType = mgr.state == OrvexDLNACastStatePlaying ? @"progress" : @"paused";
     [self emitCastPlaybackEvent:evtType positionMs:posMs durationMs:durMs];
   }

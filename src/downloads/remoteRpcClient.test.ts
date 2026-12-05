@@ -136,4 +136,74 @@ describe('remoteBackendStore & remoteRpcClient', () => {
     const entries = await listOpenListDirectory(openlist, '/Anime', olFetch);
     expect(entries).toEqual([{name: '01.mkv', path: '/Anime/01.mkv', isDir: false, size: 12345}]);
   });
+
+  it('rejects OpenList password auth failure without falling back to raw password and lists/controls OpenList tasks', async () => {
+    const pwBackend: RemoteBackendConfig = {
+      id: 'ol-pw',
+      name: 'CloudPW',
+      kind: 'openlist',
+      baseUrl: 'https://ol.example.com',
+      username: 'admin',
+      secret: 'raw-password',
+      enabled: true,
+    };
+    const seenAuths: Array<string | undefined> = [];
+    const badLoginFetch = jest.fn(async (url: string, init?: RequestInit) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      seenAuths.push(headers.Authorization);
+      if (url.endsWith('/api/auth/login')) {
+        return {ok: true, status: 200, json: async () => ({code: 400, message: 'password wrong'})} as Response;
+      }
+      return {ok: true, status: 200, json: async () => ({code: 200})} as Response;
+    }) as unknown as typeof fetch;
+
+    await expect(testRemoteBackendConnection(pwBackend, badLoginFetch)).rejects.toThrow('password wrong');
+    expect(seenAuths).not.toContain('raw-password');
+
+    const tokenBackend: RemoteBackendConfig = {
+      id: 'ol-tok',
+      name: 'CloudTok',
+      kind: 'openlist',
+      baseUrl: 'https://ol.example.com',
+      secret: 'perm-tok',
+      enabled: true,
+    };
+    const queueFetch = jest.fn(async (url: string) => {
+      if (url.includes('/api/admin/task/offline_download/undone')) {
+        return {ok: true, status: 200, json: async () => ({code: 200, data: [{tid: 't1', name: 'Ep01.mkv', state: 1, progress: 45}]})} as Response;
+      }
+      if (url.includes('/api/admin/task/offline_download/done')) {
+        return {ok: true, status: 200, json: async () => ({code: 200, data: []})} as Response;
+      }
+      return {ok: true, status: 200, json: async () => ({code: 200})} as Response;
+    }) as unknown as typeof fetch;
+
+    const olTasks = await listRemoteBackendTasks(tokenBackend, queueFetch);
+    expect(olTasks).toHaveLength(1);
+    expect(olTasks[0]).toMatchObject({taskId: 'remote:ol-tok:openlist:t1', state: 'downloading', progress: 0.45});
+    await expect(controlRemoteBackendTask(tokenBackend, 't1', 'remove', true, queueFetch)).rejects.toThrow('OpenList');
+  });
+
+  it('rejects aria2 deleteFiles and falls back to removeDownloadResult for stopped records', async () => {
+    const aria2: RemoteBackendConfig = {
+      id: 'aria2-2',
+      name: 'NAS',
+      kind: 'aria2',
+      baseUrl: 'http://192.168.1.10:6800',
+      enabled: true,
+    };
+    const calls: string[] = [];
+    const mockFetch = jest.fn(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body ?? '{}'));
+      calls.push(payload.method);
+      if (payload.method === 'aria2.forceRemove') {
+        return {ok: true, status: 200, json: async () => ({error: {message: 'GID#1 is not found'}})} as Response;
+      }
+      return {ok: true, status: 200, json: async () => ({result: 'OK'})} as Response;
+    }) as unknown as typeof fetch;
+
+    await expect(controlRemoteBackendTask(aria2, 'gid-1', 'remove', true, mockFetch)).rejects.toThrow('不支持删除磁盘文件');
+    await controlRemoteBackendTask(aria2, 'gid-1', 'remove', false, mockFetch);
+    expect(calls).toEqual(['aria2.forceRemove', 'aria2.removeDownloadResult']);
+  });
 });

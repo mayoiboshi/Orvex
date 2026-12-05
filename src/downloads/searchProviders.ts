@@ -101,6 +101,61 @@ function classifyDownloadUrl(url: string, enclosureType?: string): 'magnet' | 't
   return null;
 }
 
+function readAtomLinks(block: string): {
+  enclosureUrl?: string;
+  enclosureType?: string;
+  enclosureLength?: string;
+  pageUrl?: string;
+} {
+  const linkRe = /<link\s+([^>]*?)\/?>/gi;
+  let m: RegExpExecArray | null;
+  let enclosureUrl: string | undefined;
+  let enclosureType: string | undefined;
+  let enclosureLength: string | undefined;
+  let pageUrl: string | undefined;
+  const pickAttr = (attrs: string, name: string): string | undefined => {
+    const am = attrs.match(new RegExp(`(?:^|\\s)${name}=["']([^"']*)["']`, 'i'));
+    return am ? decodeXmlEntities(am[1]) : undefined;
+  };
+  while ((m = linkRe.exec(block)) !== null) {
+    const attrs = m[1];
+    const href = pickAttr(attrs, 'href');
+    if (!href) continue;
+    const rel = pickAttr(attrs, 'rel')?.toLowerCase();
+    const type = pickAttr(attrs, 'type')?.toLowerCase();
+    const length = pickAttr(attrs, 'length');
+    const isMediaMime = Boolean(
+      type && (type.includes('bittorrent') || type.startsWith('video/') || type.startsWith('application/octet-stream')),
+    );
+    const isMediaUrl = /^magnet:/i.test(href) || /\.torrent(?:$|[?#])/i.test(href);
+    if (rel === 'enclosure' || isMediaMime || isMediaUrl) {
+      if (!enclosureUrl) {
+        enclosureUrl = href;
+        enclosureType = type;
+        enclosureLength = length;
+      }
+    } else if (!pageUrl && /^https?:\/\//i.test(href)) {
+      pageUrl = href;
+    }
+  }
+  return {enclosureUrl, enclosureType, enclosureLength, pageUrl};
+}
+
+export function validateFeedResponseText(
+  text: string,
+  protocol: SearchSourceConfig['protocol'],
+): {ok: true} | {ok: false; error: string} {
+  const trimmed = text.trimStart().toLowerCase();
+  if (!trimmed) return {ok: false, error: '搜索源返回空响应'};
+  if (trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html')) {
+    return {ok: false, error: '搜索源返回了网页或登录页而非订阅数据'};
+  }
+  if (protocol !== 'custom-json' && !/<(?:rss|feed|rdf:rdf)\b/i.test(text)) {
+    return {ok: false, error: '搜索源未返回有效的 RSS / Atom 订阅内容'};
+  }
+  return {ok: true};
+}
+
 export function parseRssOrTorznabXml(xmlText: string, source: SearchSourceConfig): SearchResultItem[] {
   const itemBlocks: string[] = [];
   const itemRe = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
@@ -119,19 +174,20 @@ export function parseRssOrTorznabXml(xmlText: string, source: SearchSourceConfig
     const encUrl = readTagAttr(block, 'enclosure', 'url');
     const encType = readTagAttr(block, 'enclosure', 'type');
     const encLength = readTagAttr(block, 'enclosure', 'length');
-    const linkHref = readTagAttr(block, 'link', 'href');
+    const atomLinks = readAtomLinks(block);
     const linkText = readTagValue(block, ['link', 'guid']);
 
     const magnetCandidate = torznab.magneturl || readTagValue(block, ['nyaa:magnetUrl', 'magnetURI']);
     const rawDownloadUrl =
       (magnetCandidate && /^magnet:/i.test(magnetCandidate) ? magnetCandidate : undefined) ||
       encUrl ||
-      (linkText && (/^magnet:/i.test(linkText) || /\.torrent/i.test(linkText)) ? linkText : undefined) ||
-      linkHref ||
+      atomLinks.enclosureUrl ||
+      (linkText && (/^magnet:/i.test(linkText) || /\.torrent(?:$|[?#])/i.test(linkText)) ? linkText : undefined) ||
       linkText;
     if (!rawDownloadUrl) continue;
 
-    const downloadKind = classifyDownloadUrl(rawDownloadUrl, encType);
+    const effectiveType = encUrl ? encType : atomLinks.enclosureType;
+    const downloadKind = classifyDownloadUrl(rawDownloadUrl, effectiveType);
     if (!downloadKind) continue;
 
     const infoHash =
@@ -142,7 +198,7 @@ export function parseRssOrTorznabXml(xmlText: string, source: SearchSourceConfig
     const sizeBytes =
       parseHumanSizeToBytes(torznab.size) ??
       parseHumanSizeToBytes(readTagValue(block, ['nyaa:size', 'torrent:contentLength'])) ??
-      parseHumanSizeToBytes(encLength);
+      parseHumanSizeToBytes(encLength ?? atomLinks.enclosureLength);
 
     const seedersRaw = torznab.seeders ?? readTagValue(block, ['nyaa:seeders']);
     const leechersRaw = torznab.leechers ?? readTagValue(block, ['nyaa:leechers']);
@@ -154,7 +210,7 @@ export function parseRssOrTorznabXml(xmlText: string, source: SearchSourceConfig
     const publishedAtMs = Number.isFinite(pubTime) ? pubTime : undefined;
     const pageUrl = linkText && /^https?:\/\//i.test(linkText) && linkText !== rawDownloadUrl
       ? linkText
-      : (linkHref && /^https?:\/\//i.test(linkHref) && linkHref !== rawDownloadUrl ? linkHref : undefined);
+      : (atomLinks.pageUrl && atomLinks.pageUrl !== rawDownloadUrl ? atomLinks.pageUrl : undefined);
 
     const meta = extractFansubAndResolution(title);
     results.push({
@@ -312,9 +368,27 @@ export async function searchSingleSource(
         status: {sourceId: source.id, sourceName: source.name, ok: false, count: 0, error: '搜索响应体积过大'},
       };
     }
-    const items = source.protocol === 'custom-json'
-      ? parseCustomJsonResponse(JSON.parse(text), source)
-      : parseRssOrTorznabXml(text, source);
+    const validFeed = validateFeedResponseText(text, source.protocol);
+    if (!validFeed.ok) {
+      return {
+        items: [],
+        status: {sourceId: source.id, sourceName: source.name, ok: false, count: 0, error: validFeed.error},
+      };
+    }
+    let items: SearchResultItem[];
+    if (source.protocol === 'custom-json') {
+      const json = JSON.parse(text);
+      const list = source.jsonConfig ? readDeclarativeJsonPath(json, source.jsonConfig.itemsPath) : undefined;
+      if (!Array.isArray(list)) {
+        return {
+          items: [],
+          status: {sourceId: source.id, sourceName: source.name, ok: false, count: 0, error: 'JSON 搜索源返回格式异常'},
+        };
+      }
+      items = parseCustomJsonResponse(json, source);
+    } else {
+      items = parseRssOrTorznabXml(text, source);
+    }
     return {
       items,
       status: {sourceId: source.id, sourceName: source.name, ok: true, count: items.length},

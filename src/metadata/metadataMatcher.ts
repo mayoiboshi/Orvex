@@ -11,11 +11,29 @@ export type ExactAnimeMatch = {
   eligibleSubjects: AnimeSubject[];
 };
 
+function hashStringPair(value: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    h1 = (Math.imul(h1 + code, 0x01000193) % 0x100000000 + 0x100000000) % 0x100000000;
+    h2 = (Math.imul(h2 + code + index, 0x85ebca6b) % 0x100000000 + 0x100000000) % 0x100000000;
+  }
+  return `${h1.toString(36)}_${h2.toString(36)}`;
+}
+
 /** Stable parsed identity for automatic decisions; ignores codec/group tag churn. */
 export function animeMediaFingerprint(media: ImportedMedia): string {
   const parsed = parseAnimeFilename(media.name);
-  return JSON.stringify([
+  const raw = JSON.stringify([
     normalizedAnimeTitle(parsed.title.trim()),
+    parsed.season ?? 1,
+    parsed.year ?? null,
+    parsed.episode ?? null,
+  ]);
+  if (raw.length <= 160) return raw;
+  return JSON.stringify([
+    `#h:${hashStringPair(raw)}`,
     parsed.season ?? 1,
     parsed.year ?? null,
     parsed.episode ?? null,

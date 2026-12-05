@@ -4,7 +4,23 @@ import {deleteSecret, getSecret, setSecret} from '../settings/secureStore';
 import type {RemoteBackendConfig, RemoteBackendKind} from './downloadTypes';
 
 export const DOWNLOAD_BACKENDS_STORAGE_KEY = '@orvex/download-backends/v1';
+export const DOWNLOAD_DISPATCH_TARGET_STORAGE_KEY = '@orvex/download-dispatch-target/v1';
 let writes: Promise<void> = Promise.resolve();
+
+export async function loadSelectedDispatchTarget(): Promise<string> {
+  try {
+    const raw = await AsyncStorage.getItem(DOWNLOAD_DISPATCH_TARGET_STORAGE_KEY);
+    const trimmed = raw?.trim();
+    return trimmed ? trimmed : 'local';
+  } catch {
+    return 'local';
+  }
+}
+
+export async function saveSelectedDispatchTarget(targetId: string): Promise<void> {
+  const clean = targetId.trim() || 'local';
+  await AsyncStorage.setItem(DOWNLOAD_DISPATCH_TARGET_STORAGE_KEY, clean);
+}
 
 function backendSecretKey(id: string): string {
   return `download.backend.secret.${id}`;

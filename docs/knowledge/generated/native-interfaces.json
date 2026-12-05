@@ -630,7 +630,7 @@
       "module_name": "OrvexSecureStore",
       "macro": "RCT_EXPORT_MODULE",
       "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
-      "line": 624,
+      "line": 719,
       "methods": [
         {
           "name": "pickFolder",
@@ -658,24 +658,29 @@
           "line": 545
         },
         {
-          "name": "releaseFolder",
+          "name": "listSubtitleDirectory",
           "macro": "RCT_EXPORT_METHOD",
           "line": 607
         },
         {
+          "name": "releaseFolder",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 702
+        },
+        {
           "name": "getSecret",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 640
+          "line": 735
         },
         {
           "name": "setSecret",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 669
+          "line": 764
         },
         {
           "name": "deleteSecret",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 716
+          "line": 811
         }
       ],
       "events": [],

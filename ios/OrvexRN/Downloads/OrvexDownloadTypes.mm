@@ -1,4 +1,5 @@
 #import "OrvexDownloadTypes.h"
+#import "OrvexDiskTruthStore.h"
 
 NSNotificationName const OrvexDownloadsDidChangeNotification = @"OrvexDownloadsDidChangeNotification";
 NSNotificationName const OrvexDownloadTaskCompletedNotification = @"OrvexDownloadTaskCompletedNotification";
@@ -216,6 +217,15 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
   return copy;
 }
 
+static NSString *OrvexSanitizedPublicURI(NSString *rawURI)
+{
+  if (rawURI.length == 0) return @"";
+  NSURLComponents *comps = [NSURLComponents componentsWithString:rawURI];
+  if (!comps || comps.queryItems.count == 0) return rawURI;
+  comps.query = nil;
+  return comps.string ?: rawURI;
+}
+
 - (NSDictionary<NSString *, id> *)toDictionary
 {
   NSMutableArray<NSDictionary *> *fileDicts = [NSMutableArray arrayWithCapacity:_files.count];
@@ -228,7 +238,7 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
     @"kind": OrvexDownloadKindString(_kind),
     @"title": _title ?: @"",
     @"sourceURI": _sourceURI ?: @"",
-    @"savePath": _savePath ?: @"",
+    @"savePath": [OrvexDiskTruthStore relativizeManagedPath:_savePath ?: @""],
     @"state": OrvexDownloadStateString(_state),
     @"progress": @(_progress),
     @"totalBytes": @(_totalBytes),
@@ -245,7 +255,7 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
     @"updatedAtMs": @(_updatedAtMs),
   } mutableCopy];
   if (_infoHash.length > 0) dict[@"infoHash"] = _infoHash;
-  if (_partPath.length > 0) dict[@"partPath"] = _partPath;
+  if (_partPath.length > 0) dict[@"partPath"] = [OrvexDiskTruthStore relativizeManagedPath:_partPath];
   if (_errorMessage.length > 0) dict[@"errorMessage"] = _errorMessage;
   if (_etag.length > 0) dict[@"etag"] = _etag;
   if (_activeSegments > 0) dict[@"activeSegments"] = @(_activeSegments);
@@ -253,6 +263,16 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
   if (_completedSegments > 0) dict[@"completedSegments"] = @(_completedSegments);
   if (_headers.count > 0) dict[@"headers"] = _headers;
   if (_extractorHint.count > 0) dict[@"extractorHint"] = _extractorHint;
+  return dict;
+}
+
+- (NSDictionary<NSString *, id> *)toPublicDictionary
+{
+  NSMutableDictionary<NSString *, id> *dict = [[self toDictionary] mutableCopy];
+  dict[@"savePath"] = _savePath ?: @"";
+  if (_partPath.length > 0) dict[@"partPath"] = _partPath;
+  dict[@"sourceURI"] = OrvexSanitizedPublicURI(_sourceURI ?: @"");
+  [dict removeObjectForKey:@"headers"];
   return dict;
 }
 
@@ -268,8 +288,10 @@ BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path)
   task.title = [dict[@"title"] isKindOfClass:NSString.class] ? dict[@"title"] : @"";
   task.sourceURI = [dict[@"sourceURI"] isKindOfClass:NSString.class] ? dict[@"sourceURI"] : @"";
   task.infoHash = [dict[@"infoHash"] isKindOfClass:NSString.class] ? dict[@"infoHash"] : nil;
-  task.savePath = [dict[@"savePath"] isKindOfClass:NSString.class] ? dict[@"savePath"] : @"";
-  task.partPath = [dict[@"partPath"] isKindOfClass:NSString.class] ? dict[@"partPath"] : nil;
+  NSString *rawSave = [dict[@"savePath"] isKindOfClass:NSString.class] ? dict[@"savePath"] : @"";
+  task.savePath = [OrvexDiskTruthStore resolveManagedPath:rawSave];
+  NSString *rawPart = [dict[@"partPath"] isKindOfClass:NSString.class] ? dict[@"partPath"] : nil;
+  task.partPath = rawPart.length > 0 ? [OrvexDiskTruthStore resolveManagedPath:rawPart] : nil;
   task.state = OrvexDownloadStateFromString(dict[@"state"]);
   task.progress = [dict[@"progress"] isKindOfClass:NSNumber.class] ? [dict[@"progress"] doubleValue] : 0.0;
   task.totalBytes = [dict[@"totalBytes"] isKindOfClass:NSNumber.class] ? [dict[@"totalBytes"] longLongValue] : 0;

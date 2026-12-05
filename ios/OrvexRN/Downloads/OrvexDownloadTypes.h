@@ -52,6 +52,7 @@ FOUNDATION_EXPORT BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path
 @property (nonatomic, assign) BOOL isSideFile;
 
 - (NSDictionary<NSString *, id> *)toDictionary;
+- (NSDictionary<NSString *, id> *)toPublicDictionary;
 + (nullable instancetype)fromDictionary:(NSDictionary<NSString *, id> *)dict;
 @end
 
@@ -87,6 +88,7 @@ FOUNDATION_EXPORT BOOL OrvexIsDownloadSideFileFilename(NSString * _Nullable path
 @property (nonatomic, assign) int64_t updatedAtMs;
 
 - (NSDictionary<NSString *, id> *)toDictionary;
+- (NSDictionary<NSString *, id> *)toPublicDictionary;
 + (nullable instancetype)fromDictionary:(NSDictionary<NSString *, id> *)dict;
 @end
 

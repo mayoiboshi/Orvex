@@ -277,6 +277,7 @@
   NSMutableDictionary<NSNumber *, NSDictionary *> *_subtitleTrackFiles;
   BOOL _pendingSubtitleRemember;
   BOOL _pendingSubtitleRestore;
+  BOOL _pendingSubtitleOwnsSourceURL;
   NSURL *_pendingSubtitleFileURL;
   NSArray *_pendingSubtitleBaseline;
   NSString *_pendingSubtitleFileName;
@@ -348,9 +349,15 @@
   BOOL _castActive;
   NSInteger _castLastRemotePositionMs;
   NSInteger _castLastRemoteDurationMs;
+  NSInteger _castLastEmittedState;
   NSTimeInterval _castLastEventEmitAt;
   NSURL *_castCurrentMediaURL;
   NSURL *_castActiveSubtitleURL;
+  NSArray<OrvexDanmakuComment *> *_danmakuRawComments;
+  NSString *_lastEmittedPlaybackType;
+  NSInteger _lastEmittedPlaybackPositionMs;
+  NSInteger _lastEmittedPlaybackDurationMs;
+  BOOL _preservingSleepTimerForOpen;
   OrvexPlaybackStatsHUDView *_statsHUDView;
   NSTimer *_statsHUDTimer;
   OrvexPlaybackPerfGuard *_perfGuard;
@@ -557,6 +564,7 @@
 - (void)jumpToChapterIndex:(NSInteger)chapterIndex fallbackMs:(NSInteger)startMs label:(NSString *)label;
 - (void)applySleepTimerOption:(NSString *)option;
 - (BOOL)consumeSleepTimerAtNaturalEnd;
+- (void)tickSleepTimerCountdown;
 - (NSString *)skipPromptMediaKey;
 - (void)layoutSkipIntroButton;
 - (void)updateSkipIntroButtonState;
@@ -645,6 +653,7 @@
 - (void)restoreRememberedSubtitleIfReady;
 - (void)aiSubtitleStateDidChange:(NSNotification *)notification;
 - (void)startAISubtitleGenerationForRequestId:(NSString *)requestId;
+- (void)startAISubtitleGenerationForRequestId:(NSString *)requestId forceRegenerate:(BOOL)forceRegenerate;
 - (void)attachGeneratedAISubtitleAtURL:(NSURL *)srtURL
                              displayName:(NSString *)displayName
                                 remember:(BOOL)remember

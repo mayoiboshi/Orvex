@@ -44,6 +44,11 @@ export function homeWatchedCaption(positionMs: number, durationMs: number): stri
   return `已观看 ${formatTime(Math.min(positionMs, durationMs))} · 剩余 ${formatTime(Math.max(0, durationMs - positionMs))}`;
 }
 
+export type HomeLibraryLaunchContext = {
+  folderRootId?: string;
+  onlyUnplayed?: boolean;
+};
+
 export type HomePageProps = {
   dark: boolean;
   foreground: string;
@@ -53,7 +58,7 @@ export type HomePageProps = {
   recentCardWidth: number;
   recentGridGap: number;
   onOpenPlayer: () => void;
-  onOpenLibrary: () => void;
+  onOpenLibrary: (context?: HomeLibraryLaunchContext) => void;
   onOpenHistory: () => void;
   history: LibraryStateV1['history'];
   media: ImportedMedia[];
@@ -153,7 +158,7 @@ function HomePageContent({
         <Text style={[styles.bodyText, {color: secondary}]}>{storageIssue}</Text>
       </View> : null}
       <ThumbnailVisibilityViewport style={homeStyles.resumeSection}>
-        <View testID="home-hero" style={[homeStyles.hero, wide && homeStyles.heroWide, {backgroundColor: heroColor}]}>
+        <View testID="home-hero" style={[homeStyles.hero, wide && homeStyles.heroWide, !resumeMedia && homeStyles.heroEmpty, !resumeMedia && wide && homeStyles.heroEmptyWide, {backgroundColor: resumeMedia ? heroColor : surfaceColor}]}>
           {resumeMedia ? (
             <ThumbnailVisibilityItem itemKey={resumeMedia.id} style={StyleSheet.absoluteFill}>
               {thumbnailVisible => <MediaCover media={resumeMedia} dark={dark} compact={false} backdrop showFilename={false} thumbnailVisible={thumbnailVisible} />}
@@ -299,7 +304,7 @@ function HomePageContent({
       ) : null}
 
       {preferences.error ? <View accessibilityRole="alert"><Text style={[styles.bodyText, {color: secondary}]}>{preferences.error}</Text></View> : null}
-      {sections.filter(section => section.module.visible).map(({module, items: recentWorks, total}) => (
+      {model.fileCount > 0 ? sections.filter(section => section.module.visible).map(({module, items: recentWorks, total}) => (
         <View key={module.id} testID={`home-section-${module.id}`}>
           <SectionHeading
             title={module.name}
@@ -308,7 +313,7 @@ function HomePageContent({
             foreground={foreground}
             secondary={secondary}
             accent={accent}
-            onAction={onOpenLibrary}
+            onAction={() => onOpenLibrary(module.kind === 'unwatched' ? {onlyUnplayed: true} : undefined)}
           />
           {module.kind === 'unwatched' ? <Text style={[styles.bodyText, {color: secondary}]}>已添加但未开始</Text> : null}
           {module.kind === 'smart' ? <Text style={[styles.bodyText, {color: secondary}]}>包含符合条件的视频</Text> : null}
@@ -376,7 +381,7 @@ function HomePageContent({
             ))}
           </ThumbnailVisibilityViewport>
         </View>
-      ))}
+      )) : null}
 
       <SectionHeading
         title="媒体来源"
@@ -398,7 +403,7 @@ function HomePageContent({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={issue ? `重新授权文件夹 ${root.name}` : `打开文件夹 ${root.name}`}
-                  onPress={() => (issue && onReauthorizeFolderRoot ? onReauthorizeFolderRoot(root) : onOpenLibrary())}
+                  onPress={() => (issue && onReauthorizeFolderRoot ? onReauthorizeFolderRoot(root) : onOpenLibrary({folderRootId: root.id}))}
                   style={homeStyles.sourceRow}
                 >
                   <GroupedRowIcon symbolName="folder" dark={dark} destructive={issue} />
@@ -430,7 +435,7 @@ function HomePageContent({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="打开本地媒体库"
-            onPress={onOpenLibrary}
+            onPress={() => onOpenLibrary()}
             style={homeStyles.sourceRow}
           >
             <GroupedRowIcon symbolName="rectangle.stack" dark={dark} />
@@ -569,6 +574,13 @@ function HomePageContent({
           </>
         ) : null}
       </GroupedListV2>
+      {model.fileCount > 0 ? null : (
+        <View style={homeStyles.collapsedSections}>
+          {sections.filter(section => section.module.visible).map(({module}) => (
+            <View key={module.id} testID={`home-section-${module.id}`} />
+          ))}
+        </View>
+      )}
       <HomeCustomizationSheet visible={customizeVisible} onClose={onCloseCustomize} modules={preferences.modules} loaded={preferences.loaded} error={preferences.error}
         onSave={preferences.update} onRetry={preferences.retry} media={media} history={history} metadataRecords={metadataRecords}
         dark={dark} foreground={foreground} secondary={secondary} accent={accent} />

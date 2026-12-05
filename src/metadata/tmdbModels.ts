@@ -54,6 +54,7 @@ export type TmdbCastMember = {
 
 export type TmdbWorkEnrichment = {
   tmdbId: number;
+  bangumiSubjectId?: number | null;
   mediaType: 'tv' | 'movie';
   title: string;
   originalTitle: string;

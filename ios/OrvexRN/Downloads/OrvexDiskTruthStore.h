@@ -29,6 +29,14 @@ NS_ASSUME_NONNULL_BEGIN
                                  taskId:(NSString *)taskId
                          preserveResume:(BOOL)preserveResume;
 
++ (NSString *)resolveManagedPath:(NSString *)storedOrLegacyPath;
++ (NSString *)relativizeManagedPath:(NSString *)absolutePath;
+
++ (void)cleanupForRemovalAtFinalPath:(NSString * _Nullable)finalPath
+                              taskId:(NSString *)taskId
+                deleteCompletedFiles:(BOOL)deleteCompletedFiles
+                       taskCompleted:(BOOL)taskCompleted;
+
 + (void)cleanupForRemovalAtFinalPath:(NSString * _Nullable)finalPath
                               taskId:(NSString *)taskId
                  deleteCompletedFiles:(BOOL)deleteCompletedFiles;

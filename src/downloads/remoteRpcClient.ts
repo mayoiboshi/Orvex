@@ -192,23 +192,27 @@ function mapQbitTask(backend: RemoteBackendConfig, raw: QbitRawTorrent): Downloa
 }
 
 async function resolveOpenListToken(backend: RemoteBackendConfig, fetchImpl: typeof fetch = fetch): Promise<string | undefined> {
-  if (backend.secret && !backend.username) return backend.secret;
-  if (backend.username && backend.secret) {
-    const res = await fetchWithTimeout(
-      `${backend.baseUrl.replace(/\/+$/, '')}/api/auth/login`,
-      {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({username: backend.username, password: backend.secret}),
-      },
-      fetchImpl,
-    );
-    if (res.ok) {
-      const payload = (await res.json()) as {code?: number; data?: {token?: string}};
-      if (payload.code === 200 && payload.data?.token) return payload.data.token;
-    }
+  if (!backend.username) return backend.secret;
+  if (!backend.secret) {
+    throw new Error('OpenList 密码登录模式缺少密码');
   }
-  return backend.secret;
+  const res = await fetchWithTimeout(
+    `${backend.baseUrl.replace(/\/+$/, '')}/api/auth/login`,
+    {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username: backend.username, password: backend.secret}),
+    },
+    fetchImpl,
+  );
+  if (!res.ok) {
+    throw new Error(`OpenList 登录失败（HTTP ${res.status}）`);
+  }
+  const payload = (await res.json()) as {code?: number; message?: string; data?: {token?: string}};
+  if (payload.code !== 200 || !payload.data?.token) {
+    throw new Error(payload.message || 'OpenList 用户名或密码错误');
+  }
+  return payload.data.token;
 }
 
 export async function testRemoteBackendConnection(
@@ -325,15 +329,74 @@ export async function getOpenListFileDirectUrl(
   };
 }
 
+type OpenListRawTask = {
+  id?: string;
+  tid?: string;
+  name?: string;
+  state?: number;
+  status?: string;
+  progress?: number;
+  error?: string;
+  total?: number;
+};
+
+function mapOpenListState(raw: OpenListRawTask): DownloadState {
+  // OpenList task states: 0=Pending, 1=Running, 2=Succeeded, 3=Canceling, 4=Canceled, 5=Errored
+  if (raw.state === 2) return 'completed';
+  if (raw.state === 5) return 'error';
+  if (raw.state === 4 || raw.state === 3) return 'paused';
+  if (raw.state === 0) return 'queued';
+  if (raw.state === 1) return 'downloading';
+  const lower = (raw.status ?? '').toLowerCase();
+  if (lower.includes('success') || lower.includes('complete')) return 'completed';
+  if (lower.includes('err') || lower.includes('fail')) return 'error';
+  return 'downloading';
+}
+
+function mapOpenListTask(backend: RemoteBackendConfig, raw: OpenListRawTask): DownloadTaskSnapshot | null {
+  const tid = (raw.tid ?? raw.id ?? '').trim();
+  if (!tid) return null;
+  const now = Date.now();
+  const state = mapOpenListState(raw);
+  const progressRaw = typeof raw.progress === 'number' && Number.isFinite(raw.progress) ? raw.progress : 0;
+  const progress = progressRaw > 1 ? Math.min(1, progressRaw / 100) : Math.max(0, Math.min(1, progressRaw));
+  const totalBytes = typeof raw.total === 'number' && Number.isFinite(raw.total) ? Math.max(0, raw.total) : 0;
+  return {
+    taskId: `remote:${backend.id}:openlist:${tid}`,
+    engineKind: 'remote-rpc',
+    kind: 'http',
+    title: raw.name?.trim() || `OpenList #${tid}`,
+    sourceURI: tid,
+    savePath: backend.downloadDir || '/',
+    state,
+    progress: state === 'completed' ? 1 : progress,
+    totalBytes,
+    downloadedBytes: Math.round(totalBytes * (state === 'completed' ? 1 : progress)),
+    downloadRateBps: 0,
+    uploadRateBps: 0,
+    numPeers: 0,
+    numSeeds: 0,
+    hasMetadata: true,
+    sequential: false,
+    keepAwake: false,
+    ...(raw.error ? {errorMessage: raw.error} : {}),
+    remoteBackendId: backend.id,
+    remoteBackendName: backend.name,
+    files: [],
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+}
+
 export async function addRemoteBackendTask(
   backend: RemoteBackendConfig,
   uri: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<void> {
+): Promise<string | undefined> {
   if (backend.kind === 'aria2') {
     const opts = backend.downloadDir ? [{dir: backend.downloadDir}] : [];
-    await callAria2Rpc(backend, 'aria2.addUri', [[uri], ...opts], fetchImpl);
-    return;
+    const gid = await callAria2Rpc<string>(backend, 'aria2.addUri', [[uri], ...opts], fetchImpl);
+    return typeof gid === 'string' && gid.trim() ? gid.trim() : undefined;
   }
   if (backend.kind === 'qbittorrent') {
     await ensureQbitSession(backend, fetchImpl);
@@ -350,7 +413,7 @@ export async function addRemoteBackendTask(
       fetchImpl,
     );
     if (!res.ok) throw new Error(`qBittorrent 添加任务失败（HTTP ${res.status}）`);
-    return;
+    return undefined;
   }
 
   const token = await resolveOpenListToken(backend, fetchImpl);
@@ -371,10 +434,16 @@ export async function addRemoteBackendTask(
     fetchImpl,
   );
   if (!res.ok) throw new Error(`OpenList 推送离线失败（HTTP ${res.status}）`);
-  const payload = (await res.json()) as {code?: number; message?: string};
+  const payload = (await res.json()) as {
+    code?: number;
+    message?: string;
+    data?: {tasks?: Array<{id?: string; tid?: string}>; tid?: string};
+  };
   if (payload.code && payload.code !== 200) {
     throw new Error(payload.message || 'OpenList 离线任务创建失败');
   }
+  const firstTid = payload.data?.tasks?.[0]?.tid ?? payload.data?.tasks?.[0]?.id ?? payload.data?.tid;
+  return firstTid?.trim() || undefined;
 }
 
 export async function listRemoteBackendTasks(
@@ -400,7 +469,35 @@ export async function listRemoteBackendTasks(
     const list = (await res.json()) as QbitRawTorrent[];
     return (Array.isArray(list) ? list : []).slice(0, 60).map(row => mapQbitTask(backend, row));
   }
-  return [];
+
+  const token = await resolveOpenListToken(backend, fetchImpl);
+  const base = backend.baseUrl.replace(/\/+$/, '');
+  const [undoneRes, doneRes] = await Promise.all([
+    fetchWithTimeout(`${base}/api/admin/task/offline_download/undone`, {
+      method: 'GET',
+      headers: {...(token ? {Authorization: token} : {})},
+    }, fetchImpl),
+    fetchWithTimeout(`${base}/api/admin/task/offline_download/done`, {
+      method: 'GET',
+      headers: {...(token ? {Authorization: token} : {})},
+    }, fetchImpl),
+  ]);
+  const rows: DownloadTaskSnapshot[] = [];
+  for (const res of [undoneRes, doneRes]) {
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('OpenList 需要管理员权限才能查询离线任务列表');
+      }
+      continue;
+    }
+    const payload = (await res.json()) as {code?: number; data?: OpenListRawTask[]};
+    if (payload.code && payload.code !== 200) continue;
+    for (const raw of payload.data ?? []) {
+      const mapped = mapOpenListTask(backend, raw);
+      if (mapped) rows.push(mapped);
+    }
+  }
+  return rows;
 }
 
 export async function controlRemoteBackendTask(
@@ -411,12 +508,25 @@ export async function controlRemoteBackendTask(
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   if (backend.kind === 'aria2') {
-    const method =
-      action === 'pause'
-        ? 'aria2.pause'
-        : action === 'resume'
-          ? 'aria2.unpause'
-          : 'aria2.remove';
+    if (action === 'remove') {
+      if (deleteFiles) {
+        throw new Error('aria2 远程 RPC 仅支持移除任务记录，不支持删除磁盘文件');
+      }
+      let removedActive = false;
+      try {
+        await callAria2Rpc(backend, 'aria2.forceRemove', [rawId], fetchImpl);
+        removedActive = true;
+      } catch {
+        // Task may already be stopped/completed in tellStopped.
+      }
+      try {
+        await callAria2Rpc(backend, 'aria2.removeDownloadResult', [rawId], fetchImpl);
+      } catch (err) {
+        if (!removedActive) throw err;
+      }
+      return;
+    }
+    const method = action === 'pause' ? 'aria2.forcePause' : 'aria2.unpause';
     await callAria2Rpc(backend, method, [rawId], fetchImpl);
     return;
   }
@@ -424,7 +534,7 @@ export async function controlRemoteBackendTask(
     await ensureQbitSession(backend, fetchImpl);
     const base = backend.baseUrl.replace(/\/+$/, '');
     if (action === 'remove') {
-      await fetchWithTimeout(
+      const res = await fetchWithTimeout(
         `${base}/api/v2/torrents/delete`,
         {
           method: 'POST',
@@ -434,6 +544,7 @@ export async function controlRemoteBackendTask(
         },
         fetchImpl,
       );
+      if (!res.ok) throw new Error(`qBittorrent 删除任务失败（HTTP ${res.status}）`);
       return;
     }
     const primary = action === 'pause' ? 'stop' : 'start';
@@ -449,7 +560,7 @@ export async function controlRemoteBackendTask(
       fetchImpl,
     );
     if (res.status === 404) {
-      await fetchWithTimeout(
+      const fbRes = await fetchWithTimeout(
         `${base}/api/v2/torrents/${fallback}`,
         {
           method: 'POST',
@@ -459,6 +570,30 @@ export async function controlRemoteBackendTask(
         },
         fetchImpl,
       );
+      if (!fbRes.ok) throw new Error(`qBittorrent 操作失败（HTTP ${fbRes.status}）`);
+      return;
     }
+    if (!res.ok) throw new Error(`qBittorrent 操作失败（HTTP ${res.status}）`);
+    return;
+  }
+
+  if (action === 'remove' && deleteFiles) {
+    throw new Error('OpenList 离线队列仅支持取消/清除记录');
+  }
+  const token = await resolveOpenListToken(backend, fetchImpl);
+  const base = backend.baseUrl.replace(/\/+$/, '');
+  const op = action === 'pause' ? 'cancel' : action === 'resume' ? 'retry' : 'delete';
+  const res = await fetchWithTimeout(
+    `${base}/api/admin/task/offline_download/${op}?tid=${encodeURIComponent(rawId)}`,
+    {
+      method: 'POST',
+      headers: {...(token ? {Authorization: token} : {})},
+    },
+    fetchImpl,
+  );
+  if (!res.ok) throw new Error(`OpenList 任务操作失败（HTTP ${res.status}）`);
+  const payload = (await res.json()) as {code?: number; message?: string};
+  if (payload.code && payload.code !== 200) {
+    throw new Error(payload.message || 'OpenList 拒绝执行该操作');
   }
 }

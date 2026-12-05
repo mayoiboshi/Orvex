@@ -135,6 +135,11 @@ CGFloat EstimateDanmakuTextWidth(NSString *text, CGFloat fontSize)
   _displayLink = nil;
 }
 
+- (NSArray<OrvexDanmakuComment *> *)filteredComments
+{
+  return [_filteredComments copy] ?: @[];
+}
+
 - (NSInteger)filteredCount
 {
   return (NSInteger)_filteredComments.count;
@@ -250,8 +255,10 @@ CGFloat EstimateDanmakuTextWidth(NSString *text, CGFloat fontSize)
   _filteredRevision += 1;
   _scheduledSlots.clear();
   _layoutValid = NO;
+  _timeOffsetSec = 0;
   _anchorMediaTimeSec = 0;
   _anchorHostTime = 0;
+  _lastEvaluatedTimeSec = 0;
   [self clearActiveLayers];
   if (_displayLink != nil) {
     [_displayLink invalidate];
