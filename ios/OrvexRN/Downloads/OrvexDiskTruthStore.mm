@@ -135,9 +135,49 @@
   }
 }
 
++ (NSString *)relativizeManagedPath:(NSString *)absolutePath
+{
+  if (absolutePath.length == 0) return @"";
+  NSString *root = [self managedDownloadsDirectoryPath];
+  NSString *prefix = [root hasSuffix:@"/"] ? root : [root stringByAppendingString:@"/"];
+  if ([absolutePath hasPrefix:prefix]) {
+    return [absolutePath substringFromIndex:prefix.length];
+  }
+  NSRange marker = [absolutePath rangeOfString:@"/Documents/OrvexDownloads/"];
+  if (marker.location != NSNotFound) {
+    return [absolutePath substringFromIndex:(marker.location + marker.length)];
+  }
+  return absolutePath;
+}
+
++ (NSString *)resolveManagedPath:(NSString *)storedOrLegacyPath
+{
+  if (storedOrLegacyPath.length == 0) return @"";
+  if (![storedOrLegacyPath hasPrefix:@"/"]) {
+    return [[self managedDownloadsDirectoryPath] stringByAppendingPathComponent:storedOrLegacyPath];
+  }
+  NSRange marker = [storedOrLegacyPath rangeOfString:@"/Documents/OrvexDownloads/"];
+  if (marker.location != NSNotFound) {
+    NSString *rel = [storedOrLegacyPath substringFromIndex:(marker.location + marker.length)];
+    return [[self managedDownloadsDirectoryPath] stringByAppendingPathComponent:rel];
+  }
+  return storedOrLegacyPath;
+}
+
 + (void)cleanupForRemovalAtFinalPath:(NSString * _Nullable)finalPath
                               taskId:(NSString *)taskId
                  deleteCompletedFiles:(BOOL)deleteCompletedFiles
+{
+  [self cleanupForRemovalAtFinalPath:finalPath
+                              taskId:taskId
+                deleteCompletedFiles:deleteCompletedFiles
+                       taskCompleted:NO];
+}
+
++ (void)cleanupForRemovalAtFinalPath:(NSString * _Nullable)finalPath
+                              taskId:(NSString *)taskId
+                deleteCompletedFiles:(BOOL)deleteCompletedFiles
+                       taskCompleted:(BOOL)taskCompleted
 {
   NSFileManager *fm = NSFileManager.defaultManager;
   if (taskId.length > 0) {
@@ -151,7 +191,7 @@
 
   BOOL isDir = NO;
   if ([fm fileExistsAtPath:finalPath isDirectory:&isDir]) {
-    if (deleteCompletedFiles || hadPart) {
+    if (deleteCompletedFiles || (!taskCompleted && hadPart)) {
       [fm removeItemAtPath:finalPath error:nil];
     } else if (!isDir) {
       NSDictionary *attrs = [fm attributesOfItemAtPath:finalPath error:nil];

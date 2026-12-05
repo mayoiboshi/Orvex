@@ -137,8 +137,16 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     if (task.engineKind != OrvexDownloadEngineKindLocalLibTorrent) continue;
     NSString *resumePath = [OrvexDiskTruthStore resumeFilePathForTaskId:task.taskId];
     NSData *resumeData = [NSData dataWithContentsOfFile:resumePath];
-    if (resumeData.length > 0 && task.kind == OrvexDownloadKindMagnet) {
+    if (task.kind == OrvexDownloadKindMagnet && resumeData.length > 0) {
       [self->_libTorrentEngine addMagnetTask:task resumeData:resumeData metadataOnly:NO error:nil];
+      [self->_libTorrentEngine pauseTask:task.taskId];
+    } else if (task.kind == OrvexDownloadKindTorrentFile &&
+               [NSFileManager.defaultManager fileExistsAtPath:task.sourceURI]) {
+      [self->_libTorrentEngine addTorrentFileTask:task
+                                       torrentPath:task.sourceURI
+                                        resumeData:resumeData
+                                    filePriorities:nil
+                                             error:nil];
       [self->_libTorrentEngine pauseTask:task.taskId];
     }
   }
@@ -217,11 +225,11 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
   });
 }
 
-- (NSDictionary<NSString *, id> *)snapshotDictionaryLocked
+- (NSDictionary<NSString *, id> *)snapshotDictionaryLockedPublic:(BOOL)publicOnly
 {
   NSMutableArray<NSDictionary *> *list = [NSMutableArray arrayWithCapacity:_tasks.count];
   for (OrvexDownloadTaskRecord *t in _tasks) {
-    [list addObject:[t toDictionary]];
+    [list addObject:(publicOnly ? [t toPublicDictionary] : [t toDictionary])];
   }
   return @{
     @"supported": @YES,
@@ -235,10 +243,15 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
   };
 }
 
+- (NSDictionary<NSString *, id> *)snapshotDictionaryLocked
+{
+  return [self snapshotDictionaryLockedPublic:YES];
+}
+
 - (void)persistManifestLocked
 {
   [OrvexDiskTruthStore ensureDirectoriesExist:nil];
-  NSDictionary *manifest = [self snapshotDictionaryLocked];
+  NSDictionary *manifest = [self snapshotDictionaryLockedPublic:NO];
   NSData *json = [NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil];
   if (json.length > 0) {
     [json writeToFile:[OrvexDiskTruthStore tasksManifestPath] atomically:YES];
@@ -551,12 +564,17 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     OrvexDownloadTaskRecord *snapshot = [task copy];
     [self->_httpEngine relinkTask:snapshot newURL:newURLString headers:headers completion:^(BOOL ok, NSString *errMsg) {
       dispatch_async(self->_authorityQueue, ^{
+        OrvexDownloadTaskRecord *liveTask = [self taskWithIdLocked:taskId];
+        if (!liveTask) {
+          if (completion) OrvexDownloadRunOnMain(^{ completion(NO, @"下载任务已被移除"); });
+          return;
+        }
         if (ok) {
-          task.sourceURI = newURLString;
-          if (headers.count > 0) task.headers = headers;
-          task.errorMessage = nil;
-          task.state = OrvexDownloadStateDownloading;
-          task.updatedAtMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
+          liveTask.sourceURI = newURLString;
+          if (headers.count > 0) liveTask.headers = headers;
+          liveTask.errorMessage = nil;
+          liveTask.state = OrvexDownloadStateDownloading;
+          liveTask.updatedAtMs = (int64_t)(NSDate.date.timeIntervalSince1970 * 1000.0);
           [self persistManifestLocked];
           [self broadcastSnapshotLocked];
         }
@@ -651,6 +669,7 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
       if (completion) OrvexDownloadRunOnMain(^{ completion(NO); });
       return;
     }
+    BOOL wasCompleted = (task.state == OrvexDownloadStateCompleted);
     if (task.engineKind == OrvexDownloadEngineKindLocalLibTorrent) {
       [self->_libTorrentEngine removeTask:taskId deleteFiles:deleteFiles];
     } else if (task.engineKind == OrvexDownloadEngineKindLocalHLS) {
@@ -660,7 +679,8 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     }
     [OrvexDiskTruthStore cleanupForRemovalAtFinalPath:task.savePath
                                               taskId:task.taskId
-                                 deleteCompletedFiles:deleteFiles];
+                                deleteCompletedFiles:deleteFiles
+                                       taskCompleted:wasCompleted];
     [self->_tasks removeObject:task];
     [self->_completedNotifiedIds removeObject:taskId];
     [self persistManifestLocked];
@@ -677,12 +697,35 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
       if (completion) OrvexDownloadRunOnMain(^{ completion(NO); });
       return;
     }
+    [self->_libTorrentEngine start];
+    BOOL applied = [self->_libTorrentEngine setFilePriorities:priorities forTask:taskId];
+    if (!applied) {
+      NSString *resumePath = [OrvexDiskTruthStore resumeFilePathForTaskId:task.taskId];
+      NSData *resumeData = [NSData dataWithContentsOfFile:resumePath];
+      BOOL attached = NO;
+      if (task.kind == OrvexDownloadKindMagnet) {
+        attached = [self->_libTorrentEngine addMagnetTask:task resumeData:resumeData metadataOnly:NO error:nil];
+      } else if (task.kind == OrvexDownloadKindTorrentFile &&
+                 [NSFileManager.defaultManager fileExistsAtPath:task.sourceURI]) {
+        attached = [self->_libTorrentEngine addTorrentFileTask:task
+                                                   torrentPath:task.sourceURI
+                                                    resumeData:resumeData
+                                                filePriorities:priorities
+                                                         error:nil];
+      }
+      if (attached) {
+        applied = [self->_libTorrentEngine setFilePriorities:priorities forTask:taskId];
+      }
+    }
+    if (!applied) {
+      if (completion) OrvexDownloadRunOnMain(^{ completion(NO); });
+      return;
+    }
     // Revive completed task back to active state if new files were prioritized.
     if (task.state == OrvexDownloadStateCompleted) {
       [self->_completedNotifiedIds removeObject:taskId];
       task.state = OrvexDownloadStateDownloading;
     }
-    [self->_libTorrentEngine setFilePriorities:priorities forTask:taskId];
     [self persistManifestLocked];
     [self broadcastSnapshotLocked];
     if (completion) OrvexDownloadRunOnMain(^{ completion(YES); });
@@ -881,13 +924,14 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     if (state == OrvexDownloadStateCompleted) {
       [OrvexDiskTruthStore cleanupForCompletionAtFinalPath:task.savePath taskId:task.taskId preserveResume:NO];
       task.partPath = nil;
+      task.headers = nil;
       if (![self->_completedNotifiedIds containsObject:taskId]) {
         [self->_completedNotifiedIds addObject:taskId];
         OrvexDownloadTaskRecord *doneCopy = [task copy];
         OrvexDownloadRunOnMain(^{
           [NSNotificationCenter.defaultCenter postNotificationName:OrvexDownloadTaskCompletedNotification
                                                             object:self
-                                                          userInfo:[doneCopy toDictionary]];
+                                                          userInfo:[doneCopy toPublicDictionary]];
         });
       }
     }
@@ -932,13 +976,14 @@ static inline void OrvexDownloadRunOnMain(dispatch_block_t block)
     if (state == OrvexDownloadStateCompleted) {
       [OrvexDiskTruthStore cleanupForCompletionAtFinalPath:task.savePath taskId:task.taskId preserveResume:NO];
       task.partPath = nil;
+      task.headers = nil;
       if (![self->_completedNotifiedIds containsObject:taskId]) {
         [self->_completedNotifiedIds addObject:taskId];
         OrvexDownloadTaskRecord *doneCopy = [task copy];
         OrvexDownloadRunOnMain(^{
           [NSNotificationCenter.defaultCenter postNotificationName:OrvexDownloadTaskCompletedNotification
                                                             object:self
-                                                          userInfo:[doneCopy toDictionary]];
+                                                          userInfo:[doneCopy toPublicDictionary]];
         });
       }
     }
