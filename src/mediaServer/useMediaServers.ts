@@ -1,39 +1,79 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import type {RemoteBackendConfig} from '../downloads/downloadTypes';
+import {loadRemoteBackends} from '../downloads/remoteBackendStore';
 import type {ImportedMedia} from '../media/libraryState';
 import type {PlaybackEvent} from '../native/OrvexVLCPlayer';
 import {EmbyJellyfinClient, MediaServerApiError} from './embyJellyfinClient';
 import {
   loadMediaServersWithStatus,
   normalizeMediaServerBaseUrl,
+  normalizeMediaServerRootPath,
   saveMediaServers,
 } from './mediaServerStore';
-import type {
-  MediaServerConfig,
-  MediaServerKind,
-  MediaServerRuntimeState,
-  MediaServerStorageWarning,
-  RemoteLibraryView,
-  RemoteMediaItem,
+import {
+  isTreeMediaServerKind,
+  type MediaServerConfig,
+  type MediaServerKind,
+  type MediaServerRuntimeState,
+  type MediaServerStorageWarning,
+  type OpenListTransportMode,
+  type RemoteLibraryView,
+  type RemoteMediaItem,
 } from './mediaServerTypes';
-import {RemotePlaybackSyncController} from './remotePlaybackSync';
+import {OpenListMediaClient} from './openListMediaClient';
+import {
+  isContinuingRemoteHistory,
+  loadRemotePlaybackHistory,
+  remoteHistoryEntryToResumeItem,
+  removeRemotePlaybackHistoryForServer,
+} from './remotePlaybackHistoryStore';
+import {
+  RemotePlaybackSyncController,
+  remoteTreeEntryToImportedMedia,
+} from './remotePlaybackSync';
+import {parentRemoteTreePath} from './remoteTreeMediaUtils';
+import {authorizeThunder} from './thunderAuthBridge';
+import {
+  parseThunderCredentials,
+  serializeThunderCredentials,
+  THUNDER_API_BASE,
+  ThunderClient,
+} from './thunderClient';
+import {WebdavClient} from './webdavClient';
 
 export type SaveMediaServerInput = {
   id?: string;
   kind: MediaServerKind;
   name: string;
   baseUrl: string;
-  authMode: 'password' | 'apiKey';
+  authMode: 'password' | 'apiKey' | 'token';
   username?: string;
   password?: string;
   apiKey?: string;
   userId?: string;
+  rootPath?: string;
+  transportMode?: OpenListTransportMode;
+  offlineTool?: string;
 };
+
+export type TestMediaServerInput =
+  | string
+  | {
+      kind: MediaServerKind;
+      baseUrl: string;
+      username?: string;
+      password?: string;
+      apiKey?: string;
+      authMode?: 'password' | 'apiKey' | 'token';
+      rootPath?: string;
+    };
 
 export type TestMediaServerResult = {
   serverName: string;
   version?: string;
   detectedKind?: MediaServerKind;
+  offlineTools?: string[];
 };
 
 function makeServerId(kind: MediaServerKind): string {
@@ -42,6 +82,8 @@ function makeServerId(kind: MediaServerKind): string {
 
 export function useMediaServers(clientArg?: EmbyJellyfinClient) {
   const client = useMemo(() => clientArg ?? new EmbyJellyfinClient(), [clientArg]);
+  const openListClient = useMemo(() => new OpenListMediaClient(), []);
+  const webdavClient = useMemo(() => new WebdavClient(), []);
   const [ready, setReady] = useState(false);
   const [servers, setServers] = useState<MediaServerConfig[]>([]);
   const [storageWarning, setStorageWarning] = useState<MediaServerStorageWarning>(null);
@@ -49,6 +91,18 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
   const [viewsByServerId, setViewsByServerId] = useState<Record<string, RemoteLibraryView[]>>({});
   const [resumeItems, setResumeItems] = useState<RemoteMediaItem[]>([]);
   const mountedRef = useRef(true);
+  const thunderClient = useMemo(
+    () =>
+      new ThunderClient({
+        onCredentialsUpdated: (serverId, serialized) => {
+          if (!mountedRef.current) return;
+          setServers(prev =>
+            prev.map(s => (s.id === serverId ? {...s, accessToken: serialized} : s)),
+          );
+        },
+      }),
+    [],
+  );
   const syncControllerRef = useRef<AbortController | null>(null);
   const serversRef = useRef<MediaServerConfig[]>([]);
   serversRef.current = servers;
@@ -90,16 +144,25 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
       const nextViews: Record<string, RemoteLibraryView[]> = {};
       const allResume: RemoteMediaItem[] = [];
 
-      await Promise.all(
-        enabledServers.map(async server => {
+      await Promise.all([
+        ...enabledServers.map(async server => {
           try {
-            const [views, resume] = await Promise.all([
-              client.getViews(server, controller.signal),
-              client.getResumeItems(server, 16, controller.signal),
-            ]);
+            if (server.kind === 'openlist') {
+              await openListClient.testConnection(server, controller.signal);
+            } else if (server.kind === 'webdav') {
+              await webdavClient.testConnection(server, controller.signal);
+            } else if (server.kind === 'thunder') {
+              await thunderClient.testConnection(server, controller.signal);
+            } else {
+              const [views, resume] = await Promise.all([
+                client.getViews(server, controller.signal),
+                client.getResumeItems(server, 16, controller.signal),
+              ]);
+              if (controller.signal.aborted || !mountedRef.current) return;
+              nextViews[server.id] = views;
+              allResume.push(...resume);
+            }
             if (controller.signal.aborted || !mountedRef.current) return;
-            nextViews[server.id] = views;
-            allResume.push(...resume);
             setRuntimeById(prev => ({
               ...prev,
               [server.id]: {
@@ -122,14 +185,26 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
             }));
           }
         }),
-      );
+        loadRemotePlaybackHistory()
+          .then(entries => {
+            if (controller.signal.aborted) return;
+            const enabledById = new Map(enabledServers.map(s => [s.id, s]));
+            for (const entry of entries) {
+              const owner = enabledById.get(entry.serverId);
+              if (!owner || !isTreeMediaServerKind(owner.kind)) continue;
+              if (!isContinuingRemoteHistory(entry)) continue;
+              allResume.push(remoteHistoryEntryToResumeItem(entry, owner));
+            }
+          })
+          .catch(() => undefined),
+      ]);
 
       if (controller.signal.aborted || !mountedRef.current) return;
       allResume.sort((a, b) => (b.lastPlayedAtMs ?? 0) - (a.lastPlayedAtMs ?? 0));
       setViewsByServerId(nextViews);
       setResumeItems(allResume);
     },
-    [client],
+    [client, openListClient, thunderClient, webdavClient],
   );
 
   useEffect(() => {
@@ -154,25 +229,185 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
   }, [syncServers]);
 
   const testConnection = useCallback(
-    async (baseUrl: string): Promise<TestMediaServerResult> => {
-      const normalized = normalizeMediaServerBaseUrl(baseUrl);
+    async (input: TestMediaServerInput): Promise<TestMediaServerResult> => {
+      if (typeof input === 'string') {
+        const normalized = normalizeMediaServerBaseUrl(input);
+        if (!normalized) {
+          throw new Error('请输入有效的 http:// 或 https:// 服务器地址。');
+        }
+        return client.getPublicInfo(normalized);
+      }
+      if (input.kind === 'thunder') {
+        const thunderBase = normalizeMediaServerBaseUrl(input.baseUrl) ?? THUNDER_API_BASE;
+        const res = await thunderClient.testConnection({
+          id: 'test-thunder',
+          name: '迅雷云盘',
+          baseUrl: thunderBase,
+          accessToken: input.apiKey?.trim() || input.password,
+        });
+        return {
+          serverName: res.serverName,
+          detectedKind: 'thunder',
+        };
+      }
+      const normalized = normalizeMediaServerBaseUrl(input.baseUrl);
       if (!normalized) {
         throw new Error('请输入有效的 http:// 或 https:// 服务器地址。');
       }
+      if (input.kind === 'openlist') {
+        const res = await openListClient.testConnection({
+          id: 'test-openlist',
+          baseUrl: normalized,
+          username: input.authMode === 'token' ? undefined : input.username?.trim(),
+          accessToken: input.authMode === 'token' ? input.apiKey?.trim() : input.password,
+          authMode: input.authMode === 'token' ? 'token' : 'password',
+          rootPath: normalizeMediaServerRootPath(input.rootPath),
+        });
+        return {
+          serverName: res.serverName,
+          version: res.version,
+          detectedKind: 'openlist',
+          offlineTools: res.offlineTools,
+        };
+      }
+      if (input.kind === 'webdav') {
+        const res = await webdavClient.testConnection({
+          baseUrl: normalized,
+          username: input.username?.trim(),
+          accessToken: input.password,
+          rootPath: normalizeMediaServerRootPath(input.rootPath),
+        });
+        return {
+          serverName: res.serverName,
+          version: res.version,
+          detectedKind: 'webdav',
+        };
+      }
       return client.getPublicInfo(normalized);
     },
-    [client],
+    [client, openListClient, thunderClient, webdavClient],
   );
 
   const addOrUpdateServer = useCallback(
     async (input: SaveMediaServerInput): Promise<MediaServerConfig> => {
+      const existing = input.id ? servers.find(s => s.id === input.id) : undefined;
+      const rootPath = normalizeMediaServerRootPath(input.rootPath) ?? existing?.rootPath;
+
+      if (input.kind === 'thunder') {
+        const thunderBase = normalizeMediaServerBaseUrl(input.baseUrl) ?? THUNDER_API_BASE;
+        const secret =
+          input.apiKey?.trim() || input.password?.trim() || existing?.accessToken;
+        if (!secret) {
+          throw new Error('请先完成迅雷账号登录授权。');
+        }
+        await thunderClient.testConnection({
+          id: existing?.id ?? 'test-thunder',
+          name: input.name.trim() || '迅雷云盘',
+          baseUrl: thunderBase,
+          accessToken: secret,
+        });
+        const creds = parseThunderCredentials(secret);
+        const nextServer: MediaServerConfig = {
+          id: existing?.id ?? makeServerId('thunder'),
+          kind: 'thunder',
+          name: (input.name.trim() || '迅雷云盘').slice(0, 64),
+          baseUrl: thunderBase,
+          ...(creds?.userId ?? existing?.userId
+            ? {userId: creds?.userId ?? existing?.userId}
+            : {}),
+          accessToken: secret,
+          enabled: existing?.enabled ?? true,
+          rootPath: rootPath ?? '/',
+        };
+        const nextList = existing
+          ? servers.map(s => (s.id === existing.id ? nextServer : s))
+          : [...servers, nextServer];
+        await saveMediaServers(nextList);
+        if (mountedRef.current) {
+          setServers(nextList);
+          syncServers(nextList).catch(() => undefined);
+        }
+        return nextServer;
+      }
+
       const baseUrl = normalizeMediaServerBaseUrl(input.baseUrl);
       if (!baseUrl) {
         throw new Error('请输入有效的 http:// 或 https:// 服务器地址。');
       }
-      const existing = input.id ? servers.find(s => s.id === input.id) : undefined;
-      const publicInfo = await client.getPublicInfo(baseUrl).catch(() => null);
 
+      if (input.kind === 'openlist') {
+        const useToken = input.authMode === 'token' || input.authMode === 'apiKey';
+        const username = useToken ? undefined : (input.username?.trim() || existing?.username);
+        const secret = (useToken ? input.apiKey?.trim() : input.password) || existing?.accessToken;
+        const testRes = await openListClient.testConnection({
+          id: existing?.id ?? 'test-openlist',
+          baseUrl,
+          username,
+          accessToken: secret,
+          authMode: useToken ? 'token' : 'password',
+          rootPath,
+        });
+        const nextServer: MediaServerConfig = {
+          id: existing?.id ?? makeServerId('openlist'),
+          kind: 'openlist',
+          name: (input.name.trim() || 'OpenList 网盘').slice(0, 64),
+          baseUrl,
+          ...(username ? {username} : {}),
+          ...(secret ? {accessToken: secret} : {}),
+          enabled: existing?.enabled ?? true,
+          serverVersion: testRes.version,
+          rootPath: rootPath ?? '/',
+          transportMode: input.transportMode ?? existing?.transportMode ?? 'proxy',
+          offlineTool:
+            input.offlineTool?.trim() ||
+            existing?.offlineTool ||
+            testRes.offlineTools[0] ||
+            undefined,
+          authMode: useToken ? 'token' : 'password',
+        };
+        const nextList = existing
+          ? servers.map(s => (s.id === existing.id ? nextServer : s))
+          : [...servers, nextServer];
+        await saveMediaServers(nextList);
+        if (mountedRef.current) {
+          setServers(nextList);
+          syncServers(nextList).catch(() => undefined);
+        }
+        return nextServer;
+      }
+
+      if (input.kind === 'webdav') {
+        const username = input.username?.trim() || existing?.username;
+        const secret = input.password || existing?.accessToken;
+        const testRes = await webdavClient.testConnection({
+          baseUrl,
+          username,
+          accessToken: secret,
+          rootPath,
+        });
+        const nextServer: MediaServerConfig = {
+          id: existing?.id ?? makeServerId('webdav'),
+          kind: 'webdav',
+          name: (input.name.trim() || 'WebDAV').slice(0, 64),
+          baseUrl,
+          ...(username ? {username} : {}),
+          ...(secret ? {accessToken: secret} : {}),
+          enabled: existing?.enabled ?? true,
+          serverVersion: testRes.version,
+          rootPath: rootPath ?? '/',
+        };
+        const nextList = existing
+          ? servers.map(s => (s.id === existing.id ? nextServer : s))
+          : [...servers, nextServer];
+        await saveMediaServers(nextList);
+        if (mountedRef.current) {
+          setServers(nextList);
+          syncServers(nextList).catch(() => undefined);
+        }
+        return nextServer;
+      }
+
+      const publicInfo = await client.getPublicInfo(baseUrl).catch(() => null);
       let accessToken = existing?.accessToken;
       let userId = existing?.userId;
       let username = existing?.username;
@@ -219,7 +454,34 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
       }
       return nextServer;
     },
-    [client, servers, syncServers],
+    [client, openListClient, servers, syncServers, thunderClient, webdavClient],
+  );
+
+  const reauthorizeThunderServer = useCallback(
+    async (serverId: string): Promise<void> => {
+      const target = serversRef.current.find(s => s.id === serverId && s.kind === 'thunder');
+      if (!target) {
+        throw new Error('未找到对应的迅雷云盘配置。');
+      }
+      const session = await authorizeThunder({requireFreshCapture: true});
+      const serialized = serializeThunderCredentials(session);
+      const nextList = serversRef.current.map(server =>
+        server.id === serverId
+          ? {
+              ...server,
+              accessToken: serialized,
+              ...(session.userId ? {userId: session.userId} : {}),
+            }
+          : server,
+      );
+      await saveMediaServers(nextList);
+      thunderClient.clearCache(serverId);
+      if (mountedRef.current) {
+        setServers(nextList);
+        syncServers(nextList).catch(() => undefined);
+      }
+    },
+    [syncServers, thunderClient],
   );
 
   const toggleServerEnabled = useCallback(
@@ -240,6 +502,7 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
     async (serverId: string) => {
       const nextList = servers.filter(server => server.id !== serverId);
       await saveMediaServers(nextList);
+      await removeRemotePlaybackHistoryForServer(serverId).catch(() => undefined);
       if (mountedRef.current) {
         setServers(nextList);
         syncServers(nextList).catch(() => undefined);
@@ -251,6 +514,51 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
   const refreshAll = useCallback(async () => {
     await syncServers(servers);
   }, [servers, syncServers]);
+
+  const listExploreOpenListBackends = useCallback(async (): Promise<RemoteBackendConfig[]> => {
+    const backends = await loadRemoteBackends();
+    return backends.filter(b => b.kind === 'openlist');
+  }, []);
+
+  const resolveTreeResumeMedia = useCallback(
+    async (item: RemoteMediaItem): Promise<ImportedMedia | null> => {
+      const server = serversRef.current.find(s => s.id === item.serverId);
+      if (!server || !isTreeMediaServerKind(server.kind)) return null;
+      if (server.kind === 'openlist') {
+        const resolved = await openListClient.resolvePlayback(server, item.itemId);
+        return remoteTreeEntryToImportedMedia(
+          server,
+          {name: item.name, path: item.itemId},
+          resolved.streamUrl,
+          resolved.subtitles,
+        );
+      }
+      if (server.kind === 'thunder') {
+        const resolved = await thunderClient.resolvePlayback(server, item.itemId);
+        return remoteTreeEntryToImportedMedia(
+          server,
+          {name: item.name, path: item.itemId},
+          resolved.streamUrl,
+          resolved.subtitles,
+          {userAgent: resolved.userAgent},
+        );
+      }
+      const parentDir = parentRemoteTreePath(item.itemId);
+      const siblingEntries = await webdavClient.listDirectory(server, parentDir).catch(() => []);
+      const matchedEntry = siblingEntries.find(e => e.path === item.itemId);
+      const subtitles = (matchedEntry?.subtitleEntries ?? [])
+        .filter(sub => Boolean(sub.url))
+        .map((sub, idx) => ({url: sub.url!, title: sub.name, isDefault: idx === 0}));
+      const streamUrl = webdavClient.buildWebdavFileUrl(server, item.itemId);
+      return remoteTreeEntryToImportedMedia(
+        server,
+        {name: item.name, path: item.itemId, modifiedMs: matchedEntry?.modifiedMs},
+        streamUrl,
+        subtitles,
+      );
+    },
+    [openListClient, thunderClient, webdavClient],
+  );
 
   syncServersRef.current = syncServers;
   const playbackSync = useMemo(
@@ -288,6 +596,9 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
 
   return {
     client,
+    openListClient,
+    webdavClient,
+    thunderClient,
     ready,
     servers,
     storageWarning,
@@ -296,9 +607,12 @@ export function useMediaServers(clientArg?: EmbyJellyfinClient) {
     resumeItems,
     testConnection,
     addOrUpdateServer,
+    reauthorizeThunderServer,
     toggleServerEnabled,
     removeServer,
     refreshAll,
+    listExploreOpenListBackends,
+    resolveTreeResumeMedia,
     beginPlaybackSession,
     syncPlaybackEvent,
     endPlaybackSession,

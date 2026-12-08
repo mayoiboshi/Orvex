@@ -19,6 +19,7 @@ NSURL *OrvexURLForFolderPath(NSString *grant, NSString *relativePath, OrvexFolde
 NSURL *OrvexURLForAuthorizedReference(NSString *fileGrant, NSString *identity,
                                       NSString *folderGrant, NSString *folderPath,
                                       OrvexFolderScope **scopeOut, NSError **error);
+extern NSString *_Nullable OrvexSecureStoreCopySecretForKey(NSString *_Nullable key);
 
 @interface OrvexFolderAccessModule : NSObject <RCTBridgeModule, RCTInvalidating, UIDocumentPickerDelegate>
 @end

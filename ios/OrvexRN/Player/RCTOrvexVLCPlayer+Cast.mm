@@ -483,6 +483,10 @@ static void OrvexStyleCastCard(UIView *view, BOOL active)
 - (void)startCastingToDevice:(OrvexDLNADevice *)device
 {
   if (!device || _player == nil || _player.media == nil) return;
+  if (_sourceHttpAuthKey.length > 0) {
+    [self showGestureFeedback:@"需要鉴权的 WebDAV 流暂不支持直投 DLNA，请先缓存到本地" persistent:NO];
+    return;
+  }
 
   NSInteger startPosMs = MAX(0, _player.time.intValue);
   if (_castActive) {

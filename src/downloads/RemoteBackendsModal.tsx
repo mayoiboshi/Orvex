@@ -15,7 +15,11 @@ import {
 import type {OpenListEntry, RemoteBackendConfig, RemoteBackendKind} from './downloadTypes';
 import {formatByteSize} from './formatters';
 import {isValidBackendBaseUrl} from './remoteBackendStore';
-import {listOpenListDirectory, testRemoteBackendConnection} from './remoteRpcClient';
+import {
+  listOpenListDirectory,
+  listOpenListOfflineTools,
+  testRemoteBackendConnection,
+} from './remoteRpcClient';
 import {getOrvexTheme, orvexRadius, orvexSpace, orvexType} from '../ui/designTokens';
 import {SheetButtonV2, SheetHeaderV2} from '../ui/V2Chrome';
 
@@ -54,6 +58,9 @@ export function RemoteBackendsModal({
   const [username, setUsername] = useState('');
   const [secret, setSecret] = useState('');
   const [downloadDir, setDownloadDir] = useState('');
+  const [offlineTool, setOfflineTool] = useState('');
+  const [transportMode, setTransportMode] = useState<'proxy' | 'direct'>('proxy');
+  const [probedTools, setProbedTools] = useState<string[]>([]);
   const [testingId, setTestingId] = useState<string | null>(null);
 
   const [browsingBackend, setBrowsingBackend] = useState<RemoteBackendConfig | null>(null);
@@ -91,6 +98,8 @@ export function RemoteBackendsModal({
       ...(username.trim() ? {username: username.trim()} : {}),
       ...(secret.trim() ? {secret: secret.trim()} : {}),
       ...(downloadDir.trim() ? {downloadDir: downloadDir.trim()} : {}),
+      ...(kind === 'openlist' && offlineTool.trim() ? {offlineTool: offlineTool.trim()} : {}),
+      ...(kind === 'openlist' ? {transportMode} : {}),
     };
     await onSaveBackends([...backends, created]);
     setName('');
@@ -98,12 +107,22 @@ export function RemoteBackendsModal({
     setUsername('');
     setSecret('');
     setDownloadDir('');
+    setOfflineTool('');
+    setProbedTools([]);
   };
 
   const testBackend = async (backend: RemoteBackendConfig) => {
     setTestingId(backend.id);
     try {
       const msg = await testRemoteBackendConnection(backend);
+      if (backend.kind === 'openlist') {
+        const tools = await listOpenListOfflineTools(backend, backend.downloadDir || '/').catch(() => []);
+        if (tools.length > 0) {
+          setProbedTools(tools);
+          Alert.alert('连接成功', `${backend.name}: ${msg}\n可用离线工具：${tools.join('、')}`);
+          return;
+        }
+      }
       Alert.alert('连接成功', `${backend.name}: ${msg}`);
     } catch (err) {
       Alert.alert('连接失败', err instanceof Error ? err.message : '无法连通远端服务');
@@ -160,7 +179,7 @@ export function RemoteBackendsModal({
                   style={[localStyles.targetPill, {backgroundColor: dispatchTarget === b.id ? theme.accentSoft : theme.fill}]}
                 >
                   <Text style={[localStyles.targetText, {color: dispatchTarget === b.id ? theme.accent : theme.label}]}>
-                    {b.kind === 'openlist' ? `云离线 · ${b.name}` : `远端 · ${b.name}`}
+                    {b.kind === 'openlist' || b.kind === 'thunder' ? `云离线 · ${b.name}` : `远端 · ${b.name}`}
                   </Text>
                 </Pressable>
               ))}
@@ -240,11 +259,16 @@ export function RemoteBackendsModal({
                 <View style={localStyles.backendTop}>
                   <View style={localStyles.rowInfo}>
                     <Text style={[localStyles.rowTitle, {color: theme.label}]}>
-                      {b.name} · {b.kind.toUpperCase()}
+                      {b.name} · {b.kind === 'thunder' ? '迅雷云盘（已同步）' : b.kind.toUpperCase()}
+                      {b.kind === 'openlist' && b.offlineTool ? ` (${b.offlineTool})` : ''}
                     </Text>
-                    <Text numberOfLines={1} style={[localStyles.rowSub, {color: theme.labelSecondary}]}>{b.baseUrl}</Text>
+                    <Text numberOfLines={1} style={[localStyles.rowSub, {color: theme.labelSecondary}]}>
+                      {b.kind === 'thunder' ? '同步自「媒体库 → 远程媒体与网盘」（支持直投云离线）' : b.baseUrl}
+                    </Text>
                   </View>
-                  <Switch value={b.enabled} onValueChange={v => toggleEnabled(b.id, v)} />
+                  {b.kind !== 'thunder' ? (
+                    <Switch value={b.enabled} onValueChange={v => toggleEnabled(b.id, v)} />
+                  ) : null}
                 </View>
                 <View style={localStyles.backendActions}>
                   <Pressable
@@ -269,13 +293,15 @@ export function RemoteBackendsModal({
                       <Text style={[localStyles.smallBtnText, {color: theme.accent}]}>浏览网盘并拉取</Text>
                     </Pressable>
                   ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => removeBackend(b.id)}
-                    style={[localStyles.smallBtn, {backgroundColor: theme.dangerSoft}]}
-                  >
-                    <Text style={[localStyles.smallBtnText, {color: theme.danger}]}>删除</Text>
-                  </Pressable>
+                  {b.kind !== 'thunder' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => removeBackend(b.id)}
+                      style={[localStyles.smallBtn, {backgroundColor: theme.dangerSoft}]}
+                    >
+                      <Text style={[localStyles.smallBtnText, {color: theme.danger}]}>删除</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             ))
@@ -347,11 +373,65 @@ export function RemoteBackendsModal({
             <TextInput
               value={downloadDir}
               onChangeText={setDownloadDir}
-              placeholder={kind === 'openlist' ? '离线默认保存目录（如 /Anime）' : '远端保存路径（可选）'}
+              placeholder={kind === 'openlist' ? '离线默认保存目录（如 /迅雷云盘）' : '远端保存路径（可选）'}
               placeholderTextColor={theme.labelTertiary}
               autoCapitalize="none"
               style={[localStyles.input, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
             />
+            {kind === 'openlist' ? (
+              <>
+                <View style={localStyles.targetRow}>
+                  {([
+                    {value: 'proxy', label: '优先 /p 代理拉取（迅雷推荐）'},
+                    {value: 'direct', label: '直链 raw_url'},
+                  ] as const).map(opt => (
+                    <Pressable
+                      key={opt.value}
+                      accessibilityRole="button"
+                      onPress={() => setTransportMode(opt.value)}
+                      style={[
+                        localStyles.targetPill,
+                        {backgroundColor: transportMode === opt.value ? theme.accentSoft : theme.fill},
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          localStyles.targetText,
+                          {color: transportMode === opt.value ? theme.accent : theme.label},
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={offlineTool}
+                  onChangeText={setOfflineTool}
+                  placeholder="离线工具（留空自动探测，如 Thunder / ThunderBrowser / aria2）"
+                  placeholderTextColor={theme.labelTertiary}
+                  autoCapitalize="none"
+                  style={[localStyles.input, {color: theme.label, backgroundColor: theme.surfaceSecondary, borderColor: theme.separator}]}
+                />
+                <View style={localStyles.targetRow}>
+                  {(probedTools.length > 0 ? probedTools : ['Thunder', 'ThunderBrowser', 'ThunderX', 'aria2']).map(t => (
+                    <Pressable
+                      key={t}
+                      accessibilityRole="button"
+                      onPress={() => setOfflineTool(t)}
+                      style={[
+                        localStyles.targetPill,
+                        {backgroundColor: offlineTool === t ? theme.accentSoft : theme.fill},
+                      ]}
+                    >
+                      <Text style={[localStyles.targetText, {color: offlineTool === t ? theme.accent : theme.label}]}>
+                        {t}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
             <SheetButtonV2
               label="添加并启用"
               accessibilityLabel="保存远端后端"

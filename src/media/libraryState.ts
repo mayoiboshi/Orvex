@@ -14,10 +14,15 @@ export type ImportedMedia = {
   folderEntryId?: string;
   referenceSourceId?: string;
   /** Transient only: remote media server playback fields are never persisted into @orvex/library/v1. */
+  remoteServerKind?: 'emby' | 'jellyfin' | 'openlist' | 'webdav' | 'thunder';
   remoteServerId?: string;
   remoteItemId?: string;
   remoteMediaSourceId?: string;
   remoteSubtitles?: RemoteSubtitleEntry[];
+  /** Transient Keychain key & username for WebDAV HTTP Basic Auth (never persisted or logged). */
+  remoteHttpAuthKey?: string;
+  remoteHttpAuthUser?: string;
+  remoteHttpUserAgent?: string;
   /** Transient only: private reference grants are never serialized here. */
   fileGrant?: string;
   fileIdentity?: string;

@@ -740,7 +740,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   folderEntries={catalog.joinedFolderEntries}
                   onReauthorizeFolderRoot={catalog.reauthorizeFolderRoot}
                   mediaServers={mediaServers.servers} mediaServerRuntimeById={mediaServers.runtimeById} remoteResumeItems={mediaServers.resumeItems}
-                  onSelectRemoteItem={setSelectedRemoteItem} onOpenRemoteServerInLibrary={openRemoteServerInLibrary}
+                  onSelectRemoteItem={setSelectedRemoteItem} onResumeRemoteItem={item => { mediaServers.resolveTreeResumeMedia(item).then(m => { if (m) openPlayer(m, item.positionMs); }).catch(() => undefined); }} onOpenRemoteServerInLibrary={openRemoteServerInLibrary}
                   mediaServerCount={mediaServers.servers.filter(s => s.enabled).length} onOpenMediaServers={() => setMediaServerModalVisible(true)}
                   onResume={item => {
                     if (
@@ -782,7 +782,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   onCancelFolderScan={catalog.cancelFolderScan}
                   onScanFolderRoot={catalog.scanFolderRoot}
                   onReauthorizeFolderRoot={catalog.reauthorizeFolderRoot}
-                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client}
+                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client} openListClient={mediaServers.openListClient} webdavClient={mediaServers.webdavClient} thunderClient={mediaServers.thunderClient} onReauthorizeThunder={mediaServers.reauthorizeThunderServer} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx)}
                   selectedRemoteServerId={selectedRemoteServerId} onSelectRemoteServerId={setSelectedRemoteServerId} onSelectRemoteItem={setSelectedRemoteItem} onOpenMediaServers={() => setMediaServerModalVisible(true)}
                   onRemoveFolderRoot={catalog.removeFolderRoot}
                   media={catalog.availableLibraryMedia}

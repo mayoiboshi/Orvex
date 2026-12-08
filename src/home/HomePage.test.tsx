@@ -272,3 +272,74 @@ test('homepage passes unwatched filter and folder context when opening library',
     await act(() => renderer.unmount());
   }
 });
+
+test('home dispatches tree resume items via onResumeRemoteItem and shows OpenList/WebDAV badges', async () => {
+  const onResumeRemoteItem = jest.fn();
+  const onSelectRemoteItem = jest.fn();
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <HomePage
+        dark={false}
+        foreground="#111"
+        secondary="#666"
+        accent="#2563EB"
+        wide={false}
+        recentCardWidth={116}
+        recentGridGap={12}
+        onOpenPlayer={jest.fn()}
+        onOpenLibrary={jest.fn()}
+        onOpenHistory={jest.fn()}
+        history={[]}
+        media={[]}
+        libraryReady
+        showContinue
+        onResume={jest.fn()}
+        onPlayMedia={jest.fn()}
+        metadataRecords={{}}
+        onOpenAnimeWork={jest.fn()}
+        onOpenMetadata={jest.fn()}
+        storageIssue=""
+        mediaServers={[
+          {id: 'ol-1', kind: 'openlist', name: '家庭网盘', baseUrl: 'https://alist.local', enabled: true, transportMode: 'proxy'},
+          {id: 'wd-1', kind: 'webdav', name: '极空间', baseUrl: 'https://nas.local/dav', enabled: true},
+        ]}
+        mediaServerRuntimeById={{
+          'ol-1': {status: 'online'},
+          'wd-1': {status: 'online'},
+        }}
+        remoteResumeItems={[
+          {
+            compositeId: 'openlist:ol-1:/Anime/ep01.mkv',
+            serverId: 'ol-1',
+            kind: 'openlist',
+            serverName: '家庭网盘',
+            itemId: '/Anime/ep01.mkv',
+            itemType: 'Video',
+            name: 'ep01.mkv',
+            durationMs: 1_200_000,
+            positionMs: 300_000,
+            played: false,
+            audioStreams: [],
+            subtitleStreams: [],
+          },
+        ]}
+        onSelectRemoteItem={onSelectRemoteItem}
+        onResumeRemoteItem={onResumeRemoteItem}
+        onOpenMediaServers={jest.fn()}
+      />,
+    );
+  });
+
+  try {
+    expect(JSON.stringify(renderer.toJSON())).toContain('OpenList');
+    expect(JSON.stringify(renderer.toJSON())).toContain('WebDAV');
+    await act(async () => {
+      renderer.root.findByProps({accessibilityLabel: '继续播放远程作品 ep01.mkv'}).props.onPress();
+    });
+    expect(onResumeRemoteItem).toHaveBeenCalledTimes(1);
+    expect(onSelectRemoteItem).not.toHaveBeenCalled();
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});

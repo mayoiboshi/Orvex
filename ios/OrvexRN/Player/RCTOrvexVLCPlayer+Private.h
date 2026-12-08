@@ -76,6 +76,10 @@
   VLCMediaPlayer *_player;
   NSString *_mediaId;
   NSString *_relativePath;
+  NSString *_sourceHttpAuthKey;
+  NSString *_sourceHttpAuthUser;
+  NSString *_sourceHttpAuthHost;
+  NSString *_sourceHttpUserAgent;
   OrvexFolderScope *_folderPlaybackScope;
   NSUInteger _sourceOpenRequest;
   NSString *_sessionId;

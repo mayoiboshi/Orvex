@@ -863,6 +863,9 @@ export function PlayerPage({
             sourceMediaId={request?.media.id}
             sourceFileGrant={request?.media.fileGrant}
             sourceFileIdentity={request?.media.fileIdentity}
+            sourceHttpAuthKey={request?.media.remoteHttpAuthKey}
+            sourceHttpAuthUser={request?.media.remoteHttpAuthUser}
+            sourceHttpUserAgent={request?.media.remoteHttpUserAgent}
             sourceFolderGrant={request?.media.folderGrant}
             sourceFolderPath={request?.media.folderPath}
             sourceFolderRootId={request?.media.folderRootId}

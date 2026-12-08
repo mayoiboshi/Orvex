@@ -461,7 +461,7 @@ export function ExploreDownloadsPage({
     const remoteKind = task.remoteBackendId
       ? controller.remoteBackends.find(b => b.id === task.remoteBackendId)?.kind
       : undefined;
-    const supportsFileDeletion = !remoteKind || remoteKind === 'qbittorrent';
+    const supportsFileDeletion = !remoteKind || remoteKind === 'qbittorrent' || remoteKind === 'thunder';
     Alert.alert(
       '移除下载任务',
       supportsFileDeletion ? `选择移除「${task.title}」的方式：` : `确认从远程队列移除「${task.title}」的记录？`,
@@ -530,7 +530,7 @@ export function ExploreDownloadsPage({
   const filePickerOpen = Boolean(controller.filePickerTask || controller.pendingTorrentDraft);
   const activeTargetLabel = controller.activeRemoteBackend
     ? (controller.activeRemoteBackend.kind === 'openlist'
-      ? `云离线 · ${controller.activeRemoteBackend.name}`
+      ? `云离线 · ${controller.activeRemoteBackend.name}${controller.activeRemoteBackend.offlineTool ? ` (${controller.activeRemoteBackend.offlineTool})` : ''}`
       : `远端 · ${controller.activeRemoteBackend.name}`)
     : '本机多引擎';
 

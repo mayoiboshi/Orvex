@@ -27,13 +27,18 @@ import {styles} from '../ui/styles';
 import {SurfaceCard} from '../ui/surfaces';
 import {FilterChipV2, GroupedListV2, GroupedRowDivider, GroupedRowIcon, SegmentedControlV2} from '../ui/V2Chrome';
 import type {EmbyJellyfinClient} from '../mediaServer/embyJellyfinClient';
-import type {
-  MediaServerConfig,
-  MediaServerRuntimeState,
-  RemoteLibraryView,
-  RemoteMediaItem,
+import {
+  isTreeMediaServerKind,
+  type MediaServerConfig,
+  type MediaServerRuntimeState,
+  type RemoteLibraryView,
+  type RemoteMediaItem,
 } from '../mediaServer/mediaServerTypes';
+import type {OpenListMediaClient} from '../mediaServer/openListMediaClient';
 import {RemoteLibraryBrowser} from '../mediaServer/RemoteLibraryBrowser';
+import {RemoteTreeBrowser} from '../mediaServer/RemoteTreeBrowser';
+import type {ThunderClient} from '../mediaServer/thunderClient';
+import type {WebdavClient} from '../mediaServer/webdavClient';
 
 export type LibraryPageProps = {
   dark: boolean;
@@ -74,9 +79,19 @@ export type LibraryPageProps = {
   mediaServerViewsById?: Record<string, RemoteLibraryView[]>;
   mediaServerRuntimeById?: Record<string, MediaServerRuntimeState>;
   mediaServerClient?: EmbyJellyfinClient;
+  openListClient?: OpenListMediaClient;
+  webdavClient?: WebdavClient;
+  thunderClient?: ThunderClient;
   selectedRemoteServerId?: string | null;
   onSelectRemoteServerId?: (serverId: string | null) => void;
   onSelectRemoteItem?: (item: RemoteMediaItem) => void;
+  onReauthorizeThunder?: (serverId: string) => Promise<void> | void;
+  onPlayRemote?: (
+    media: ImportedMedia,
+    positionMs: number,
+    queue?: ImportedMedia[],
+    queueIndex?: number,
+  ) => void;
   onOpenMediaServers?: () => void;
   folderContextRequest?: {rootId: string | null; seq: number} | null;
 };
@@ -124,9 +139,14 @@ export function LibraryPage({
   mediaServerViewsById = {},
   mediaServerRuntimeById = {},
   mediaServerClient,
+  openListClient,
+  webdavClient,
+  thunderClient,
   selectedRemoteServerId = null,
   onSelectRemoteServerId,
   onSelectRemoteItem,
+  onReauthorizeThunder,
+  onPlayRemote,
   onOpenMediaServers,
   folderContextRequest = null,
 }: LibraryPageProps) {
@@ -302,7 +322,27 @@ export function LibraryPage({
           ) : null}
         </ScrollView>
       ) : null}
-      {activeRemoteServer && mediaServerClient ? (
+      {activeRemoteServer && isTreeMediaServerKind(activeRemoteServer.kind) && openListClient && webdavClient && onPlayRemote && (activeRemoteServer.kind !== 'thunder' || thunderClient) ? (
+        <RemoteTreeBrowser
+          server={activeRemoteServer}
+          runtimeState={mediaServerRuntimeById[activeRemoteServer.id]}
+          openListClient={openListClient}
+          webdavClient={webdavClient}
+          thunderClient={thunderClient}
+          query={query}
+          dark={dark}
+          foreground={foreground}
+          secondary={secondary}
+          accent={accent}
+          onPlayRemote={onPlayRemote}
+          onReauthorizeThunder={
+            activeRemoteServer.kind === 'thunder' && onReauthorizeThunder
+              ? () => onReauthorizeThunder(activeRemoteServer.id)
+              : undefined
+          }
+          onOpenServerSettings={() => onOpenMediaServers?.()}
+        />
+      ) : activeRemoteServer && mediaServerClient ? (
         <RemoteLibraryBrowser
           server={activeRemoteServer}
           views={mediaServerViewsById[activeRemoteServer.id] ?? []}

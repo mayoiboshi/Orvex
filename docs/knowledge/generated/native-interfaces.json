@@ -250,7 +250,7 @@
     {
       "component_name": "OrvexVLCPlayer",
       "path": "specs/OrvexVLCPlayerNativeComponent.ts",
-      "line": 49,
+      "line": 52,
       "props": [
         {
           "name": "controlCommand",
@@ -339,6 +339,21 @@
         },
         {
           "name": "sourceFolderRootId",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceHttpAuthKey",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceHttpAuthUser",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "sourceHttpUserAgent",
           "type": "string",
           "optional": true
         },
@@ -630,7 +645,7 @@
       "module_name": "OrvexSecureStore",
       "macro": "RCT_EXPORT_MODULE",
       "path": "ios/OrvexRN/Native/OrvexFolderAccess.mm",
-      "line": 719,
+      "line": 740,
       "methods": [
         {
           "name": "pickFolder",
@@ -670,17 +685,17 @@
         {
           "name": "getSecret",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 735
+          "line": 756
         },
         {
           "name": "setSecret",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 764
+          "line": 785
         },
         {
           "name": "deleteSecret",
           "macro": "RCT_EXPORT_METHOD",
-          "line": 811
+          "line": 832
         }
       ],
       "events": [],
@@ -697,6 +712,32 @@
           "name": "logEvent",
           "macro": "RCT_EXPORT_METHOD",
           "line": 128
+        }
+      ],
+      "events": [],
+      "parse_completeness": "complete",
+      "compile_status": "unknown"
+    },
+    {
+      "module_name": "OrvexThunderAuth",
+      "macro": "RCT_EXPORT_MODULE",
+      "path": "ios/OrvexRN/Native/OrvexThunderAuth.mm",
+      "line": 799,
+      "methods": [
+        {
+          "name": "authorize",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 854
+        },
+        {
+          "name": "silentRefresh",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 903
+        },
+        {
+          "name": "clearSession",
+          "macro": "RCT_EXPORT_METHOD",
+          "line": 943
         }
       ],
       "events": [],

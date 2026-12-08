@@ -1,0 +1,1614 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orvex · 远程媒体库二期（OpenList / WebDAV）交互原型（关卡 A）</title>
+  <style>
+    :root {
+      --bg-stage: #0b0e14;
+      --bg-canvas: #090c11;
+      --bg-surface: rgba(24, 30, 42, 0.80);
+      --bg-card: rgba(31, 39, 54, 0.78);
+      --bg-elevated: rgba(40, 49, 67, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.13);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --fg: #f3f6fc;
+      --fg-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --emby: #52b54b;
+      --jellyfin: #8b5cf6;
+      --openlist: #f97316;
+      --webdav: #14b8a6;
+      --local: #38bdf8;
+      --danger: #f43f5e;
+      --warn: #f59e0b;
+      --ok: #22c55e;
+      --radius-s: 10px;
+      --radius-m: 16px;
+      --radius-l: 22px;
+      --safe-top: 48px;
+      --safe-bottom: 24px;
+      --safe-left: 0px;
+      --safe-right: 0px;
+    }
+
+    body.light {
+      --bg-stage: #d9e1ee;
+      --bg-canvas: #f2f5fb;
+      --bg-surface: rgba(255, 255, 255, 0.86);
+      --bg-card: rgba(255, 255, 255, 0.92);
+      --bg-elevated: rgba(241, 245, 249, 0.96);
+      --glass-border: rgba(15, 23, 42, 0.10);
+      --glass-highlight: rgba(255, 255, 255, 0.75);
+      --fg: #0f172a;
+      --fg-muted: #64748b;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: radial-gradient(circle at 20% 0%, #192438 0%, var(--bg-stage) 62%);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    body.light {
+      background: radial-gradient(circle at 20% 0%, #eaf0f9 0%, var(--bg-stage) 68%);
+    }
+
+    /* Prototype Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 11px 18px;
+      background: rgba(10, 13, 20, 0.82);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      color: #f4f7fb;
+    }
+    .toolbar-title { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 700; }
+    .gate-pill {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.20);
+      border: 1px solid rgba(249, 115, 22, 0.55);
+      color: #fdba74;
+    }
+    .toolbar-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tb-group {
+      display: inline-flex;
+      background: rgba(255,255,255,0.08);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .tb-btn {
+      border: 0;
+      background: transparent;
+      color: #cbd5e1;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tb-btn.active { background: var(--accent); color: #fff; }
+    .tb-toggle {
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tb-toggle.active { border-color: var(--warn); color: #fde68a; background: rgba(245, 158, 11, 0.18); }
+    .tb-toggle.danger.active { border-color: var(--danger); color: #fecdd3; background: rgba(244, 63, 94, 0.22); }
+
+    /* Stage & Device Frame */
+    .stage {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px 14px 36px;
+      overflow: auto;
+    }
+    .device {
+      position: relative;
+      background: var(--bg-canvas);
+      border-radius: 44px;
+      border: 8px solid #1e2430;
+      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      transition: width 0.24s ease, height 0.24s ease, border-radius 0.24s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .device.iphone-portrait {
+      width: 390px;
+      height: 844px;
+      --safe-top: 48px;
+      --safe-bottom: 24px;
+      --safe-left: 0px;
+      --safe-right: 0px;
+    }
+    .device.iphone-landscape {
+      width: 844px;
+      height: 390px;
+      --safe-top: 16px;
+      --safe-bottom: 18px;
+      --safe-left: 44px;
+      --safe-right: 44px;
+    }
+    .device.ipad-wide {
+      width: 1024px;
+      height: 768px;
+      border-radius: 28px;
+      --safe-top: 24px;
+      --safe-bottom: 18px;
+      --safe-left: 0px;
+      --safe-right: 0px;
+    }
+
+    /* Safe Area Overlay */
+    .safe-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 95;
+    }
+    .device.show-safe .safe-overlay { display: block; }
+    .safe-top, .safe-bottom, .safe-left, .safe-right {
+      position: absolute;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px dashed rgba(245, 158, 11, 0.72);
+      font-size: 10px;
+      font-weight: 600;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .safe-top { top: 0; left: 0; right: 0; height: var(--safe-top); }
+    .safe-bottom { bottom: 0; left: 0; right: 0; height: var(--safe-bottom); }
+    .safe-left { top: 0; bottom: 0; left: 0; width: var(--safe-left); }
+    .safe-right { top: 0; bottom: 0; right: 0; width: var(--safe-right); }
+
+    .notch {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 28px;
+      border-radius: 999px;
+      background: #000;
+      z-index: 80;
+      pointer-events: none;
+    }
+    .device.iphone-landscape .notch {
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 112px;
+    }
+    .device.ipad-wide .notch { display: none; }
+
+    /* App Layout */
+    .app-shell {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+    }
+    .ipad-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    .sidebar {
+      display: none;
+      width: 214px;
+      padding: 24px 12px 16px;
+      border-right: 1px solid var(--glass-border);
+      background: var(--bg-surface);
+      backdrop-filter: blur(22px);
+      flex-direction: column;
+      gap: 6px;
+    }
+    .device.ipad-wide .sidebar { display: flex; }
+    .sidebar-brand { font-size: 19px; font-weight: 800; padding: 6px 12px 14px; letter-spacing: -0.4px; }
+    .side-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 0;
+      background: transparent;
+      color: var(--fg-muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .side-item.active {
+      background: var(--accent-soft);
+      color: var(--fg);
+    }
+
+    .scroll-viewport {
+      flex: 1;
+      overflow-y: auto;
+      padding: calc(var(--safe-top) + 6px) 16px calc(var(--safe-bottom) + 86px);
+    }
+    .device.ipad-wide .scroll-viewport { padding: 26px 24px 28px; }
+    .device.iphone-landscape .scroll-viewport { padding-bottom: calc(var(--safe-bottom) + 68px); }
+
+    /* Header & Chrome */
+    .page-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 10px;
+    }
+    .page-title { font-size: 27px; font-weight: 800; letter-spacing: -0.4px; margin: 0; }
+    .device.iphone-landscape .page-title { font-size: 21px; }
+    .glass-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-highlight);
+      backdrop-filter: blur(18px);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .glass-btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .glass-btn.warn { background: rgba(249, 115, 22, 0.20); border-color: rgba(249, 115, 22, 0.45); color: #fdba74; }
+    body.light .glass-btn.warn { color: #c2410c; }
+    .glass-btn.sm { padding: 5px 10px; font-size: 11.5px; }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 18px 0 9px;
+    }
+    .sec-title { font-size: 16.5px; font-weight: 700; margin: 0; }
+    .sec-action { border: 0; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+
+    /* Continue Watching */
+    .h-scroll {
+      display: flex;
+      gap: 11px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .cont-card {
+      width: 218px;
+      flex: 0 0 auto;
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-m);
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .cont-thumb {
+      height: 112px;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      padding: 8px;
+    }
+    .src-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: #fff;
+      backdrop-filter: blur(10px);
+    }
+    .badge-local { background: rgba(14, 165, 233, 0.88); }
+    .badge-jellyfin { background: rgba(139, 92, 246, 0.88); }
+    .badge-emby { background: rgba(82, 181, 75, 0.88); }
+    .badge-openlist { background: rgba(249, 115, 22, 0.92); }
+    .badge-webdav { background: rgba(20, 184, 166, 0.90); }
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.25);
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: #fff; border-radius: 999px; }
+    .cont-body { padding: 9px 11px 11px; }
+    .cont-title { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cont-sub { font-size: 11.5px; color: var(--fg-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Grouped Card */
+    .grouped-card {
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-m);
+      overflow: hidden;
+    }
+    .source-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 13px;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .source-row + .source-row { border-top: 1px solid var(--glass-border); }
+    .source-left { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+    .source-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      flex: 0 0 auto;
+    }
+    .source-name { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .source-meta { font-size: 11.5px; color: var(--fg-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    .dot-ok { background: var(--ok); }
+    .dot-err { background: var(--danger); }
+
+    /* Pills & Filters */
+    .pill-row {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    .pill {
+      border: 1px solid var(--glass-border);
+      background: var(--bg-surface);
+      color: var(--fg-muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .pill.active { background: var(--accent); border-color: transparent; color: #fff; }
+    .pill.warn-active { background: var(--openlist); border-color: transparent; color: #fff; }
+
+    /* Breadcrumb + View Controls */
+    .tree-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      font-size: 12px;
+      max-width: 100%;
+      flex: 1;
+      min-width: 180px;
+    }
+    .crumb-btn {
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+      white-space: nowrap;
+    }
+    .crumb-btn.current { color: var(--fg); cursor: default; }
+    .crumb-sep { color: var(--fg-muted); font-size: 11px; }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .search-box {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: var(--radius-s);
+      border: 1px solid var(--glass-border);
+      background: var(--bg-card);
+      color: var(--fg);
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    /* Error Banner */
+    .alert-banner {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 11px 13px;
+      border-radius: var(--radius-m);
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(244, 63, 94, 0.42);
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+    .alert-title { font-weight: 700; color: #fda4af; }
+    body.light .alert-title { color: #be123c; }
+    .alert-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Directory Tree List & Grid */
+    .entry-list { display: flex; flex-direction: column; gap: 8px; }
+    .entry-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: var(--radius-m);
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+    }
+    .entry-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; cursor: pointer; }
+    .entry-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      background: var(--bg-elevated);
+      flex: 0 0 auto;
+    }
+    .entry-title { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .entry-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 11.5px; color: var(--fg-muted); }
+    .sub-chip {
+      font-size: 10.5px;
+      font-weight: 650;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    body.light .sub-chip { color: #15803d; }
+    .entry-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+    .entry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .device.iphone-landscape .entry-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .device.ipad-wide .entry-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-card {
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-m);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .grid-cover {
+      height: 86px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      position: relative;
+      cursor: pointer;
+    }
+    .grid-tag {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.58);
+      color: #fff;
+    }
+
+    /* Bottom Glass Tab Bar */
+    .tab-bar {
+      position: absolute;
+      left: calc(var(--safe-left) + 12px);
+      right: calc(var(--safe-right) + 12px);
+      bottom: calc(var(--safe-bottom) + 6px);
+      height: 56px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--glass-highlight);
+      backdrop-filter: blur(22px);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 6px;
+      z-index: 60;
+    }
+    .device.ipad-wide .tab-bar { display: none; }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--fg-muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent-soft); color: var(--accent); }
+    .tab-ico { font-size: 15px; line-height: 1; }
+
+    /* Modal Sheet */
+    .modal-backdrop {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(4, 7, 12, 0.65);
+      backdrop-filter: blur(8px);
+      z-index: 90;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+    }
+    .device.ipad-wide .modal-backdrop,
+    .device.iphone-landscape .modal-backdrop { align-items: center; }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 88%;
+      overflow-y: auto;
+      background: var(--bg-canvas);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-title { font-size: 16.5px; font-weight: 750; margin: 0; }
+    .field-label { display: block; font-size: 12px; font-weight: 650; color: var(--fg-muted); margin: 10px 0 5px; }
+    .input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--glass-border);
+      background: var(--bg-card);
+      color: var(--fg);
+      font-size: 13px;
+      outline: none;
+    }
+    .seg-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg-btn {
+      flex: 1;
+      min-width: 72px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--glass-border);
+      background: var(--bg-card);
+      color: var(--fg-muted);
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      text-align: center;
+    }
+    .seg-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
+    .hint-box {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      background: var(--bg-surface);
+      border: 1px solid var(--glass-border);
+      color: var(--fg-muted);
+    }
+    .hint-box.ok { border-color: rgba(34, 197, 94, 0.45); color: #86efac; background: rgba(34, 197, 94, 0.12); }
+    .hint-box.err { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; background: rgba(244, 63, 94, 0.12); }
+    body.light .hint-box.ok { color: #15803d; }
+    body.light .hint-box.err { color: #be123c; }
+
+    /* Player Overlay */
+    .player-stage {
+      height: 196px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #312e81 100%);
+      border: 1px solid var(--glass-border);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      color: #fff;
+      margin-bottom: 12px;
+    }
+    .device.iphone-landscape .player-stage { height: 140px; }
+    .stream-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .player-sub-preview {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.35);
+      align-self: center;
+    }
+    .queue-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--glass-border);
+      background: var(--bg-card);
+      margin-top: 6px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    .queue-item.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      top: calc(var(--safe-top) + 10px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 110;
+      white-space: nowrap;
+      max-width: 90%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-title">
+      <span>Orvex · 远程媒体库二期（OpenList / WebDAV）原型</span>
+      <span class="gate-pill">关卡 A 审阅 · 纯模拟数据</span>
+    </div>
+    <div class="toolbar-controls">
+      <div class="tb-group" id="sizeGroup">
+        <button class="tb-btn active" data-size="iphone-portrait">iPhone 竖屏 (390×844)</button>
+        <button class="tb-btn" data-size="iphone-landscape">iPhone 横屏 (844×390)</button>
+        <button class="tb-btn" data-size="ipad-wide">iPad 宽屏 (1024×768)</button>
+      </div>
+      <div class="tb-group" id="themeGroup">
+        <button class="tb-btn active" data-theme="dark">深色</button>
+        <button class="tb-btn" data-theme="light">浅色</button>
+      </div>
+      <button class="tb-toggle" id="safeToggle">Safe Area</button>
+      <button class="tb-toggle danger" id="errorSimToggle">模拟迅雷 Token 失效 / 401</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="device iphone-portrait" id="device">
+      <div class="notch"></div>
+      <div class="safe-overlay">
+        <div class="safe-top">Safe Top</div>
+        <div class="safe-bottom">Safe Bottom</div>
+        <div class="safe-left">Safe L</div>
+        <div class="safe-right">Safe R</div>
+      </div>
+      <div class="toast" id="toast"></div>
+
+      <div class="app-shell">
+        <div class="ipad-body">
+          <aside class="sidebar">
+            <div class="sidebar-brand">Orvex</div>
+            <button class="side-item active" data-tab="home">🏠 首页</button>
+            <button class="side-item" data-tab="library">🗂️ 媒体库</button>
+            <button class="side-item" data-tab="explore">🧭 探索</button>
+            <button class="side-item" data-tab="history">🕘 播放记录</button>
+            <button class="side-item" data-tab="settings">⚙️ 设置</button>
+          </aside>
+          <main class="scroll-viewport" id="viewport"></main>
+        </div>
+
+        <nav class="tab-bar">
+          <button class="tab-btn active" data-tab="home"><span class="tab-ico">🏠</span><span>首页</span></button>
+          <button class="tab-btn" data-tab="library"><span class="tab-ico">🗂️</span><span>媒体库</span></button>
+          <button class="tab-btn" data-tab="explore"><span class="tab-ico">🧭</span><span>探索</span></button>
+          <button class="tab-btn" data-tab="history"><span class="tab-ico">🕘</span><span>记录</span></button>
+          <button class="tab-btn" data-tab="settings"><span class="tab-ico">⚙️</span><span>设置</span></button>
+        </nav>
+      </div>
+
+      <!-- Source Manager Modal -->
+      <div class="modal-backdrop" id="sourceModal">
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h3 class="modal-title">媒体来源管理（一期 + 二期）</h3>
+            <button class="glass-btn sm" id="closeSourceModal">关闭</button>
+          </div>
+
+          <div id="configuredSourcesWrap"></div>
+
+          <div class="sec-head" style="margin-top:14px;">
+            <span class="sec-title" style="font-size:14.5px;">新增远端来源</span>
+            <button class="glass-btn sm warn" id="importExploreOpenListBtn">从探索页 OpenList 导入</button>
+          </div>
+
+          <div class="seg-row" id="kindSelector">
+            <button class="seg-btn" data-kind="emby">Emby</button>
+            <button class="seg-btn" data-kind="jellyfin">Jellyfin</button>
+            <button class="seg-btn active" data-kind="openlist">OpenList</button>
+            <button class="seg-btn" data-kind="webdav">WebDAV</button>
+          </div>
+
+          <div id="sourceFormBody"></div>
+          <div id="testResultBox"></div>
+
+          <div style="display:flex; gap:8px; margin-top:14px;">
+            <button class="glass-btn" style="flex:1; justify-content:center;" id="testConnBtn">测试连接</button>
+            <button class="glass-btn primary" style="flex:1; justify-content:center;" id="saveSourceBtn">保存来源</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Playback & Queue Preview Modal -->
+      <div class="modal-backdrop" id="playerModal">
+        <div class="modal-sheet" id="playerModalBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      tab: 'home',
+      errorSimulated: false,
+      librarySource: 'ol-home',
+      viewMode: 'list',
+      searchQuery: '',
+      currentPaths: {
+        'ol-home': '/迅雷云盘/2026新番/葬送的芙莉莲',
+        'wd-nas': '/Anime/经典重温',
+      },
+      exploreTarget: 'ol-home',
+      selectedOfflineTool: 'Thunder',
+      exploreDir: '/迅雷云盘/追番',
+      formKind: 'openlist',
+      formLoginMode: 'password',
+      formTransportMode: 'proxy',
+      formOfflineTool: 'Thunder',
+      formData: {
+        name: '家庭 OpenList',
+        baseUrl: 'https://alist.home.arpa:5244',
+        username: 'orvex',
+        secret: '••••••••',
+        rootPath: '/迅雷云盘',
+      },
+      testResult: null,
+      sources: [
+        { id: 'local', kind: 'local', name: '本地媒体目录', meta: '安全书签 · 2 个根目录', ok: true },
+        { id: 'jf-nas', kind: 'jellyfin', name: '卧室 Jellyfin', meta: 'http://192.168.1.20:8096 · v10.10', ok: true },
+        {
+          id: 'ol-home',
+          kind: 'openlist',
+          name: 'OpenList · 家庭网盘',
+          meta: '优先 /p 代理 · 离线工具: Thunder',
+          baseUrl: 'https://alist.home.arpa:5244',
+          transport: 'proxy',
+          offlineTools: ['Thunder', 'ThunderBrowser', 'aria2'],
+          defaultTool: 'Thunder',
+          ok: true,
+        },
+        {
+          id: 'wd-nas',
+          kind: 'webdav',
+          name: 'WebDAV · 极空间 NAS',
+          meta: 'PROPFIND 只读 · Basic Auth (Keychain)',
+          baseUrl: 'https://nas.home.arpa:5006/dav',
+          ok: true,
+        },
+      ],
+      continueWatching: [
+        {
+          id: 'ol:ol-home:/迅雷云盘/2026新番/葬送的芙莉莲/Frieren.S02E02.1080p.mkv',
+          sourceId: 'ol-home',
+          badge: 'OpenList · 迅雷',
+          badgeClass: 'badge-openlist',
+          title: '葬送的芙莉莲 第 02 话',
+          sub: '本机断点 14:22 / 24:10 · /p 代理流',
+          progress: 60,
+          gradient: 'linear-gradient(135deg, #7c2d12, #ea580c)',
+          fileName: 'Frieren.S02E02.1080p.mkv',
+          subtitles: ['Frieren.S02E02.scjp.ass', 'Frieren.S02E02.tc.srt'],
+          transport: 'proxy',
+        },
+        {
+          id: 'jf:jf-nas:item-991',
+          sourceId: 'jf-nas',
+          badge: 'Jellyfin',
+          badgeClass: 'badge-jellyfin',
+          title: '药屋少女的呢喃 E18',
+          sub: '服务端续播 08:15 · Direct Play',
+          progress: 34,
+          gradient: 'linear-gradient(135deg, #312e81, #7c3aed)',
+          fileName: 'Kusuriya.E18.mkv',
+          subtitles: ['服务端内嵌简繁 ASS'],
+          transport: 'direct',
+        },
+        {
+          id: 'wd:wd-nas:/Anime/经典重温/EVA.1995.E01.mkv',
+          sourceId: 'wd-nas',
+          badge: 'WebDAV',
+          badgeClass: 'badge-webdav',
+          title: '新世纪福音战士 E01',
+          sub: '本机断点 19:05 / 23:40',
+          progress: 81,
+          gradient: 'linear-gradient(135deg, #134e4a, #0d9488)',
+          fileName: 'EVA.1995.E01.mkv',
+          subtitles: ['EVA.1995.E01.ass'],
+          transport: 'webdav',
+        },
+      ],
+      trees: {
+        'ol-home': {
+          '/': [
+            { name: '迅雷云盘', isDir: true, path: '/迅雷云盘', note: 'Thunder 驱动 · 建议 /p 代理' },
+            { name: '115 网盘', isDir: true, path: '/115 网盘', note: '115 Open' },
+            { name: '夸克网盘', isDir: true, path: '/夸克网盘', note: 'Quark' },
+          ],
+          '/迅雷云盘': [
+            { name: '2026新番', isDir: true, path: '/迅雷云盘/2026新番', note: '3 个项目' },
+            { name: '追番', isDir: true, path: '/迅雷云盘/追番', note: '离线默认目录' },
+          ],
+          '/迅雷云盘/2026新番': [
+            { name: '葬送的芙莉莲', isDir: true, path: '/迅雷云盘/2026新番/葬送的芙莉莲', note: '4 集 · 含同目录字幕' },
+            { name: '胆大党 第二季', isDir: true, path: '/迅雷云盘/2026新番/胆大党 第二季', note: '12 集' },
+          ],
+          '/迅雷云盘/2026新番/葬送的芙莉莲': [
+            { name: 'Frieren.S02E01.1080p.mkv', isDir: false, size: '1.18 GB', subtitles: ['[ASS] 简日双语', '[SRT] 简体'] },
+            { name: 'Frieren.S02E02.1080p.mkv', isDir: false, size: '1.24 GB', subtitles: ['[ASS] 简日双语', '[SRT] 简体'] },
+            { name: 'Frieren.S02E03.1080p.mkv', isDir: false, size: '1.12 GB', subtitles: ['[ASS] 简日双语'] },
+            { name: 'Frieren.S02E04.1080p.mkv', isDir: false, size: '1.31 GB', subtitles: [] },
+          ],
+          '/迅雷云盘/追番': [
+            { name: '[Nekomoe] 剧场版测试.mkv', isDir: false, size: '2.45 GB', subtitles: ['[ASS] 简繁'] },
+          ],
+        },
+        'wd-nas': {
+          '/': [
+            { name: 'Anime', isDir: true, path: '/Anime', note: 'WebDAV 共享' },
+            { name: 'Movies', isDir: true, path: '/Movies', note: 'WebDAV 共享' },
+          ],
+          '/Anime': [
+            { name: '经典重温', isDir: true, path: '/Anime/经典重温', note: '2 个视频' },
+          ],
+          '/Anime/经典重温': [
+            { name: 'EVA.1995.E01.mkv', isDir: false, size: '920 MB', subtitles: ['[ASS] 简体特效'] },
+            { name: 'EVA.1995.E02.mkv', isDir: false, size: '945 MB', subtitles: ['[ASS] 简体特效'] },
+          ],
+        },
+      },
+      exploreResults: [
+        { id: 'res-1', title: '[LoliHouse] 葬送的芙莉莲 S02E05 [WebRip 1080p HEVC]', kind: 'magnet', size: '1.16 GB', seeders: 148 },
+        { id: 'res-2', title: '剧场版示例片源.2026.2160p.mkv（ed2k 秒传测试）', kind: 'ed2k', size: '4.32 GB', seeders: 62 },
+      ],
+      offlineTasks: [
+        { id: 'tid-101', title: '[LoliHouse] 葬送的芙莉莲 S02E04', tool: 'Thunder', status: 'completed', progress: 100, targetDir: '/迅雷云盘/2026新番/葬送的芙莉莲' },
+      ],
+      playerState: null,
+      toastTimer: null,
+    };
+
+    const deviceEl = document.getElementById('device');
+    const viewportEl = document.getElementById('viewport');
+    const sourceModalEl = document.getElementById('sourceModal');
+    const playerModalEl = document.getElementById('playerModal');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      if (state.toastTimer) clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function openSourceModal() {
+      state.testResult = null;
+      renderSourceModal();
+      sourceModalEl.classList.add('open');
+    }
+
+    function closeSourceModal() {
+      sourceModalEl.classList.remove('open');
+    }
+
+    function openPlayerPreview(payload) {
+      state.playerState = {
+        ...payload,
+        activeEpisode: payload.fileName,
+        activeSubtitleIdx: 0,
+        directLinkFailed: false,
+      };
+      renderPlayerModal();
+      playerModalEl.classList.add('open');
+    }
+
+    function closePlayerModal() {
+      playerModalEl.classList.remove('open');
+    }
+
+    function renderHome() {
+      const olBroken = state.errorSimulated;
+      return `
+        <div class="page-head">
+          <h1 class="page-title">首页</h1>
+          <button class="glass-btn" onclick="openSourceModal()">+ 管理来源</button>
+        </div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">继续观看（多来源融合）</h2>
+          <button class="sec-action" onclick="switchTab('history')">全部历史</button>
+        </div>
+        <div class="h-scroll">
+          ${state.continueWatching.map(item => `
+            <div class="cont-card" onclick="playContinueItem('${item.id}')">
+              <div class="cont-thumb" style="background:${item.gradient};">
+                <span class="src-badge ${item.badgeClass}">${item.badge}</span>
+                <div class="progress-track"><div class="progress-fill" style="width:${item.progress}%"></div></div>
+              </div>
+              <div class="cont-body">
+                <div class="cont-title">${item.title}</div>
+                <div class="cont-sub">${item.sub}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">媒体来源</h2>
+          <button class="sec-action" onclick="openSourceModal()">配置</button>
+        </div>
+        <div class="grouped-card">
+          ${state.sources.map(src => {
+            const isBroken = src.kind === 'openlist' && olBroken;
+            const iconBg = src.kind === 'local' ? '#0ea5e9' : src.kind === 'jellyfin' ? '#8b5cf6' : src.kind === 'emby' ? '#52b54b' : src.kind === 'openlist' ? '#f97316' : '#14b8a6';
+            const iconTxt = src.kind === 'local' ? '📁' : src.kind === 'jellyfin' ? 'J' : src.kind === 'emby' ? 'E' : src.kind === 'openlist' ? 'O' : 'W';
+            return `
+              <div class="source-row" onclick="jumpToSource('${src.id}')">
+                <div class="source-left">
+                  <div class="source-icon" style="background:${iconBg};">${iconTxt}</div>
+                  <div style="min-width:0;">
+                    <div class="source-name">${src.name}</div>
+                    <div class="source-meta">
+                      <span class="status-dot ${isBroken ? 'dot-err' : 'dot-ok'}"></span>
+                      ${isBroken ? '迅雷上游异常 (empty token / need verify)' : src.meta}
+                    </div>
+                  </div>
+                </div>
+                <span style="color:var(--fg-muted); font-size:13px;">›</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderBreadcrumbs(sourceId, path) {
+      const parts = path.split('/').filter(Boolean);
+      const crumbs = [{ label: '根目录', path: '/' }];
+      let acc = '';
+      for (const p of parts) {
+        acc += '/' + p;
+        crumbs.push({ label: p, path: acc });
+      }
+      return crumbs.map((c, idx) => {
+        const isLast = idx === crumbs.length - 1;
+        return `
+          ${idx > 0 ? '<span class="crumb-sep">/</span>' : ''}
+          <button class="crumb-btn ${isLast ? 'current' : ''}" ${isLast ? '' : `onclick="navigateDir('${sourceId}', '${c.path}')"`}>${c.label}</button>
+        `;
+      }).join('');
+    }
+
+    function renderLibrary() {
+      const activeSrc = state.sources.find(s => s.id === state.librarySource) || state.sources[0];
+      const isTree = activeSrc.kind === 'openlist' || activeSrc.kind === 'webdav';
+      const currentPath = state.currentPaths[activeSrc.id] || '/';
+      const entries = (state.trees[activeSrc.id] && state.trees[activeSrc.id][currentPath]) || [];
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = q ? entries.filter(e => e.name.toLowerCase().includes(q)) : entries;
+      const showOlError = activeSrc.kind === 'openlist' && state.errorSimulated;
+
+      return `
+        <div class="page-head">
+          <h1 class="page-title">媒体库</h1>
+          <button class="glass-btn" onclick="openSourceModal()">来源</button>
+        </div>
+
+        <div class="pill-row">
+          ${state.sources.map(src => {
+            const cls = src.id === state.librarySource ? (src.kind === 'openlist' ? 'pill warn-active' : 'pill active') : 'pill';
+            return `<button class="${cls}" onclick="selectLibrarySource('${src.id}')">${src.name}</button>`;
+          }).join('')}
+        </div>
+
+        ${isTree ? `
+          <div class="tree-toolbar">
+            <div class="breadcrumb">${renderBreadcrumbs(activeSrc.id, currentPath)}</div>
+            <button class="glass-btn sm" onclick="toggleViewMode()">${state.viewMode === 'list' ? '切换网格' : '切换列表'}</button>
+          </div>
+          <div class="search-row">
+            <input class="search-box" style="margin-bottom:0;" placeholder="筛选当前目录文件或文件夹…" value="${state.searchQuery}" oninput="updateSearch(this.value)" />
+          </div>
+        ` : `
+          <div class="hint-box">
+            当前来源为 <strong>${activeSrc.name}</strong>（一期已落地能力）。切换上方 <strong>OpenList · 家庭网盘</strong> 或 <strong>WebDAV · 极空间 NAS</strong> 可体验二期目录树浏览与迅雷代理流。
+          </div>
+        `}
+
+        ${showOlError ? `
+          <div class="alert-banner">
+            <div class="alert-title">OpenList 迅雷驱动返回异常（模拟 401 / need verify）</div>
+            <div>上游报错：<code>empty token / review_panel</code>。本地媒体库与 Jellyfin / WebDAV 不受影响，可重试或在 OpenList 管理后台刷新迅雷凭证。</div>
+            <div class="alert-actions">
+              <button class="glass-btn sm" onclick="recoverErrorSim()">模拟重试恢复</button>
+              <button class="glass-btn sm" onclick="openSourceModal()">编辑来源配置</button>
+            </div>
+          </div>
+        ` : ''}
+
+        ${isTree ? (
+          filtered.length === 0
+            ? `<div class="hint-box">当前目录下暂无匹配条目（严格按层懒加载，未触发后台全盘扫描）。</div>`
+            : state.viewMode === 'list'
+              ? `<div class="entry-list">
+                  ${filtered.map(item => item.isDir ? `
+                    <div class="entry-row">
+                      <div class="entry-main" onclick="navigateDir('${activeSrc.id}', '${item.path}')">
+                        <div class="entry-icon">📁</div>
+                        <div style="min-width:0;">
+                          <div class="entry-title">${item.name}</div>
+                          <div class="entry-sub"><span>${item.note || '目录'}</span></div>
+                        </div>
+                      </div>
+                      <span style="color:var(--fg-muted);">›</span>
+                    </div>
+                  ` : `
+                    <div class="entry-row">
+                      <div class="entry-main" onclick="openTreeVideo('${activeSrc.id}', '${item.name}')">
+                        <div class="entry-icon">🎬</div>
+                        <div style="min-width:0;">
+                          <div class="entry-title">${item.name}</div>
+                          <div class="entry-sub">
+                            <span>${item.size}</span>
+                            ${(item.subtitles && item.subtitles.length)
+                              ? `<span class="sub-chip">已匹配 ${item.subtitles.length} 条外挂字幕</span>`
+                              : `<span>无同目录字幕</span>`}
+                          </div>
+                        </div>
+                      </div>
+                      <div class="entry-actions">
+                        <button class="glass-btn sm primary" onclick="openTreeVideo('${activeSrc.id}', '${item.name}')">播</button>
+                        <button class="glass-btn sm" onclick="cacheToLocal('${item.name}')">缓存</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>`
+              : `<div class="entry-grid">
+                  ${filtered.map(item => item.isDir ? `
+                    <div class="grid-card" onclick="navigateDir('${activeSrc.id}', '${item.path}')">
+                      <div class="grid-cover" style="background:var(--bg-elevated);">📁</div>
+                      <div class="entry-title">${item.name}</div>
+                      <div class="entry-sub">${item.note || '目录'}</div>
+                    </div>
+                  ` : `
+                    <div class="grid-card">
+                      <div class="grid-cover" style="background:linear-gradient(135deg,#1e293b,#334155);" onclick="openTreeVideo('${activeSrc.id}', '${item.name}')">
+                        🎬
+                        ${(item.subtitles && item.subtitles.length) ? `<span class="grid-tag">字幕×${item.subtitles.length}</span>` : ''}
+                      </div>
+                      <div class="entry-title">${item.name}</div>
+                      <div class="entry-actions">
+                        <button class="glass-btn sm primary" style="flex:1;justify-content:center;" onclick="openTreeVideo('${activeSrc.id}', '${item.name}')">播</button>
+                        <button class="glass-btn sm" style="flex:1;justify-content:center;" onclick="cacheToLocal('${item.name}')">缓存</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>`
+        ) : ''}
+      `;
+    }
+
+    function renderExplore() {
+      const tools = ['Thunder', 'ThunderBrowser', 'ThunderX', 'aria2'];
+      return `
+        <div class="page-head">
+          <h1 class="page-title">探索与下载</h1>
+          <button class="glass-btn" onclick="openSourceModal()">后端配置</button>
+        </div>
+
+        <div class="hint-box" style="margin-top:0; margin-bottom:10px;">
+          二期修复：取消 <code>tool: 'aria2'</code> 硬编码，改为从 <code>/api/public/offline_download_tools</code> 动态获取，实现「搜片 → 迅雷云离线 → 媒体库播放 / 拉回本地」闭环。
+        </div>
+
+        <div class="sec-head" style="margin-top:10px;"><h2 class="sec-title">新建任务派发目标</h2></div>
+        <div class="pill-row">
+          <button class="pill ${state.exploreTarget === 'local' ? 'active' : ''}" onclick="setExploreTarget('local')">本机多引擎 (BT / HTTP)</button>
+          <button class="pill ${state.exploreTarget === 'ol-home' ? 'warn-active' : ''}" onclick="setExploreTarget('ol-home')">云离线 · OpenList (家庭网盘)</button>
+        </div>
+
+        ${state.exploreTarget === 'ol-home' ? `
+          <div class="grouped-card" style="padding:11px 12px; margin-bottom:12px;">
+            <div style="font-size:12px; font-weight:650; color:var(--fg-muted); margin-bottom:6px;">选择 OpenList 离线工具（动态探测）</div>
+            <div class="pill-row" style="margin-bottom:6px;">
+              ${tools.map(t => `<button class="pill ${state.selectedOfflineTool === t ? 'warn-active' : ''}" onclick="selectExploreTool('${t}')">${t}</button>`).join('')}
+            </div>
+            <div style="font-size:12px; color:var(--fg-muted);">云端保存目录：<code>${state.exploreDir}</code></div>
+          </div>
+        ` : ''}
+
+        <div class="sec-head"><h2 class="sec-title">资源搜索结果（模拟）</h2></div>
+        <div class="entry-list">
+          ${state.exploreResults.map(r => `
+            <div class="entry-row">
+              <div style="min-width:0; flex:1;">
+                <div class="entry-title">${r.title}</div>
+                <div class="entry-sub">
+                  <span>${r.kind.toUpperCase()}</span>
+                  <span>${r.size}</span>
+                  <span>做种 ${r.seeders}</span>
+                </div>
+              </div>
+              <button class="glass-btn sm primary" onclick="pushOfflineTask('${r.id}')">
+                ${state.exploreTarget === 'ol-home' ? `推 ${state.selectedOfflineTool}` : '本机下载'}
+              </button>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="sec-head"><h2 class="sec-title">OpenList 云离线队列</h2></div>
+        <div class="entry-list">
+          ${state.offlineTasks.map(t => `
+            <div class="entry-row">
+              <div style="min-width:0; flex:1;">
+                <div class="entry-title">${t.title}</div>
+                <div class="entry-sub">
+                  <span class="sub-chip">${t.tool} · ${t.status === 'completed' ? '秒离完成' : '云端拉取中'}</span>
+                  <span>${t.targetDir}</span>
+                </div>
+              </div>
+              <div class="entry-actions">
+                <button class="glass-btn sm primary" onclick="goPlayFromOffline('${t.targetDir}')">去播放</button>
+                <button class="glass-btn sm" onclick="cacheToLocal('${t.title}.mkv')">拉回本地</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderSimplePlaceholder(title, desc) {
+      return `
+        <div class="page-head"><h1 class="page-title">${title}</h1></div>
+        <div class="hint-box">${desc}</div>
+        <div style="margin-top:12px;">
+          <button class="glass-btn primary" onclick="switchTab('library')">前往媒体库体验 OpenList / WebDAV</button>
+        </div>
+      `;
+    }
+
+    function renderViewport() {
+      if (state.tab === 'home') viewportEl.innerHTML = renderHome();
+      else if (state.tab === 'library') viewportEl.innerHTML = renderLibrary();
+      else if (state.tab === 'explore') viewportEl.innerHTML = renderExplore();
+      else if (state.tab === 'history') viewportEl.innerHTML = renderSimplePlaceholder('播放记录', 'OpenList / WebDAV 断点独立保存在本机远端续播存储中（前缀 openlist: / webdav:），不混入 @orvex/library/v1。');
+      else viewportEl.innerHTML = renderSimplePlaceholder('设置', '媒体来源管理与 Keychain 凭据清理入口已对齐 Orvex 原生分组设置结构。');
+    }
+
+    function renderSourceModal() {
+      document.getElementById('configuredSourcesWrap').innerHTML = `
+        <div class="grouped-card">
+          ${state.sources.filter(s => s.kind !== 'local').map(s => `
+            <div class="source-row" onclick="jumpToSource('${s.id}'); closeSourceModal();">
+              <div class="source-left">
+                <div class="source-icon" style="background:${s.kind === 'openlist' ? '#f97316' : s.kind === 'webdav' ? '#14b8a6' : '#8b5cf6'};">${s.kind[0].toUpperCase()}</div>
+                <div style="min-width:0;">
+                  <div class="source-name">${s.name}</div>
+                  <div class="source-meta">${s.meta}</div>
+                </div>
+              </div>
+              <span class="glass-btn sm">浏览</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      document.querySelectorAll('#kindSelector .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.kind === state.formKind);
+      });
+
+      const body = document.getElementById('sourceFormBody');
+      if (state.formKind === 'openlist') {
+        body.innerHTML = `
+          <label class="field-label">名称</label>
+          <input class="input" value="${state.formData.name}" oninput="state.formData.name=this.value" />
+          <label class="field-label">OpenList 服务地址</label>
+          <input class="input" value="${state.formData.baseUrl}" oninput="state.formData.baseUrl=this.value" />
+          <label class="field-label">认证方式（密码 / Token 统一入 Keychain）</label>
+          <div class="seg-row">
+            <button class="seg-btn ${state.formLoginMode === 'password' ? 'active' : ''}" onclick="setFormLoginMode('password')">账号密码</button>
+            <button class="seg-btn ${state.formLoginMode === 'token' ? 'active' : ''}" onclick="setFormLoginMode('token')">永久 Token</button>
+          </div>
+          ${state.formLoginMode === 'password' ? `
+            <label class="field-label">用户名</label>
+            <input class="input" value="${state.formData.username}" oninput="state.formData.username=this.value" />
+          ` : ''}
+          <label class="field-label">${state.formLoginMode === 'password' ? '密码' : '永久 Token'}</label>
+          <input class="input" type="password" value="${state.formData.secret}" oninput="state.formData.secret=this.value" />
+          <label class="field-label">默认根路径</label>
+          <input class="input" value="${state.formData.rootPath}" oninput="state.formData.rootPath=this.value" />
+          <label class="field-label">播放与拉取传输模式</label>
+          <div class="seg-row">
+            <button class="seg-btn ${state.formTransportMode === 'proxy' ? 'active' : ''}" onclick="setFormTransport('proxy')">优先代理 /p（迅雷推荐）</button>
+            <button class="seg-btn ${state.formTransportMode === 'direct' ? 'active' : ''}" onclick="setFormTransport('direct')">直链 raw_url</button>
+          </div>
+          <label class="field-label">默认离线工具（连接测试后可自动探测）</label>
+          <div class="seg-row">
+            ${['Thunder', 'ThunderBrowser', 'aria2'].map(t => `
+              <button class="seg-btn ${state.formOfflineTool === t ? 'active' : ''}" onclick="setFormTool('${t}')">${t}</button>
+            `).join('')}
+          </div>
+        `;
+      } else if (state.formKind === 'webdav') {
+        body.innerHTML = `
+          <label class="field-label">名称</label>
+          <input class="input" value="客厅 WebDAV" />
+          <label class="field-label">WebDAV 地址（支持 http / https）</label>
+          <input class="input" value="https://nas.home.arpa:5006/dav" />
+          <label class="field-label">用户名</label>
+          <input class="input" value="media" />
+          <label class="field-label">密码（存入 iOS Keychain）</label>
+          <input class="input" type="password" value="••••••••" />
+          <label class="field-label">默认子路径</label>
+          <input class="input" value="/Anime" />
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="hint-box">已在一期实现的 ${state.formKind.toUpperCase()} 登录表单（API Key / 用户名密码）。二期将其与 OpenList / WebDAV 收口在同一来源管理弹窗中。</div>
+        `;
+      }
+
+      const resEl = document.getElementById('testResultBox');
+      if (!state.testResult) resEl.innerHTML = '';
+      else {
+        resEl.innerHTML = `<div class="hint-box ${state.testResult.ok ? 'ok' : 'err'}">${state.testResult.msg}</div>`;
+      }
+    }
+
+    function renderPlayerModal() {
+      const p = state.playerState;
+      if (!p) return;
+      const isProxy = p.transport === 'proxy';
+      const isWebdav = p.transport === 'webdav';
+      const activeSub = (p.subtitles && p.subtitles[p.activeSubtitleIdx]) || '无外挂字幕（仅内嵌轨道）';
+      const queue = ['Frieren.S02E01.1080p.mkv', 'Frieren.S02E02.1080p.mkv', 'Frieren.S02E03.1080p.mkv', 'Frieren.S02E04.1080p.mkv'];
+
+      document.getElementById('playerModalBody').innerHTML = `
+        <div class="modal-head">
+          <h3 class="modal-title" style="max-width:78%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.activeEpisode}</h3>
+          <button class="glass-btn sm" onclick="closePlayerModal()">关闭</button>
+        </div>
+
+        <div class="player-stage">
+          <div class="stream-pill">
+            ${isWebdav
+              ? 'WebDAV 原画流 · Basic Auth（Keychain）'
+              : (isProxy
+                  ? 'OpenList /p 代理流 · 206 Range · 服务端附带迅雷 UA'
+                  : 'OpenList raw_url 直链（部分网盘需 UA）')}
+          </div>
+          <div class="player-sub-preview">已挂载云端字幕：${activeSub}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; opacity:0.9;">
+            <span>▶ 14:22 / 24:10 · VLCKit 4.x (:network-caching=1500)</span>
+            <span>断点独立记录</span>
+          </div>
+        </div>
+
+        ${p.directLinkFailed ? `
+          <div class="alert-banner">
+            <div class="alert-title">直链 raw_url 被迅雷服务器拒绝（403 / DownloadUserAgent 不匹配）</div>
+            <div>建议切换为 OpenList 服务端 <code>/p</code> 代理流模式，由服务端附带合法 UA 并支持进度拖拽。</div>
+            <div class="alert-actions">
+              <button class="glass-btn sm primary" onclick="switchPlayerToProxy()">一键切回 /p 代理流</button>
+            </div>
+          </div>
+        ` : `
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <button class="glass-btn sm primary" onclick="cacheToLocal('${p.activeEpisode}')">高速缓存到本地</button>
+            ${p.transport !== 'webdav' ? `<button class="glass-btn sm" onclick="simulateDirectFail()">演示直链无代理报错</button>` : ''}
+          </div>
+        `}
+
+        <div class="sec-head" style="margin:10px 0 6px;"><span class="sec-title" style="font-size:14px;">自动匹配的同目录云端字幕</span></div>
+        <div class="pill-row">
+          ${(p.subtitles && p.subtitles.length ? p.subtitles : ['仅内嵌字幕']).map((s, idx) => `
+            <button class="pill ${p.activeSubtitleIdx === idx ? 'active' : ''}" onclick="selectPlayerSub(${idx})">${s}</button>
+          `).join('')}
+        </div>
+
+        <div class="sec-head" style="margin:10px 0 4px;"><span class="sec-title" style="font-size:14px;">同目录播放队列（无缝切集）</span></div>
+        ${queue.map(ep => `
+          <div class="queue-item ${p.activeEpisode === ep ? 'active' : ''}" onclick="switchPlayerEp('${ep}')">
+            <span>${ep}</span>
+            <span style="color:var(--fg-muted); font-size:11px;">${p.activeEpisode === ep ? '播放中' : '点击切集'}</span>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    // Event handlers exposed globally for inline prototype controls
+    window.switchTab = function(tab) {
+      state.tab = tab;
+      document.querySelectorAll('[data-tab]').forEach(el => {
+        el.classList.toggle('active', el.dataset.tab === tab);
+      });
+      renderViewport();
+    };
+    window.openSourceModal = openSourceModal;
+    window.closeSourceModal = closeSourceModal;
+    window.closePlayerModal = closePlayerModal;
+    window.jumpToSource = function(id) {
+      state.librarySource = id;
+      window.switchTab('library');
+    };
+    window.selectLibrarySource = function(id) {
+      state.librarySource = id;
+      state.searchQuery = '';
+      renderViewport();
+    };
+    window.navigateDir = function(sourceId, path) {
+      state.currentPaths[sourceId] = path;
+      state.searchQuery = '';
+      renderViewport();
+    };
+    window.toggleViewMode = function() {
+      state.viewMode = state.viewMode === 'list' ? 'grid' : 'list';
+      renderViewport();
+    };
+    window.updateSearch = function(val) {
+      state.searchQuery = val;
+      renderViewport();
+    };
+    window.recoverErrorSim = function() {
+      state.errorSimulated = false;
+      document.getElementById('errorSimToggle').classList.remove('active');
+      showToast('OpenList 连接已恢复正常');
+      renderViewport();
+    };
+    window.playContinueItem = function(id) {
+      const item = state.continueWatching.find(x => x.id === id);
+      if (item) openPlayerPreview(item);
+    };
+    window.openTreeVideo = function(sourceId, fileName) {
+      const path = state.currentPaths[sourceId] || '/';
+      const items = (state.trees[sourceId] && state.trees[sourceId][path]) || [];
+      const found = items.find(x => x.name === fileName);
+      openPlayerPreview({
+        fileName,
+        subtitles: (found && found.subtitles) || [],
+        transport: sourceId.startsWith('wd') ? 'webdav' : state.formTransportMode,
+      });
+    };
+    window.cacheToLocal = function(name) {
+      showToast(`已派发多线程 HTTP 拉取：${name} → 受管下载目录`);
+    };
+    window.setExploreTarget = function(target) {
+      state.exploreTarget = target;
+      renderViewport();
+    };
+    window.selectExploreTool = function(tool) {
+      state.selectedOfflineTool = tool;
+      renderViewport();
+    };
+    window.pushOfflineTask = function(id) {
+      const r = state.exploreResults.find(x => x.id === id);
+      if (!r) return;
+      if (state.exploreTarget === 'ol-home') {
+        state.offlineTasks.unshift({
+          id: 'tid-' + Date.now(),
+          title: r.title,
+          tool: state.selectedOfflineTool,
+          status: 'completed',
+          progress: 100,
+          targetDir: state.exploreDir,
+        });
+        showToast(`已通过 ${state.selectedOfflineTool} 推送 OpenList 云离线`);
+      } else {
+        showToast(`已加入本机下载队列：${r.title}`);
+      }
+      renderViewport();
+    };
+    window.goPlayFromOffline = function(dir) {
+      state.librarySource = 'ol-home';
+      state.currentPaths['ol-home'] = dir;
+      window.switchTab('library');
+    };
+    window.setFormLoginMode = function(m) { state.formLoginMode = m; renderSourceModal(); };
+    window.setFormTransport = function(t) { state.formTransportMode = t; renderSourceModal(); };
+    window.setFormTool = function(t) { state.formOfflineTool = t; renderSourceModal(); };
+    window.selectPlayerSub = function(idx) { state.playerState.activeSubtitleIdx = idx; renderPlayerModal(); };
+    window.switchPlayerEp = function(ep) { state.playerState.activeEpisode = ep; renderPlayerModal(); };
+    window.simulateDirectFail = function() {
+      state.playerState.transport = 'direct';
+      state.playerState.directLinkFailed = true;
+      renderPlayerModal();
+    };
+    window.switchPlayerToProxy = function() {
+      state.playerState.transport = 'proxy';
+      state.playerState.directLinkFailed = false;
+      showToast('已切换至 OpenList /p 代理流');
+      renderPlayerModal();
+    };
+
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => window.switchTab(btn.dataset.tab));
+    });
+    document.querySelectorAll('#sizeGroup .tb-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#sizeGroup .tb-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        deviceEl.classList.remove('iphone-portrait', 'iphone-landscape', 'ipad-wide');
+        deviceEl.classList.add(btn.dataset.size);
+      });
+    });
+    document.querySelectorAll('#themeGroup .tb-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#themeGroup .tb-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.body.classList.toggle('light', btn.dataset.theme === 'light');
+      });
+    });
+    document.getElementById('safeToggle').addEventListener('click', e => {
+      e.currentTarget.classList.toggle('active');
+      deviceEl.classList.toggle('show-safe');
+    });
+    document.getElementById('errorSimToggle').addEventListener('click', e => {
+      state.errorSimulated = !state.errorSimulated;
+      e.currentTarget.classList.toggle('active', state.errorSimulated);
+      renderViewport();
+    });
+    document.getElementById('closeSourceModal').addEventListener('click', closeSourceModal);
+    document.querySelectorAll('#kindSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.formKind = btn.dataset.kind;
+        state.testResult = null;
+        renderSourceModal();
+      });
+    });
+    document.getElementById('importExploreOpenListBtn').addEventListener('click', () => {
+      state.formKind = 'openlist';
+      state.formData = {
+        name: '家庭 OpenList（导入）',
+        baseUrl: 'http://192.168.1.30:5244',
+        username: 'admin',
+        secret: '••••••••',
+        rootPath: '/迅雷云盘',
+      };
+      state.testResult = { ok: true, msg: '已从探索页导入 OpenList 配置（密码/Token 将迁移至 Keychain）' };
+      renderSourceModal();
+    });
+    document.getElementById('testConnBtn').addEventListener('click', () => {
+      if (state.errorSimulated && state.formKind === 'openlist') {
+        state.testResult = { ok: false, msg: '连接失败（401 / 迅雷上游未授权）：请检查 OpenList 凭据或迅雷验证状态。' };
+      } else if (state.formKind === 'openlist') {
+        state.testResult = { ok: true, msg: 'OpenList 连接成功！已探测到离线工具：Thunder、ThunderBrowser、aria2；传输模式：/p 代理流。' };
+      } else {
+        state.testResult = { ok: true, msg: `${state.formKind.toUpperCase()} 连接成功，PROPFIND / API 检查正常。` };
+      }
+      renderSourceModal();
+    });
+    document.getElementById('saveSourceBtn').addEventListener('click', () => {
+      const id = `${state.formKind}-${Date.now()}`;
+      const newSrc = {
+        id,
+        kind: state.formKind,
+        name: state.formKind === 'openlist' ? (state.formData.name || 'OpenList') : `${state.formKind.toUpperCase()} 新来源`,
+        meta: state.formKind === 'openlist'
+          ? `${state.formTransportMode === 'proxy' ? '优先 /p 代理' : 'raw_url 直链'} · 离线工具: ${state.formOfflineTool}`
+          : 'PROPFIND 只读 · Keychain',
+        ok: true,
+      };
+      state.sources.push(newSrc);
+      state.trees[id] = state.trees[state.formKind === 'openlist' ? 'ol-home' : 'wd-nas'];
+      state.currentPaths[id] = '/';
+      closeSourceModal();
+      showToast(`已保存来源：${newSrc.name}`);
+      renderViewport();
+    });
+
+    renderViewport();
+  </script>
+</body>
+</html>

@@ -40,8 +40,10 @@
 		A7432B6AD19AADB864E532E1 /* OrvexAISubtitlesModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 4AE3D3D2F6C98DF3AA02EF15 /* OrvexAISubtitlesModule.m */; };
 		AA11223344556677889900B2 /* OrvexLocalLLMTranslator.mm in Sources */ = {isa = PBXBuildFile; fileRef = AA11223344556677889900A2 /* OrvexLocalLLMTranslator.mm */; };
 		ABBD48E4EE8DCF0B4298E365 /* OrvexFolderAccess.mm in Sources */ = {isa = PBXBuildFile; fileRef = 759A5EFDB9363A4C32283197 /* OrvexFolderAccess.mm */; };
+		AA2200010000000000000001 /* OrvexThunderAuth.mm in Sources */ = {isa = PBXBuildFile; fileRef = AA2200020000000000000002 /* OrvexThunderAuth.mm */; };
 		C05CA271051306D5859D76A1 /* RCTOrvexVLCPlayer+EpisodePicker.mm in Sources */ = {isa = PBXBuildFile; fileRef = 01967113351FD84F9F85484B /* RCTOrvexVLCPlayer+EpisodePicker.mm */; };
 		C43A00000000000000000001 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C43A00000000000000000002 /* Network.framework */; };
+		AA2200030000000000000001 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2200040000000000000001 /* WebKit.framework */; };
 		C69DFF3A46ED9C5648B8DAC7 /* OrvexOnlineSubtitleService.mm in Sources */ = {isa = PBXBuildFile; fileRef = A59BAF0B9602ECEE75225944 /* OrvexOnlineSubtitleService.mm */; };
 		C9FD968C89741D72711A680B /* RCTOrvexVLCPlayer+Popovers.mm in Sources */ = {isa = PBXBuildFile; fileRef = 564F545505CF58F2C5A4CAB5 /* RCTOrvexVLCPlayer+Popovers.mm */; };
 		CC1100010000000000000001 /* OrvexCastTypes.mm in Sources */ = {isa = PBXBuildFile; fileRef = CC2200010000000000000001 /* OrvexCastTypes.mm */; };
@@ -122,6 +124,9 @@
 		690AE7A0C70633ED14A66715 /* NativeComponents.mm */ = {isa = PBXFileReference; includeInIndex = 1; name = NativeComponents.mm; path = OrvexRN/NativeComponents.mm; sourceTree = "<group>"; };
 		6B6AF33F5026F4EAF6E1B937 /* OrvexFolderAccess.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexFolderAccess.h; path = OrvexRN/Native/OrvexFolderAccess.h; sourceTree = "<group>"; };
 		759A5EFDB9363A4C32283197 /* OrvexFolderAccess.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexFolderAccess.mm; path = OrvexRN/Native/OrvexFolderAccess.mm; sourceTree = "<group>"; };
+		AA2200020000000000000001 /* OrvexThunderAuth.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = OrvexThunderAuth.h; path = OrvexRN/Native/OrvexThunderAuth.h; sourceTree = "<group>"; };
+		AA2200020000000000000002 /* OrvexThunderAuth.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; name = OrvexThunderAuth.mm; path = OrvexRN/Native/OrvexThunderAuth.mm; sourceTree = "<group>"; };
+		AA2200040000000000000001 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = OrvexRN/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = OrvexRN/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = OrvexRN/LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -197,6 +202,7 @@
 				0C80B921A6F3F58F76C31292 /* libPods-OrvexRN.a in Frameworks */,
 				E4B16E148F06A90C3A71F88C /* MediaPlayer.framework in Frameworks */,
 				C43A00000000000000000001 /* Network.framework in Frameworks */,
+				AA2200030000000000000001 /* WebKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -237,11 +243,13 @@
 				94BB27D76A7BCC6DF335E620 /* OrvexPlaybackEnhancements.mm */,
 				BB81A04AF38434025C0012EE /* OrvexNativeCommon.h */,
 				6B6AF33F5026F4EAF6E1B937 /* OrvexFolderAccess.h */,
+				AA2200020000000000000001 /* OrvexThunderAuth.h */,
 				3374E7A7D818887F2DF866C2 /* OrvexThumbnailCache.h */,
 				9002D3102BFF49831248C731 /* OrvexPlayerSupportingViews.h */,
 				FC5B21B6141DB60540936DC1 /* RCTOrvexVLCPlayer+Private.h */,
 				93B1357DAB1E49FB38924524 /* OrvexNativeCommon.mm */,
 				759A5EFDB9363A4C32283197 /* OrvexFolderAccess.mm */,
+				AA2200020000000000000002 /* OrvexThunderAuth.mm */,
 				0BB22CDE3D4358BC048037C5 /* OrvexThumbnailCache.mm */,
 				00A9509A86183667EA77F5ED /* OrvexShellComponents.mm */,
 				88E83FDEE8740BC955A1A218 /* OrvexEdgeBackView.mm */,
@@ -302,6 +310,7 @@
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
 				8D4E0B2A6C1F3A7E9B5D0C11 /* MediaPlayer.framework */,
 				C43A00000000000000000002 /* Network.framework */,
+				AA2200040000000000000001 /* WebKit.framework */,
 				00E356ED1AD99517003FC88B /* XCTest.framework */,
 				5DCACB8F33CDC322A6C60F78 /* libPods-OrvexRN.a */,
 			);
@@ -592,6 +601,7 @@
 				8549B457DBFE5E1459DBCA49 /* OrvexPlaybackEnhancements.mm in Sources */,
 				9FCF271AB8D4CADE9ACC52F7 /* OrvexNativeCommon.mm in Sources */,
 				ABBD48E4EE8DCF0B4298E365 /* OrvexFolderAccess.mm in Sources */,
+				AA2200010000000000000001 /* OrvexThunderAuth.mm in Sources */,
 				8A86628070190B99C35F4DFB /* OrvexThumbnailCache.mm in Sources */,
 				39115FB6876225476C767394 /* OrvexShellComponents.mm in Sources */,
 				5326E6708E7CCE9DC3DA48EA /* OrvexEdgeBackView.mm in Sources */,

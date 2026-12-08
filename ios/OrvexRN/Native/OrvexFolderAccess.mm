@@ -711,6 +711,27 @@ RCT_EXPORT_METHOD(releaseFolder:(NSString *)handle resolver:(RCTPromiseResolveBl
 
 static NSString *const OrvexSecureStoreService = @"dev.orvex.orvex.rn.secrets";
 
+NSString *_Nullable OrvexSecureStoreCopySecretForKey(NSString *_Nullable key)
+{
+  if (![key isKindOfClass:NSString.class] || key.length == 0) {
+    return nil;
+  }
+  NSDictionary *query = @{
+    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+    (__bridge id)kSecAttrService: OrvexSecureStoreService,
+    (__bridge id)kSecAttrAccount: key,
+    (__bridge id)kSecReturnData: @YES,
+    (__bridge id)kSecMatchLimit: (__bridge id)kSecMatchLimitOne,
+  };
+  CFTypeRef result = NULL;
+  OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+  if (status != errSecSuccess || result == NULL) {
+    return nil;
+  }
+  NSData *data = (__bridge_transfer NSData *)result;
+  return data.length > 0 ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+}
+
 @interface OrvexSecureStore : NSObject <RCTBridgeModule>
 @end
 

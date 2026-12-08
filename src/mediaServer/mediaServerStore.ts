@@ -5,13 +5,15 @@ import type {
   MediaServerConfig,
   MediaServerKind,
   MediaServerStorageWarning,
+  OpenListTransportMode,
 } from './mediaServerTypes';
 
 export const MEDIA_SERVERS_STORAGE_KEY = '@orvex/media-servers/v1';
 const SUPPORTED_SCHEMA_VERSION = 1;
 let writes: Promise<void> = Promise.resolve();
 
-function serverTokenKey(id: string): string {
+/** Keychain account key for a remote media server secret/token. */
+export function mediaServerTokenKey(id: string): string {
   return `mediaServer.token.${id}`;
 }
 
@@ -21,7 +23,19 @@ function stripServerToken(server: MediaServerConfig): MediaServerConfig {
   return copy;
 }
 
-/** Validate and normalize an Emby/Jellyfin server base URL (http/https only, no embedded credentials). */
+/** Normalize a remote tree root path (leading `/`, collapsed slashes, no `..` traversal). */
+export function normalizeMediaServerRootPath(raw?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const segments = trimmed
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter(seg => seg.length > 0 && seg !== '.' && seg !== '..');
+  return segments.length === 0 ? '/' : `/${segments.join('/')}`;
+}
+
+/** Validate and normalize a remote media server base URL (http/https only, no embedded credentials). */
 export function normalizeMediaServerBaseUrl(raw: string): string | null {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed || trimmed.length > 1024) return null;
@@ -42,13 +56,44 @@ export function validateMediaServerConfig(raw: unknown): MediaServerConfig | nul
   const kind = obj.kind as MediaServerKind;
   const name = typeof obj.name === 'string' ? obj.name.trim() : '';
   const baseUrl = typeof obj.baseUrl === 'string' ? normalizeMediaServerBaseUrl(obj.baseUrl) : null;
-  if (!id || !name || (kind !== 'emby' && kind !== 'jellyfin') || !baseUrl) return null;
+  if (
+    !id ||
+    !name ||
+    (kind !== 'emby' &&
+      kind !== 'jellyfin' &&
+      kind !== 'openlist' &&
+      kind !== 'webdav' &&
+      kind !== 'thunder') ||
+    !baseUrl
+  ) {
+    return null;
+  }
   const userId = typeof obj.userId === 'string' && obj.userId.trim() ? obj.userId.trim() : undefined;
   const username = typeof obj.username === 'string' && obj.username.trim() ? obj.username.trim() : undefined;
   const serverVersion =
     typeof obj.serverVersion === 'string' && obj.serverVersion.trim() ? obj.serverVersion.trim() : undefined;
   const accessToken =
     typeof obj.accessToken === 'string' && obj.accessToken.trim() ? obj.accessToken.trim() : undefined;
+  const rootPath = normalizeMediaServerRootPath(
+    typeof obj.rootPath === 'string' ? obj.rootPath : undefined,
+  );
+  const transportMode: OpenListTransportMode | undefined =
+    kind === 'openlist'
+      ? obj.transportMode === 'direct'
+        ? 'direct'
+        : 'proxy'
+      : undefined;
+  const offlineTool =
+    kind === 'openlist' && typeof obj.offlineTool === 'string' && obj.offlineTool.trim()
+      ? obj.offlineTool.trim().slice(0, 64)
+      : undefined;
+  const authMode: 'password' | 'token' | undefined =
+    kind === 'openlist'
+      ? obj.authMode === 'token' || obj.authMode === 'password'
+        ? obj.authMode
+        : undefined
+      : undefined;
+
   return {
     id,
     kind,
@@ -59,6 +104,10 @@ export function validateMediaServerConfig(raw: unknown): MediaServerConfig | nul
     ...(username ? {username} : {}),
     ...(serverVersion ? {serverVersion} : {}),
     ...(accessToken ? {accessToken} : {}),
+    ...(rootPath ? {rootPath} : {}),
+    ...(transportMode ? {transportMode} : {}),
+    ...(offlineTool ? {offlineTool} : {}),
+    ...(authMode ? {authMode} : {}),
   };
 }
 
@@ -120,7 +169,7 @@ export async function loadMediaServersWithStatus(): Promise<{
       await Promise.all(
         servers
           .filter(server => Boolean(server.accessToken))
-          .map(server => setSecret(serverTokenKey(server.id), server.accessToken!)),
+          .map(server => setSecret(mediaServerTokenKey(server.id), server.accessToken!)),
       );
       await AsyncStorage.setItem(
         MEDIA_SERVERS_STORAGE_KEY,
@@ -136,7 +185,7 @@ export async function loadMediaServersWithStatus(): Promise<{
 
   const hydrated = await Promise.all(
     servers.map(async server => {
-      const token = await getSecret(serverTokenKey(server.id));
+      const token = await getSecret(mediaServerTokenKey(server.id));
       const resolved = token ?? server.accessToken;
       return resolved ? {...server, accessToken: resolved} : stripServerToken(server);
     }),
@@ -171,11 +220,11 @@ export async function saveMediaServers(servers: MediaServerConfig[]): Promise<Me
 
     const nextIds = new Set(valid.map(server => server.id));
     await Promise.all([
-      ...prevIds.filter(id => !nextIds.has(id)).map(id => deleteSecret(serverTokenKey(id))),
+      ...prevIds.filter(id => !nextIds.has(id)).map(id => deleteSecret(mediaServerTokenKey(id))),
       ...valid.map(server =>
         server.accessToken
-          ? setSecret(serverTokenKey(server.id), server.accessToken)
-          : deleteSecret(serverTokenKey(server.id)),
+          ? setSecret(mediaServerTokenKey(server.id), server.accessToken)
+          : deleteSecret(mediaServerTokenKey(server.id)),
       ),
     ]);
     await AsyncStorage.setItem(

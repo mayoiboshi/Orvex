@@ -11,7 +11,7 @@
     "静态扫描不读取应用沙盒、设备数据库或动态拼接键名的运行期结果；动态表达式仅列出前缀与源码位置",
     "本清单不推断重置、恢复、保留或凭据策略，相关语义由 docs/DATA_MODEL.md 与 persistence-recovery 解释"
   ],
-  "key_count": 22,
+  "key_count": 23,
   "keys": [
     {
       "key": "@orvex/catalog-reset/pending-v1",
@@ -145,13 +145,13 @@
       "key": "@orvex/media-servers/v1",
       "primary_declaration": {
         "path": "src/mediaServer/mediaServerStore.ts",
-        "line": 10,
+        "line": 11,
         "declaration": "MEDIA_SERVERS_STORAGE_KEY"
       },
       "locations": [
         {
           "path": "src/mediaServer/mediaServerStore.ts",
-          "line": 10,
+          "line": 11,
           "declaration": "MEDIA_SERVERS_STORAGE_KEY"
         }
       ],
@@ -201,6 +201,22 @@
           "path": "src/metadata/metadataProviderStore.ts",
           "line": 5,
           "declaration": "METADATA_PROVIDER_STORAGE_KEY"
+        }
+      ],
+      "duplicate_references": false
+    },
+    {
+      "key": "@orvex/remote-playback-history/v1",
+      "primary_declaration": {
+        "path": "src/mediaServer/remotePlaybackHistoryStore.ts",
+        "line": 11,
+        "declaration": "REMOTE_PLAYBACK_HISTORY_STORAGE_KEY"
+      },
+      "locations": [
+        {
+          "path": "src/mediaServer/remotePlaybackHistoryStore.ts",
+          "line": 11,
+          "declaration": "REMOTE_PLAYBACK_HISTORY_STORAGE_KEY"
         }
       ],
       "duplicate_references": false

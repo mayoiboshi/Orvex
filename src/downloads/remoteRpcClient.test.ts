@@ -2,8 +2,11 @@ import type {RemoteBackendConfig} from './downloadTypes';
 import {validateRemoteBackend} from './remoteBackendStore';
 import {
   addRemoteBackendTask,
+  buildOpenListProxyUrl,
   controlRemoteBackendTask,
+  getOpenListFileDirectUrl,
   listOpenListDirectory,
+  listOpenListOfflineTools,
   listRemoteBackendTasks,
   testRemoteBackendConnection,
 } from './remoteRpcClient';
@@ -205,5 +208,66 @@ describe('remoteBackendStore & remoteRpcClient', () => {
     await expect(controlRemoteBackendTask(aria2, 'gid-1', 'remove', true, mockFetch)).rejects.toThrow('不支持删除磁盘文件');
     await controlRemoteBackendTask(aria2, 'gid-1', 'remove', false, mockFetch);
     expect(calls).toEqual(['aria2.forceRemove', 'aria2.removeDownloadResult']);
+  });
+
+  it('probes OpenList offline tools, avoids hardcoded aria2, and protects against string data.header', async () => {
+    const openlist: RemoteBackendConfig = {
+      id: 'ol-thunder',
+      name: 'OpenList Thunder',
+      kind: 'openlist',
+      baseUrl: 'https://alist.example.com',
+      secret: 'perm-tok',
+      downloadDir: '/迅雷云盘/追番',
+      transportMode: 'proxy',
+      enabled: true,
+    };
+
+    let submittedTool: string | undefined;
+    const mockFetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/public/offline_download_tools')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({code: 200, data: ['aria2', 'Thunder', 'ThunderBrowser']}),
+        } as Response;
+      }
+      if (url.endsWith('/api/fs/add_offline_download')) {
+        const body = JSON.parse(String(init?.body ?? '{}'));
+        submittedTool = body.tool;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({code: 200, data: {tasks: [{tid: 'tid-thunder-1'}]}}),
+        } as Response;
+      }
+      if (url.endsWith('/api/fs/get')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            code: 200,
+            data: {
+              name: 'Ep01.mkv',
+              size: 1000,
+              sign: 'sig-1',
+              raw_url: 'https://xunlei.cdn.example.com/ep01.mkv',
+              header: '# Folder README Markdown',
+            },
+          }),
+        } as Response;
+      }
+      return {ok: true, status: 200, json: async () => ({code: 200})} as Response;
+    }) as unknown as typeof fetch;
+
+    const tools = await listOpenListOfflineTools(openlist, '/迅雷云盘', mockFetch);
+    expect(tools).toEqual(['aria2', 'Thunder', 'ThunderBrowser']);
+
+    const tid = await addRemoteBackendTask(openlist, 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567', mockFetch);
+    expect(tid).toBe('tid-thunder-1');
+    expect(submittedTool).toBe('Thunder');
+
+    const direct = await getOpenListFileDirectUrl(openlist, '/迅雷云盘/Ep01.mkv', mockFetch);
+    expect(direct.rawUrl).toBe(buildOpenListProxyUrl('https://alist.example.com', '/迅雷云盘/Ep01.mkv', 'sig-1'));
+    expect(direct.headers).toBeUndefined();
   });
 });
