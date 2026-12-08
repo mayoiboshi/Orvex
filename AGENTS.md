@@ -3,7 +3,7 @@
 ## 项目边界
 
 - 本仓库是 Orvex 的独立 React Native 实现，代码与 Git 仓库位于 `orvex_rn`（Xcode 工程 `OrvexRN`）。独立的 Flutter 源仓库是产品理念、历史里程碑与学习笔记的来源；不得从本仓库反向修改它。
-- 当前只交付 **iPhone 与 iPad**，最低系统为 **iOS/iPadOS 26**。产品标识为 `dev.orvex.orvex.rn`，与 Flutter 版并存。
+- 当前只交付 **iPhone 与 iPad**，最低系统为 **iOS/iPadOS 26**。正式版产品标识为 `dev.orvex.orvex.rn`（显示名 `Orvex`，`OrvexRN-Production` Release），开发测试版产品标识为 `dev.orvex.orvex.rn.test`（显示名 `OrvexRN Test`，`OrvexRN-Test` Test），两版可在同一真机并存且沙盒/Keychain 互不干扰（并与 Flutter 版并存）。
 - 固定基线为 **React Native 0.88.1、New Architecture、VLCKit 4.x（`local_pods/VLCKit`，基于 `3d0f0fa7` 含 ASS 回退/样式覆盖/实时更新与 seek 热加载/系统画中画合成补丁）以及端侧 `WhisperCpp` / `LlamaCpp`（均为 iOS 26+ `arm64` 本地 XCFramework）**。JS 依赖使用稳定版；原生 VLCKit/Whisper/Llama 均通过 `scripts/build-*.sh` 锁定修订与补丁哈希构建。
 - iOS/iPadOS 界面采用 Apple 原生 Liquid Glass API；普通半透明/模糊效果不得标作 Liquid Glass。清晰区分 React Native 页面、UIKit/SwiftUI 原生控件与播放器视图的职责。
 - 小步交付可观察行为，不预建空接口、通用插件框架或大型工作流。统一知识入口见 `docs/INDEX.md`，现行行为规格与场景见 `openspec/specs/`（注：根目录 `specs/` 为 RN Codegen 组件声明，而非产品行为规格），实际架构见 `docs/ARCHITECTURE.md`，采用中的决定见 `docs/DECISIONS.md`，数据契约见 `docs/DATA_MODEL.md`，功能概览见 `docs/FEATURES.md`，进度见 `docs/ROADMAP.md`。
@@ -28,8 +28,8 @@
   - **关卡 A**：用户明确批准需求范围与具体原型版本。
   - **关卡 B**：用户明确批准技术方案与分阶段实施计划后才可正式实现；重大架构选择须显式列出。
 - **原型边界**：原型优先可运行、可交互，放在独立目录并用模拟数据，不改生产入口、不接真实凭据或迁移数据；覆盖 iPhone 与 iPad 尺寸、Safe Area、横竖屏与返回/手势差异。网页视觉原型不能替代 RN 可行性评估。
-- **每轮自动覆盖安装（已授权常驻闭环）**：每轮代码改动通过 `make check` 后，**自动构建并覆盖安装到当前已连接的物理设备**（`make install-device-fast` / `xcodebuild` + `devicectl`），保留“不自动启动、不清数据、不卸载”红线，随后由用户打开真机验收。
-- **验收后自动合入与推送（已授权常驻闭环）**：用户明确确认真机验收通过后，自动更新任务状态为 `已完成` 及 `docs/tasks/README.md` 索引，提交剩余变更，合并回 `main` 并推送到 `origin/main`（仍严禁将凭据、私钥、本机缓存或私人媒体入库）。
+- **每轮自动覆盖安装（已授权常驻闭环）**：每轮代码改动通过 `make check` 后，**自动构建并覆盖安装测试版 `OrvexRN Test`（`dev.orvex.orvex.rn.test`）到当前已连接的物理设备**（`make install-device-fast` / `xcodebuild` + `devicectl`），保留“不自动启动、不清数据、不卸载”红线，随后由用户打开真机验收。
+- **验收后自动合入与推送（已授权常驻闭环）**：用户明确确认真机验收通过后，自动更新任务状态为 `已完成` 及 `docs/tasks/README.md` 索引，提交剩余变更，合并回 `main` 并推送到 `origin/main`（仍严禁将凭据、私钥、本机缓存或私人媒体入库）；合入 `main` 后**自动构建并覆盖安装正式版 `Orvex`（`dev.orvex.orvex.rn`）** 到已连接的物理设备（`make install-device-release`），保留不启动/不清数据/不卸载红线。
 - 每个 M/L 任务在 `docs/tasks/<id>/task.md` 维护一份主记录（模板见 `docs/tasks/TEMPLATE.md`）。状态仅用：`待设计`、`待确认`、`可开发`、`开发中`、`待验收`、`已完成`；另记当前阶段与阻碍。
 
 ## 实施要求
