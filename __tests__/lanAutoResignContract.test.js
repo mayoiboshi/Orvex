@@ -39,4 +39,11 @@ describe('dual-app bundle identifiers & LAN auto-resign contracts', () => {
       execFileSync('bash', ['-n', full], {stdio: 'pipe'});
     }
   });
+
+  test('resign scripts brace variables before non-ASCII characters for macOS Bash 3.2', () => {
+    const unbracedBeforeNonAscii = /\$[A-Za-z_][A-Za-z0-9_]*[^\x20-\x7e\t\r\n]/;
+    for (const rel of ['scripts/resign-lan.sh', 'scripts/install-lan-resign-agent.sh']) {
+      expect(read(rel)).not.toMatch(unbracedBeforeNonAscii);
+    }
+  });
 });

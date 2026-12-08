@@ -681,7 +681,7 @@ resign_and_install_variant() {
   done <<< "$targets_tsv"
 
   if [ "${#udids[@]}" -eq 0 ]; then
-    echo "⚠️ 当前无在线物理设备（跳过 $label）"
+    echo "⚠️ 当前无在线物理设备（跳过 ${label}）"
     return 1
   fi
 
