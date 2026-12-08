@@ -17,11 +17,21 @@ import {homeStyles} from './homeStyles';
 import {HomeCustomizationSheet} from './HomeCustomizationSheet';
 import {projectHomeModules} from '../homepage/homeModules';
 import {useHomeModulePreferences} from '../homepage/homeModulePreferences';
-import type {
-  MediaServerConfig,
-  MediaServerRuntimeState,
-  RemoteMediaItem,
+import {
+  isTreeMediaServerKind,
+  type MediaServerConfig,
+  type MediaServerKind,
+  type MediaServerRuntimeState,
+  type RemoteMediaItem,
 } from '../mediaServer/mediaServerTypes';
+
+const REMOTE_KIND_LABELS: Record<MediaServerKind, string> = {
+  emby: 'Emby',
+  jellyfin: 'Jellyfin',
+  openlist: 'OpenList',
+  webdav: 'WebDAV',
+  thunder: '迅雷云盘',
+};
 
 export function homePlaybackCaption(name: string, positionMs: number, durationMs: number): string {
   const parsed = parseAnimeFilename(name);
@@ -79,6 +89,7 @@ export type HomePageProps = {
   mediaServerRuntimeById?: Record<string, MediaServerRuntimeState>;
   remoteResumeItems?: RemoteMediaItem[];
   onSelectRemoteItem?: (item: RemoteMediaItem) => void;
+  onResumeRemoteItem?: (item: RemoteMediaItem) => void;
   onOpenRemoteServerInLibrary?: (serverId: string) => void;
   onOpenMediaServers?: () => void;
   customizeVisible?: boolean;
@@ -125,6 +136,7 @@ function HomePageContent({
   mediaServerRuntimeById = {},
   remoteResumeItems = [],
   onSelectRemoteItem,
+  onResumeRemoteItem,
   onOpenRemoteServerInLibrary,
   onOpenMediaServers,
   customizeVisible = false,
@@ -270,7 +282,13 @@ function HomePageContent({
                   key={item.compositeId}
                   accessibilityRole="button"
                   accessibilityLabel={`继续播放远程作品 ${item.seriesName || item.name}`}
-                  onPress={() => onSelectRemoteItem?.(item)}
+                  onPress={() => {
+                    if (isTreeMediaServerKind(item.kind) && onResumeRemoteItem) {
+                      onResumeRemoteItem(item);
+                    } else {
+                      onSelectRemoteItem?.(item);
+                    }
+                  }}
                   style={[homeStyles.resumeCard, {width: continueCardWidth}]}
                 >
                   <View style={[homeStyles.resumeArtwork, homeStyles.remoteArtworkBg]}>
@@ -279,7 +297,7 @@ function HomePageContent({
                     ) : null}
                     <View style={homeStyles.posterBadge}>
                       <Text style={homeStyles.posterBadgeText}>
-                        {item.kind === 'emby' ? 'Emby' : 'Jellyfin'}
+                        {REMOTE_KIND_LABELS[item.kind]}
                       </Text>
                     </View>
                     {itemPct > 0 ? (
@@ -471,7 +489,7 @@ function HomePageContent({
                 ? '认证已失效 · 点击重连'
                 : offline
                   ? runtime.error || '服务器离线'
-                  : `在线 · ${server.kind === 'emby' ? 'Emby' : 'Jellyfin'}`;
+                  : `在线 · ${REMOTE_KIND_LABELS[server.kind]}`;
           const rightText = !server.enabled
             ? '已停用'
             : unauthorized
@@ -550,10 +568,10 @@ function HomePageContent({
               <GroupedRowIcon symbolName="rectangle.stack" dark={dark} />
               <View style={homeStyles.sourceCopy}>
                 <Text numberOfLines={1} style={[homeStyles.sourceTitle, {color: foreground}]}>
-                  Emby / Jellyfin
+                  远程媒体与网盘
                 </Text>
                 <Text numberOfLines={1} style={[homeStyles.sourceSubtitle, {color: secondary}]}>
-                  {mediaServerCount > 0 ? `已接入 ${mediaServerCount} 台服务器` : '点击添加远程媒体服务器'}
+                  {mediaServerCount > 0 ? `已接入 ${mediaServerCount} 个远端来源` : '接入 Emby / Jellyfin / OpenList / WebDAV'}
                 </Text>
               </View>
               <View style={homeStyles.sourceRight}>

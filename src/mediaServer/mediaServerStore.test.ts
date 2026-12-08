@@ -94,4 +94,50 @@ describe('mediaServerStore', () => {
 
     expect(validateMediaServerConfig({id: 'x', kind: 'plex', name: 'Bad', baseUrl: 'http://a'})).toBeNull();
   });
+
+  it('validates and persists openlist and webdav configs with Keychain secret isolation', async () => {
+    const openlistServer: MediaServerConfig = {
+      id: 'ol-1',
+      kind: 'openlist',
+      name: '家庭 OpenList',
+      baseUrl: 'https://alist.example.com',
+      username: 'orvex',
+      accessToken: 'ol-secret',
+      rootPath: '/迅雷云盘',
+      transportMode: 'proxy',
+      offlineTool: 'Thunder',
+      authMode: 'password',
+      enabled: true,
+    };
+    const webdavServer: MediaServerConfig = {
+      id: 'wd-1',
+      kind: 'webdav',
+      name: 'NAS WebDAV',
+      baseUrl: 'http://192.168.1.30:5005/dav',
+      username: 'media',
+      accessToken: 'wd-secret',
+      rootPath: '/Anime',
+      enabled: true,
+    };
+
+    const thunderServer: MediaServerConfig = {
+      id: 'th-1',
+      kind: 'thunder',
+      name: '迅雷云盘',
+      baseUrl: 'https://api-pan.xunlei.com',
+      userId: 'u-thunder',
+      accessToken: '{"accessToken":"tok-thunder"}',
+      rootPath: '/',
+      enabled: true,
+    };
+
+    await saveMediaServers([openlistServer, webdavServer, thunderServer]);
+    const raw = await AsyncStorage.getItem(MEDIA_SERVERS_STORAGE_KEY);
+    expect(raw).not.toContain('ol-secret');
+    expect(raw).not.toContain('wd-secret');
+    expect(raw).not.toContain('tok-thunder');
+
+    const loaded = await loadMediaServers();
+    expect(loaded).toEqual([openlistServer, webdavServer, thunderServer]);
+  });
 });

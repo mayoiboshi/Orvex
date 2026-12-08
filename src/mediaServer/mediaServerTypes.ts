@@ -1,4 +1,12 @@
-export type MediaServerKind = 'emby' | 'jellyfin';
+export type MediaServerKind = 'emby' | 'jellyfin' | 'openlist' | 'webdav' | 'thunder';
+
+export type OpenListTransportMode = 'proxy' | 'direct';
+
+export function isTreeMediaServerKind(
+  kind: MediaServerKind,
+): kind is 'openlist' | 'webdav' | 'thunder' {
+  return kind === 'openlist' || kind === 'webdav' || kind === 'thunder';
+}
 
 export type MediaServerConfig = {
   id: string;
@@ -11,6 +19,14 @@ export type MediaServerConfig = {
   serverVersion?: string;
   /** Hydrated from iOS Keychain (OrvexSecureStore) at runtime; never persisted in AsyncStorage. */
   accessToken?: string;
+  /** Optional root subpath for tree-based sources (OpenList / WebDAV), normalized with leading `/`. */
+  rootPath?: string;
+  /** OpenList stream/download mode; defaults to `proxy` (`/p/...`) to preserve Thunder UA & Range support. */
+  transportMode?: OpenListTransportMode;
+  /** Default OpenList offline download tool (e.g. `Thunder`, `ThunderBrowser`, `aria2`). */
+  offlineTool?: string;
+  /** Authentication credential type for OpenList (`password` exchanges JWT; `token` uses permanent token). */
+  authMode?: 'password' | 'token';
 };
 
 export type MediaServerConnectionStatus =
@@ -87,6 +103,38 @@ export type RemoteMediaItem = {
   subtitleStreams: RemoteSubtitleStream[];
 };
 
+export type RemoteTreeSubtitleEntry = {
+  name: string;
+  path: string;
+  sign?: string;
+  url?: string;
+};
+
+export type RemoteTreeEntry = {
+  id: string;
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  modifiedMs?: number;
+  sign?: string;
+  isVideo: boolean;
+  subtitleEntries?: RemoteTreeSubtitleEntry[];
+};
+
+export type RemotePlaybackHistoryEntry = {
+  compositeId: string;
+  serverId: string;
+  kind: 'openlist' | 'webdav' | 'thunder';
+  serverName: string;
+  path: string;
+  name: string;
+  positionMs: number;
+  durationMs: number;
+  updatedAtMs: number;
+  completed?: boolean;
+};
+
 export type RemotePlaybackProgressPayload = {
   itemId: string;
   mediaSourceId?: string;
@@ -108,6 +156,16 @@ export function parseRemoteCompositeId(
   if (parts.length < 3) return null;
   const [kind, serverId, ...rest] = parts;
   const itemId = rest.join(':');
-  if ((kind !== 'emby' && kind !== 'jellyfin') || !serverId || !itemId) return null;
+  if (
+    (kind !== 'emby' &&
+      kind !== 'jellyfin' &&
+      kind !== 'openlist' &&
+      kind !== 'webdav' &&
+      kind !== 'thunder') ||
+    !serverId ||
+    !itemId
+  ) {
+    return null;
+  }
   return {kind, serverId, itemId};
 }

@@ -30,6 +30,9 @@ export interface NativeProps extends ViewProps {
     sourceFolderEntryId?: string;
   sourceFileGrant?: string;
   sourceFileIdentity?: string;
+  sourceHttpAuthKey?: string;
+  sourceHttpAuthUser?: string;
+  sourceHttpUserAgent?: string;
   startPositionMs?: CodegenTypes.Int32;
   sessionId?: string;
   preferredRate?: CodegenTypes.Double;

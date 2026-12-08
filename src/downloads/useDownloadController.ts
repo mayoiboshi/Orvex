@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 
+import {loadMediaServers} from '../mediaServer/mediaServerStore';
 import {downloadBridge} from './downloadBridge';
 import type {
   DownloadEngineConfig,
@@ -66,6 +67,22 @@ function parseRemoteTaskId(taskId: string): {backendId: string; rawId: string} |
   return {backendId: parts[1], rawId: parts.slice(3).join(':')};
 }
 
+function mapThunderServersToBackends(
+  servers: Awaited<ReturnType<typeof loadMediaServers>>,
+): RemoteBackendConfig[] {
+  return servers
+    .filter(s => s.kind === 'thunder' && s.enabled)
+    .map(s => ({
+      id: s.id,
+      name: s.name,
+      kind: 'thunder',
+      baseUrl: s.baseUrl,
+      ...(s.accessToken ? {secret: s.accessToken} : {}),
+      downloadDir: '/',
+      enabled: true,
+    }));
+}
+
 export function useDownloadController({
   onDownloadCompleted,
 }: {
@@ -86,10 +103,16 @@ export function useDownloadController({
   const [searchStatuses, setSearchStatuses] = useState<SearchSourceStatus[]>(cachedExploreUiState.searchStatuses);
 
   const [remoteBackends, setRemoteBackends] = useState<RemoteBackendConfig[]>([]);
+  const [syncedThunderBackends, setSyncedThunderBackends] = useState<RemoteBackendConfig[]>([]);
   const [backendsReady, setBackendsReady] = useState(false);
   const [dispatchTarget, setDispatchTargetState] = useState<string>(cachedExploreUiState.dispatchTarget);
   const [remoteTasks, setRemoteTasks] = useState<DownloadTaskSnapshot[]>([]);
   const trackedOpenListTasksRef = useRef<Record<string, DownloadTaskSnapshot>>({});
+
+  const allRemoteBackends = useMemo(
+    () => [...remoteBackends, ...syncedThunderBackends],
+    [remoteBackends, syncedThunderBackends],
+  );
 
   const [snapshot, setSnapshot] = useState<DownloadStateSnapshot>({
     supported: downloadBridge.isSupported(),
@@ -117,8 +140,8 @@ export function useDownloadController({
   }, [segment, searchQuery, sortMode, searchResults, searchStatuses, dispatchTarget]);
 
   const activeRemoteBackend = useMemo(
-    () => (dispatchTarget === 'local' ? null : remoteBackends.find(b => b.id === dispatchTarget && b.enabled) ?? null),
-    [dispatchTarget, remoteBackends],
+    () => (dispatchTarget === 'local' ? null : allRemoteBackends.find(b => b.id === dispatchTarget && b.enabled) ?? null),
+    [dispatchTarget, allRemoteBackends],
   );
 
   const setDispatchTarget = useCallback((nextTarget: string) => {
@@ -128,7 +151,7 @@ export function useDownloadController({
     saveSelectedDispatchTarget(normalized).catch(() => undefined);
   }, []);
 
-  const refreshRemoteTasks = useCallback(async (backendsList: RemoteBackendConfig[] = remoteBackends) => {
+  const refreshRemoteTasks = useCallback(async (backendsList: RemoteBackendConfig[] = allRemoteBackends) => {
     const queryable = backendsList.filter(b => b.enabled);
     if (queryable.length === 0) {
       setRemoteTasks([]);
@@ -153,7 +176,7 @@ export function useDownloadController({
       }
     }
     setRemoteTasks(combined);
-  }, [remoteBackends]);
+  }, [allRemoteBackends]);
 
   const runSearch = useCallback(async (overrideQuery?: string, overrideSort?: SearchSortMode, overrideSources?: SearchSourceConfig[]) => {
     const q = (overrideQuery ?? searchQuery).trim();
@@ -196,12 +219,15 @@ export function useDownloadController({
         sourcesReadyRef.current = true;
         setSourcesReady(true);
       });
-    Promise.all([loadRemoteBackends(), loadSelectedDispatchTarget()])
-      .then(([loadedBackends, savedTarget]) => {
+    Promise.all([loadRemoteBackends(), loadSelectedDispatchTarget(), loadMediaServers().catch(() => [])])
+      .then(([loadedBackends, savedTarget, mediaServers]) => {
         if (!active) return;
+        const thunderBackends = mapThunderServersToBackends(mediaServers);
+        const combined = [...loadedBackends, ...thunderBackends];
         setRemoteBackends(loadedBackends);
+        setSyncedThunderBackends(thunderBackends);
         const validTarget =
-          savedTarget !== 'local' && loadedBackends.some(b => b.id === savedTarget && b.enabled)
+          savedTarget !== 'local' && combined.some(b => b.id === savedTarget && b.enabled)
             ? savedTarget
             : 'local';
         setDispatchTargetState(validTarget);
@@ -232,18 +258,31 @@ export function useDownloadController({
   }, [runSearch]);
 
   useEffect(() => {
+    if (!backendsModalVisible) return undefined;
+    let active = true;
+    loadMediaServers()
+      .then(servers => {
+        if (active) setSyncedThunderBackends(mapThunderServersToBackends(servers));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [backendsModalVisible]);
+
+  useEffect(() => {
     if (segment !== 'queue') return undefined;
-    const hasPollable = remoteBackends.some(b => b.enabled);
+    const hasPollable = allRemoteBackends.some(b => b.enabled);
     if (!hasPollable) {
       setRemoteTasks([]);
       return undefined;
     }
-    refreshRemoteTasks(remoteBackends).catch(() => undefined);
+    refreshRemoteTasks(allRemoteBackends).catch(() => undefined);
     const id = setInterval(() => {
-      refreshRemoteTasks(remoteBackends).catch(() => undefined);
+      refreshRemoteTasks(allRemoteBackends).catch(() => undefined);
     }, 3000);
     return () => clearInterval(id);
-  }, [segment, remoteBackends, refreshRemoteTasks]);
+  }, [segment, allRemoteBackends, refreshRemoteTasks]);
 
   const autoRelinkTask = useCallback(async (taskId: string) => {
     const task = snapshot.tasks.find(t => t.taskId === taskId);
@@ -296,13 +335,14 @@ export function useDownloadController({
   }, []);
 
   const updateRemoteBackends = useCallback(async (next: RemoteBackendConfig[]) => {
-    const saved = await saveRemoteBackends(next);
+    const saved = await saveRemoteBackends(next.filter(b => b.kind !== 'thunder'));
     setRemoteBackends(saved);
-    if (dispatchTarget !== 'local' && !saved.some(b => b.id === dispatchTarget && b.enabled)) {
+    const combined = [...saved, ...syncedThunderBackends];
+    if (dispatchTarget !== 'local' && !combined.some(b => b.id === dispatchTarget && b.enabled)) {
       setDispatchTarget('local');
     }
-    return saved;
-  }, [dispatchTarget, setDispatchTarget]);
+    return combined;
+  }, [dispatchTarget, setDispatchTarget, syncedThunderBackends]);
 
   const startSearchResultDownload = useCallback(async (item: SearchResultItem) => {
     if (startingResultId === item.id) return;
@@ -313,14 +353,14 @@ export function useDownloadController({
           ? item.downloadUrl
           : item.downloadUrl;
         const submittedId = await addRemoteBackendTask(activeRemoteBackend, uri);
-        if (activeRemoteBackend.kind === 'openlist' && submittedId) {
+        if ((activeRemoteBackend.kind === 'openlist' || activeRemoteBackend.kind === 'thunder') && submittedId) {
           const now = Date.now();
-          const taskId = `remote:${activeRemoteBackend.id}:openlist:${submittedId}`;
+          const taskId = `remote:${activeRemoteBackend.id}:${activeRemoteBackend.kind}:${submittedId}`;
           trackedOpenListTasksRef.current[taskId] = {
             taskId,
             engineKind: 'remote-rpc',
             kind: 'http',
-            title: item.title || `OpenList #${submittedId}`,
+            title: item.title || `${activeRemoteBackend.kind === 'thunder' ? '迅雷离线' : 'OpenList'} #${submittedId}`,
             sourceURI: submittedId,
             savePath: activeRemoteBackend.downloadDir || '/',
             state: 'queued',
@@ -426,14 +466,14 @@ export function useDownloadController({
           throw new Error('qBittorrent 不支持直接抓取 HLS m3u8，请切换本机或 aria2');
         }
         const submittedId = await addRemoteBackendTask(activeRemoteBackend, resolvedUri);
-        if (activeRemoteBackend.kind === 'openlist' && submittedId) {
+        if ((activeRemoteBackend.kind === 'openlist' || activeRemoteBackend.kind === 'thunder') && submittedId) {
           const now = Date.now();
-          const taskId = `remote:${activeRemoteBackend.id}:openlist:${submittedId}`;
+          const taskId = `remote:${activeRemoteBackend.id}:${activeRemoteBackend.kind}:${submittedId}`;
           trackedOpenListTasksRef.current[taskId] = {
             taskId,
             engineKind: 'remote-rpc',
             kind: 'http',
-            title: resolvedTitle || `OpenList #${submittedId}`,
+            title: resolvedTitle || `${activeRemoteBackend.kind === 'thunder' ? '迅雷离线' : 'OpenList'} #${submittedId}`,
             sourceURI: submittedId,
             savePath: activeRemoteBackend.downloadDir || '/',
             state: 'queued',
@@ -561,31 +601,31 @@ export function useDownloadController({
   const pauseTask = useCallback(async (taskId: string) => {
     const parsedRemote = parseRemoteTaskId(taskId);
     if (parsedRemote) {
-      const backend = remoteBackends.find(b => b.id === parsedRemote.backendId);
+      const backend = allRemoteBackends.find(b => b.id === parsedRemote.backendId);
       if (!backend) return false;
       await controlRemoteBackendTask(backend, parsedRemote.rawId, 'pause', false);
       await refreshRemoteTasks();
       return true;
     }
     return downloadBridge.pauseTask(taskId);
-  }, [remoteBackends, refreshRemoteTasks]);
+  }, [allRemoteBackends, refreshRemoteTasks]);
 
   const resumeTask = useCallback(async (taskId: string) => {
     const parsedRemote = parseRemoteTaskId(taskId);
     if (parsedRemote) {
-      const backend = remoteBackends.find(b => b.id === parsedRemote.backendId);
+      const backend = allRemoteBackends.find(b => b.id === parsedRemote.backendId);
       if (!backend) return false;
       await controlRemoteBackendTask(backend, parsedRemote.rawId, 'resume', false);
       await refreshRemoteTasks();
       return true;
     }
     return downloadBridge.resumeTask(taskId);
-  }, [remoteBackends, refreshRemoteTasks]);
+  }, [allRemoteBackends, refreshRemoteTasks]);
 
   const removeTask = useCallback(async (taskId: string, deleteFiles: boolean) => {
     const parsedRemote = parseRemoteTaskId(taskId);
     if (parsedRemote) {
-      const backend = remoteBackends.find(b => b.id === parsedRemote.backendId);
+      const backend = allRemoteBackends.find(b => b.id === parsedRemote.backendId);
       if (!backend) return false;
       await controlRemoteBackendTask(backend, parsedRemote.rawId, 'remove', deleteFiles);
       delete trackedOpenListTasksRef.current[taskId];
@@ -593,7 +633,7 @@ export function useDownloadController({
       return true;
     }
     return downloadBridge.removeTask(taskId, deleteFiles);
-  }, [remoteBackends, refreshRemoteTasks]);
+  }, [allRemoteBackends, refreshRemoteTasks]);
 
   const setSequential = useCallback((taskId: string, enabled: boolean) => {
     return downloadBridge.setSequential(taskId, enabled);
@@ -646,7 +686,7 @@ export function useDownloadController({
     sourcesReady,
     updateSources,
     restoreDefaultSources,
-    remoteBackends,
+    remoteBackends: allRemoteBackends,
     updateRemoteBackends,
     dispatchTarget,
     setDispatchTarget,

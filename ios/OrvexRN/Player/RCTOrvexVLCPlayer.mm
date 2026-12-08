@@ -11,6 +11,30 @@
 
 using namespace facebook::react;
 
+static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, NSString *authUser, NSString *expectedHost)
+{
+  if (!cleanURL || cleanURL.isFileURL || authKey.length == 0 || expectedHost.length == 0) {
+    return cleanURL;
+  }
+  NSString *scheme = cleanURL.scheme.lowercaseString;
+  NSString *host = cleanURL.host.lowercaseString;
+  if ((![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) ||
+      host.length == 0 || ![host isEqualToString:expectedHost.lowercaseString]) {
+    return cleanURL;
+  }
+  NSURLComponents *components = [NSURLComponents componentsWithURL:cleanURL resolvingAgainstBaseURL:NO];
+  if (!components || components.user.length > 0 || components.password.length > 0) {
+    return cleanURL;
+  }
+  NSString *secret = OrvexSecureStoreCopySecretForKey(authKey);
+  if (secret.length == 0) {
+    return cleanURL;
+  }
+  components.user = authUser.length > 0 ? authUser : @"";
+  components.password = secret;
+  return components.URL ?: cleanURL;
+}
+
 @implementation RCTOrvexVLCPlayer
 
 - (instancetype)init
@@ -130,8 +154,20 @@ using namespace facebook::react;
       newProps.sourceFolderEntryId != previousProps.sourceFolderEntryId ||
       newProps.sourceFileGrant != previousProps.sourceFileGrant ||
       newProps.sourceFileIdentity != previousProps.sourceFileIdentity ||
+      newProps.sourceHttpAuthKey != previousProps.sourceHttpAuthKey ||
+      newProps.sourceHttpAuthUser != previousProps.sourceHttpAuthUser ||
+      newProps.sourceHttpUserAgent != previousProps.sourceHttpUserAgent ||
       newProps.sessionId != previousProps.sessionId ||
       newProps.startPositionMs != previousProps.startPositionMs;
+  _sourceHttpAuthKey = newProps.sourceHttpAuthKey.empty()
+      ? nil
+      : [NSString stringWithUTF8String:newProps.sourceHttpAuthKey.c_str()];
+  _sourceHttpAuthUser = newProps.sourceHttpAuthUser.empty()
+      ? nil
+      : [NSString stringWithUTF8String:newProps.sourceHttpAuthUser.c_str()];
+  _sourceHttpUserAgent = newProps.sourceHttpUserAgent.empty()
+      ? nil
+      : [NSString stringWithUTF8String:newProps.sourceHttpUserAgent.c_str()];
   if(sourceChanged) _sourceOpenRequest += 1;
   if(sourceChanged) [self invalidateSubtitleDirectoryContext:YES];
   if(sourceChanged) {
@@ -191,15 +227,7 @@ using namespace facebook::react;
     [self updateEpisodeQueueFromJSON:episodeQueueJSON];
   }
   [self updateControlGlassEffects];
-  if (newProps.sourcePath != previousProps.sourcePath ||
-      newProps.sourceFolderGrant != previousProps.sourceFolderGrant ||
-      newProps.sourceFolderPath != previousProps.sourceFolderPath ||
-      newProps.sourceFolderRootId != previousProps.sourceFolderRootId ||
-      newProps.sourceFolderEntryId != previousProps.sourceFolderEntryId ||
-      newProps.sourceFileGrant != previousProps.sourceFileGrant ||
-      newProps.sourceFileIdentity != previousProps.sourceFileIdentity ||
-      newProps.sessionId != previousProps.sessionId ||
-      newProps.startPositionMs != previousProps.startPositionMs) {
+  if (sourceChanged) {
     if (!newProps.sourcePath.empty()) {
       NSString *path = [NSString stringWithUTF8String:newProps.sourcePath.c_str()];
       NSString *mediaId = newProps.sourceMediaId.empty()
@@ -606,6 +634,7 @@ using namespace facebook::react;
   _castCurrentMediaURL = [url copy];
   _externalSubtitleSessionFolderName = NSUUID.UUID.UUIDString.lowercaseString;
   _relativePath = relativePath;
+  _sourceHttpAuthHost = url.isFileURL ? nil : [url.host.lowercaseString copy];
   _mediaId = mediaId;
   @synchronized(self) {
     _sessionId = sessionId;
@@ -638,7 +667,10 @@ using namespace facebook::react;
   [self createPlayerForCurrentSession];
   _subtitleFontScale = _subtitleFontScale > 0 ? _subtitleFontScale : 1.0f;
   _player.currentSubTitleFontScale = _subtitleFontScale;
-  VLCMedia *media = [VLCMedia mediaWithURL:url];
+  NSURL *vlcMediaURL = url.isFileURL
+      ? url
+      : OrvexBuildAuthorizedRemoteURL(url, _sourceHttpAuthKey, _sourceHttpAuthUser, _sourceHttpAuthHost);
+  VLCMedia *media = [VLCMedia mediaWithURL:vlcMediaURL];
   OrvexConfigureASSFallback(media);
   OrvexApplySubtitleStyleOptions(media);
   // Pinned VLC input.c loads automatic sidecars before playback. Disable only
@@ -649,6 +681,14 @@ using namespace facebook::react;
     [media addOption:@":clock-jitter=0"];
   } else {
     [media addOption:@":network-caching=1500"];
+    [media addOption:@":http-reconnect=1"];
+    if (_sourceHttpUserAgent.length > 0) {
+      NSString *cleanUA = [[_sourceHttpUserAgent stringByReplacingOccurrencesOfString:@"\r" withString:@""]
+          stringByReplacingOccurrencesOfString:@"\n" withString:@""];
+      if (cleanUA.length > 0) {
+        [media addOption:[NSString stringWithFormat:@":http-user-agent=%@", cleanUA]];
+      }
+    }
   }
 #if !ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
   media.delegate = self;
@@ -1080,8 +1120,10 @@ using namespace facebook::react;
         NSString *rawUrl = [entry[@"url"] isKindOfClass:NSString.class] ? entry[@"url"] : @"";
         NSString *lower = rawUrl.lowercaseString;
         if (![lower hasPrefix:@"http://"] && ![lower hasPrefix:@"https://"]) continue;
-        NSURL *subUrl = [NSURL URLWithString:rawUrl];
-        if (subUrl == nil || subUrl.host.length == 0) continue;
+        NSURL *rawSubUrl = [NSURL URLWithString:rawUrl];
+        if (rawSubUrl == nil || rawSubUrl.host.length == 0) continue;
+        NSURL *subUrl = OrvexBuildAuthorizedRemoteURL(rawSubUrl, self->_sourceHttpAuthKey,
+                                                      self->_sourceHttpAuthUser, self->_sourceHttpAuthHost);
         BOOL enforce = [entry[@"isDefault"] isKindOfClass:NSNumber.class] ? [entry[@"isDefault"] boolValue] : NO;
         if ([self->_player addPlaybackSlave:subUrl type:VLCMediaPlaybackSlaveTypeSubtitle enforce:enforce] == 0) {
           added += 1;
@@ -1942,6 +1984,7 @@ using namespace facebook::react;
   _detachedDrawableForBackground = NO; _pausedForBackground = NO;
   _mediaId = nil;
   _relativePath = nil;
+  _sourceHttpAuthHost = nil;
   _mediaName = nil;
 }
 
@@ -1951,6 +1994,10 @@ using namespace facebook::react;
   _landscapeStatus.enabled = NO;
   _landscapeStatus.displayTitle = nil;
   _displayTitle = nil;
+  _sourceHttpAuthKey = nil;
+  _sourceHttpAuthUser = nil;
+  _sourceHttpAuthHost = nil;
+  _sourceHttpUserAgent = nil;
   [self resetTapTransportFeedback];
   [super prepareForRecycle];
   static const auto defaultProps = std::make_shared<const OrvexVLCPlayerProps>();

@@ -1,8 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   RemotePlaybackSyncController,
   isRemotePlaybackMedia,
   remoteMediaItemToImportedMedia,
+  remoteTreeEntryToImportedMedia,
 } from './remotePlaybackSync';
+import {loadRemotePlaybackHistory} from './remotePlaybackHistoryStore';
 import type {EmbyJellyfinClient} from './embyJellyfinClient';
 import type {MediaServerConfig, RemoteMediaItem} from './mediaServerTypes';
 import {attachReferenceAccess, attachReferenceAccessIndexed, createReferenceAccessIndex} from '../media/referenceAccess';
@@ -134,5 +137,51 @@ describe('RemotePlaybackSyncController', () => {
     expect(viaDirect).toBe(media);
     expect(viaIndexed).toBe(media);
     expect(viaDirect.available).not.toBe(false);
+  });
+
+  it('persists OpenList and WebDAV checkpoints into isolated local remote history and builds Keychain-tagged media', async () => {
+    await AsyncStorage.clear();
+    const webdavServer: MediaServerConfig = {
+      id: 'wd-1',
+      kind: 'webdav',
+      name: '极空间',
+      baseUrl: 'https://nas.example.com/dav',
+      username: 'alex',
+      accessToken: 'secret-pass',
+      enabled: true,
+    };
+    const media = remoteTreeEntryToImportedMedia(
+      webdavServer,
+      {name: 'EVA.01.mkv', path: '/Anime/EVA.01.mkv'},
+      'https://nas.example.com/dav/Anime/EVA.01.mkv',
+      [{url: 'https://nas.example.com/dav/Anime/EVA.01.ass', title: 'EVA.01.ass', isDefault: true}],
+    );
+    expect(media.remoteHttpAuthKey).toBe('mediaServer.token.wd-1');
+    expect(media.remoteHttpAuthUser).toBe('alex');
+    expect(media.relativePath).not.toContain('secret-pass');
+
+    const onSessionSettled = jest.fn();
+    const sync = new RemotePlaybackSyncController({} as unknown as EmbyJellyfinClient, {onSessionSettled});
+    sync.beginSession('sess-wd', media, webdavServer, 10_000);
+    sync.handlePlaybackEvent({
+      type: 'paused',
+      sessionId: 'sess-wd',
+      mediaId: media.id,
+      positionMs: 320_000,
+      durationMs: 1_440_000,
+      isPlaying: false,
+    });
+    await Promise.resolve();
+    sync.endSession('sess-wd', 330_000);
+    await new Promise<void>(resolve => { setTimeout(resolve, 10); });
+
+    const history = await loadRemotePlaybackHistory();
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      compositeId: 'webdav:wd-1:/Anime/EVA.01.mkv',
+      positionMs: 330_000,
+      durationMs: 1_440_000,
+    });
+    expect(onSessionSettled).toHaveBeenCalledTimes(1);
   });
 });

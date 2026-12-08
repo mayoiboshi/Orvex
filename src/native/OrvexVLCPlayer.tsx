@@ -18,6 +18,9 @@ export function OrvexVLCPlayer(
     sourceFolderEntryId?: string;
     sourceFileGrant?: string;
     sourceFileIdentity?: string;
+    sourceHttpAuthKey?: string;
+    sourceHttpAuthUser?: string;
+    sourceHttpUserAgent?: string;
     startPositionMs?: number;
     sessionId?: string;
     preferredRate?: number;

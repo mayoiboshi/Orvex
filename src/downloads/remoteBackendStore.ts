@@ -55,6 +55,14 @@ export function validateRemoteBackend(raw: unknown): RemoteBackendConfig | null 
   const username = typeof obj.username === 'string' && obj.username.trim() ? obj.username.trim() : undefined;
   const secret = typeof obj.secret === 'string' && obj.secret.trim() ? obj.secret.trim() : undefined;
   const downloadDir = typeof obj.downloadDir === 'string' && obj.downloadDir.trim() ? obj.downloadDir.trim() : undefined;
+  const offlineTool =
+    kind === 'openlist' && typeof obj.offlineTool === 'string' && obj.offlineTool.trim()
+      ? obj.offlineTool.trim().slice(0, 64)
+      : undefined;
+  const transportMode =
+    kind === 'openlist' && (obj.transportMode === 'proxy' || obj.transportMode === 'direct')
+      ? obj.transportMode
+      : undefined;
   return {
     id,
     name: name.slice(0, 64),
@@ -64,6 +72,8 @@ export function validateRemoteBackend(raw: unknown): RemoteBackendConfig | null 
     ...(username ? {username} : {}),
     ...(secret ? {secret} : {}),
     ...(downloadDir ? {downloadDir} : {}),
+    ...(offlineTool ? {offlineTool} : {}),
+    ...(transportMode ? {transportMode} : {}),
   };
 }
 

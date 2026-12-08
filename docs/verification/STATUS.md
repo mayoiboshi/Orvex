@@ -2,6 +2,15 @@
 
 本文件只记录此仓库的实际证据。Flutter 源仓库的构建和设备记录不算 RN 验证。统一知识索引与各验证层级边界见 [docs/INDEX.md](../INDEX.md) 与 [TESTING.md](../TESTING.md)。
 
+## 2026-12-08：远程媒体库二期（OpenList / WebDAV / 迅雷云盘直连，`feature/openlist-webdav-library`）
+
+- **已合入 `main` 范围**：
+  - `OpenList` + `WebDAV` 远程树形浏览与流播：`openListMediaClient.ts`（优先 `/p` 代理流 + 同目录外挂字幕 + `/api/public/offline_download_tools` 动态离线）、`webdavClient.ts`（RFC 4918 `PROPFIND Depth: 1` XML 解析 + Keychain `OrvexSecureStoreCopySecretForKey` 同源内存直读 Basic Auth）、`RemoteTreeBrowser.tsx`、`remotePlaybackHistoryStore.ts`（`@orvex/remote-playback-history/v1`，与本地 `@orvex/library/v1` 隔离）、`RCTOrvexVLCPlayer` 新增 `sourceHttpAuthKey` / `sourceHttpAuthUser` / `sourceHttpUserAgent` 与鉴权 WebDAV 禁止直投保护。
+  - **迅雷云盘直连（`thunder`）**：新增原生模块 `ios/OrvexRN/Native/OrvexThunderAuth.{h,mm}`（桌面模式 `WKWebView` 官网登录 `pan.xunlei.com`、`WebKit.framework` 显式链接、仅在真实 `/drive/v1/files` 返回 `HTTP 200` 且无非零 `error_code` 时完成提取并保留原始 `X-Device-Id` 与 `x-*` 请求头、`silentRefresh` 后台隐身静默续签）、`src/mediaServer/thunderAuthBridge.ts`、`src/mediaServer/thunderClient.ts`（大小写去重请求头防 RN `RCTNetworking.mm` `addValue:` 拼接、`medias[].link.url` 优先、401/`error_code=16` 自动 `refresh_token`、`error_code=9` 静默续签重试、`@orvex/media-servers/v1` + Keychain 隔离、探索页自动同步迅雷云离线目标）。
+- **自动化验证**：`npm run knowledge:build && make check` 通过（`tsc --noEmit` 0 错误、`eslint .` 0 错误、Jest `120/120` 套件 / `646/646` 用例通过、`knowledge:check` 通过、`git diff --check` 通过）；`App.tsx` 保持 1196 行（`< 1200` 架构守卫通过）。
+- **真机构建与用户验收**：`OrvexRN-Test`（`dev.orvex.orvex.rn`）通过 `make install-device-fast` 无损覆盖安装至物理 `iPad Pro 2022`（`00008112-001E68A9112A201E`）与 `iPhone 17 Pro Max`（`00008150-001A1C441E38401C`），并于 2026-12-08 获用户确认本轮验收通过；后续零星小问题将按要求单开分支修复。
+- **未覆盖边界**：真实多品牌 OpenList / WebDAV 服务端长时弱网、2 小时以上超长流媒体拖动与全部风控滑块异常分支矩阵仍未逐一独立复验，后续小问题将在独立 `bugfix/*` 分支跟进。
+
 ## 2026-12-04：A1/A2/A3 静态风险修复与全局 Code Review 债务清零
 
 - **已合入 `main` 范围**：

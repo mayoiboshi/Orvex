@@ -83,7 +83,7 @@ export type ExtractedMediaResult = {
   extractorHint: ExtractorHint;
 };
 
-export type RemoteBackendKind = 'aria2' | 'qbittorrent' | 'openlist';
+export type RemoteBackendKind = 'aria2' | 'qbittorrent' | 'openlist' | 'thunder';
 
 export type RemoteBackendConfig = {
   id: string;
@@ -94,6 +94,10 @@ export type RemoteBackendConfig = {
   secret?: string;
   downloadDir?: string;
   enabled: boolean;
+  /** OpenList offline download tool (e.g. `Thunder`, `ThunderBrowser`, `aria2`). */
+  offlineTool?: string;
+  /** OpenList pull transport mode (`proxy` uses `/p/...`, `direct` uses `raw_url`). */
+  transportMode?: 'proxy' | 'direct';
 };
 
 export type OpenListEntry = {

@@ -27,8 +27,9 @@
 | 17 | `@orvex/metadata/providers/v1` | `src/metadata/metadataProviderStore.ts` | `MetadataProviderSettingsV1`（`AsyncStorage` 仅保留 `schemaVersion`、`tmdbApiBaseUrl`、`tmdbImageBaseUrl`；`tmdbApiKey`/`mdblistApiKey`/`omdbApiKey` 置空） | 用户可选配置的 HTTPS 反代域名，遇未知 `schemaVersion` 拒写；敏感 API Key 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
 | 18 | `@orvex/metadata/enrichment/v1` | `src/metadata/tmdbCacheStore.ts` | `{schemaVersion: 1, entries: Record<string, TmdbWorkEnrichment>}` | 按 `tmdbId` 缓存 TMDB 增强资料（7 天 TTL、上限 60 部作品），遇未知 `schemaVersion` 拒写 | 否（单独保留） |
 | 19 | `@orvex/download-sources/v1` | `src/downloads/searchSourceStore.ts` | `SearchSourceConfig[]` JSON（落盘剥离 `apiKey`） | 保存资源探索页启用的 RSS / Torznab / JSON 搜片源配置，含默认预设（Mikan / Nyaa / DMHY）及安全协议校验；`apiKey` 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
-| 20 | `@orvex/download-backends/v1` | `src/downloads/remoteBackendStore.ts` | `RemoteBackendStorePayload`（含 `backends` 与 `selectedTargetId`，落盘剥离 `secret`） | 保存远端 aria2 JSON-RPC、qBittorrent WebUI 与 OpenList 后端地址与默认投递目标，默认 `[]` / `'local'`；`secret` 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
-| 21 | `@orvex/media-servers/v1` | `src/mediaServer/mediaServerStore.ts` | `{schemaVersion: 1, servers: MediaServerConfig[]}` JSON（落盘剥离 `accessToken`） | 保存已接入的 Emby / Jellyfin 服务器列表、基址与用户 ID，遇未知/损坏结构拒写保护；访问令牌隔离存于 Keychain（`mediaServer.token.<id>`） | 否（单独保留） |
+| 20 | `@orvex/download-backends/v1` | `src/downloads/remoteBackendStore.ts` | `RemoteBackendStorePayload`（含 `backends` 与 `selectedTargetId`，落盘剥离 `secret`） | 保存远端 aria2 JSON-RPC、qBittorrent WebUI 与 OpenList 后端地址、传输模式（`proxy`/`direct`）、默认离线工具（如 `Thunder`）与默认投递目标，默认 `[]` / `'local'`；`secret` 迁移并存储于 iOS Keychain（`OrvexSecureStore`） | 否（单独保留） |
+| 21 | `@orvex/media-servers/v1` | `src/mediaServer/mediaServerStore.ts` | `{schemaVersion: 1, servers: MediaServerConfig[]}` JSON（落盘剥离 `accessToken`） | 保存已接入的 Emby / Jellyfin / Thunder（迅雷云盘直连）/ OpenList / WebDAV 远端来源列表、基址、根路径、传输模式与默认离线工具，遇未知/损坏结构拒写保护；访问令牌、密码与迅雷网页会话凭据 JSON 统一隔离存于 Keychain（`mediaServer.token.<id>`） | 否（单独保留） |
+| 22 | `@orvex/remote-playback-history/v1` | `src/mediaServer/remotePlaybackHistoryStore.ts` | `{schemaVersion: 1, entries: RemotePlaybackHistoryEntry[]}` JSON | 保存 OpenList / WebDAV / Thunder 远端条目的本机续播断点（`openlist:<serverId>:<path>` / `webdav:<serverId>:<path>` / `thunder:<serverId>:<path>`，上限 100 条），遇未知/损坏结构拒写保护；与本地 `@orvex/library/v1` 严格隔离 | 否（单独保留） |
 
 ## 核心域实体与跨表不变量
 
@@ -38,7 +39,7 @@
 - 当同一个 `mediaId` 同时关联单文件引用与目录入口、且其中一条来源被移除或磁盘删除时，需同步重绑定存活来源并刷新 `sourceKind` / `relativePath`。
 
 ### 2. 临时瞬态字段剥离
-- `ImportedMedia.fileGrant` 与 `ImportedMedia.folderGrant` 属于运行期瞬态字段：仅在原生播放、缩略图生成、队列切集时按需注入，序列化入 `@orvex/library/v1` 时必须剥离，确保书签只存在于 `@orvex/folders/v1` 与 `@orvex/file-reference-grants/v1`。
+- `ImportedMedia.fileGrant`、`folderGrant` 及远端流播瞬态字段（`remoteServerKind`、`remoteServerId`、`remoteItemId`、`remoteMediaSourceId`、`remoteSubtitles`、`remoteHttpAuthKey`、`remoteHttpAuthUser`、`remoteHttpUserAgent`）仅在运行期按需注入：本地安全书签只存于 `@orvex/folders/v1` 与 `@orvex/file-reference-grants/v1`，远端认证凭据仅存于 Keychain（`mediaServer.token.<id>`），序列化入 `@orvex/library/v1` 时必须剥离且严禁将密码传入 JS props、原生播放器状态字段或日志。
 
 ### 3. 播放进度与自然结束
 - 运行期高频进度仅更新外部 store `miniPlaybackStore`（供胶囊迷你播放器消费），通过 5 秒节流检查点或暂停/退出/后台时机持久化到 `@orvex/library/v1` 的 `history`。

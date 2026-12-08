@@ -1,3 +1,4 @@
+import {ThunderClient} from '../mediaServer/thunderClient';
 import type {
   DownloadState,
   DownloadTaskSnapshot,
@@ -6,6 +7,15 @@ import type {
 } from './downloadTypes';
 
 const RPC_TIMEOUT_MS = 9000;
+
+function toThunderServerProxy(backend: RemoteBackendConfig) {
+  return {
+    id: backend.id,
+    name: backend.name,
+    baseUrl: backend.baseUrl,
+    accessToken: backend.secret,
+  };
+}
 
 async function fetchWithTimeout(
   url: string,
@@ -215,6 +225,87 @@ async function resolveOpenListToken(backend: RemoteBackendConfig, fetchImpl: typ
   return payload.data.token;
 }
 
+/** Percent-encode each path segment while preserving `/` delimiters for OpenList `/p/...` URLs. */
+export function encodeOpenListPath(path: string): string {
+  const segments = path
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter(seg => seg.length > 0 && seg !== '.' && seg !== '..');
+  return segments.length === 0 ? '/' : `/${segments.map(seg => encodeURIComponent(seg)).join('/')}`;
+}
+
+/** Construct an OpenList server-proxied stream/download URL (`/p<encodedPath>?sign=...`). */
+export function buildOpenListProxyUrl(baseUrl: string, path: string, sign?: string): string {
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const encodedPath = encodeOpenListPath(path);
+  const query = sign && sign.trim() ? `?sign=${encodeURIComponent(sign.trim())}` : '';
+  return `${cleanBase}/p${encodedPath}${query}`;
+}
+
+function sanitizeHttpHeadersObject(raw: unknown): Record<string, string> | undefined {
+  // OpenList `/api/fs/get` returns `data.header` as a directory Markdown string (`string`), not HTTP headers.
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.trim()) {
+      out[k] = v;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Query `/api/public/offline_download_tools` to discover enabled offline downloaders (e.g. Thunder, aria2). */
+export async function listOpenListOfflineTools(
+  backend: RemoteBackendConfig,
+  targetPath = '/',
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  const cleanBase = backend.baseUrl.replace(/\/+$/, '');
+  const normalized = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+  let token: string | undefined;
+  try {
+    token = await resolveOpenListToken(backend, fetchImpl);
+  } catch {
+    token = undefined;
+  }
+  const url = `${cleanBase}/api/public/offline_download_tools?path=${encodeURIComponent(normalized)}`;
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'GET',
+      headers: {...(token ? {Authorization: token} : {})},
+    },
+    fetchImpl,
+  );
+  if (!res.ok) {
+    throw new Error(`查询离线工具失败（HTTP ${res.status}）`);
+  }
+  const payload = (await res.json()) as {code?: number; message?: string; data?: unknown};
+  if (payload.code && payload.code !== 200) {
+    throw new Error(payload.message || 'OpenList 拒绝返回离线工具列表');
+  }
+  if (!Array.isArray(payload.data)) return [];
+  const seen = new Set<string>();
+  const tools: string[] = [];
+  for (const item of payload.data) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    tools.push(trimmed);
+  }
+  return tools;
+}
+
+function pickPreferredOpenListOfflineTool(tools: string[]): string {
+  const preferredOrder = ['Thunder', 'ThunderBrowser', 'ThunderX', '115 Cloud', '115 Open', 'PikPak', 'aria2'];
+  for (const preferred of preferredOrder) {
+    const matched = tools.find(t => t.toLowerCase() === preferred.toLowerCase());
+    if (matched) return matched;
+  }
+  return tools[0] || 'aria2';
+}
+
 export async function testRemoteBackendConnection(
   backend: RemoteBackendConfig,
   fetchImpl: typeof fetch = fetch,
@@ -232,6 +323,11 @@ export async function testRemoteBackendConnection(
     );
     if (!res.ok) throw new Error(`qBittorrent 版本查询失败（HTTP ${res.status}）`);
     return `qBittorrent ${(await res.text()).trim()}`;
+  }
+  if (backend.kind === 'thunder') {
+    const thunder = new ThunderClient({fetcher: fetchImpl});
+    const res = await thunder.testConnection(toThunderServerProxy(backend));
+    return `迅雷云盘已授权（${res.serverName}）`;
   }
   const token = await resolveOpenListToken(backend, fetchImpl);
   const res = await fetchWithTimeout(
@@ -295,11 +391,21 @@ export async function getOpenListFileDirectUrl(
   backend: RemoteBackendConfig,
   path: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{name: string; size: number; rawUrl: string; headers?: Record<string, string>}> {
+): Promise<{
+  name: string;
+  size: number;
+  rawUrl: string;
+  proxyUrl?: string;
+  directRawUrl?: string;
+  sign?: string;
+  isProxyUrl?: boolean;
+  headers?: Record<string, string>;
+}> {
   const token = await resolveOpenListToken(backend, fetchImpl);
   const normalized = path.startsWith('/') ? path : `/${path}`;
+  const cleanBase = backend.baseUrl.replace(/\/+$/, '');
   const res = await fetchWithTimeout(
-    `${backend.baseUrl.replace(/\/+$/, '')}/api/fs/get`,
+    `${cleanBase}/api/fs/get`,
     {
       method: 'POST',
       headers: {
@@ -314,18 +420,30 @@ export async function getOpenListFileDirectUrl(
   const payload = (await res.json()) as {
     code?: number;
     message?: string;
-    data?: {name?: string; size?: number; raw_url?: string; header?: Record<string, string>};
+    data?: {name?: string; size?: number; raw_url?: string; sign?: string; header?: unknown};
   };
   if (payload.code && payload.code !== 200) {
     throw new Error(payload.message || 'OpenList 拒绝返回直链');
   }
-  const rawUrl = payload.data?.raw_url?.trim() ?? '';
-  if (!rawUrl) throw new Error('OpenList 未返回有效 raw_url');
+  const directRawUrl = typeof payload.data?.raw_url === 'string' ? payload.data.raw_url.trim() : '';
+  const sign = typeof payload.data?.sign === 'string' && payload.data.sign.trim() ? payload.data.sign.trim() : undefined;
+  const rawAlreadyProxy = directRawUrl.startsWith(`${cleanBase}/p/`);
+  const proxyUrl = rawAlreadyProxy
+    ? directRawUrl
+    : buildOpenListProxyUrl(cleanBase, normalized, sign);
+  const useProxy = backend.transportMode === 'proxy' || !directRawUrl;
+  const chosenUrl = useProxy ? proxyUrl : directRawUrl;
+  if (!chosenUrl) throw new Error('OpenList 未返回有效 raw_url');
+  const safeHeaders = useProxy && !rawAlreadyProxy ? undefined : sanitizeHttpHeadersObject(payload.data?.header);
   return {
     name: payload.data?.name || normalized.split('/').pop() || 'video.mp4',
     size: payload.data?.size ?? 0,
-    rawUrl,
-    ...(payload.data?.header ? {headers: payload.data.header} : {}),
+    rawUrl: chosenUrl,
+    proxyUrl,
+    ...(directRawUrl ? {directRawUrl} : {}),
+    ...(sign ? {sign} : {}),
+    isProxyUrl: useProxy || rawAlreadyProxy,
+    ...(safeHeaders ? {headers: safeHeaders} : {}),
   };
 }
 
@@ -415,8 +533,22 @@ export async function addRemoteBackendTask(
     if (!res.ok) throw new Error(`qBittorrent 添加任务失败（HTTP ${res.status}）`);
     return undefined;
   }
+  if (backend.kind === 'thunder') {
+    const thunder = new ThunderClient({fetcher: fetchImpl});
+    return thunder.addOfflineTask(toThunderServerProxy(backend), uri);
+  }
 
   const token = await resolveOpenListToken(backend, fetchImpl);
+  const targetDir = backend.downloadDir || '/';
+  let selectedTool = backend.offlineTool?.trim() ?? '';
+  if (!selectedTool) {
+    try {
+      const detected = await listOpenListOfflineTools(backend, targetDir, fetchImpl);
+      selectedTool = pickPreferredOpenListOfflineTool(detected);
+    } catch {
+      selectedTool = 'aria2';
+    }
+  }
   const res = await fetchWithTimeout(
     `${backend.baseUrl.replace(/\/+$/, '')}/api/fs/add_offline_download`,
     {
@@ -427,8 +559,8 @@ export async function addRemoteBackendTask(
       },
       body: JSON.stringify({
         urls: [uri],
-        path: backend.downloadDir || '/',
-        tool: 'aria2',
+        path: targetDir,
+        tool: selectedTool,
       }),
     },
     fetchImpl,
@@ -468,6 +600,10 @@ export async function listRemoteBackendTasks(
     if (!res.ok) throw new Error(`qBittorrent 列表拉取失败（HTTP ${res.status}）`);
     const list = (await res.json()) as QbitRawTorrent[];
     return (Array.isArray(list) ? list : []).slice(0, 60).map(row => mapQbitTask(backend, row));
+  }
+  if (backend.kind === 'thunder') {
+    const thunder = new ThunderClient({fetcher: fetchImpl});
+    return thunder.listOfflineTasks(toThunderServerProxy(backend));
   }
 
   const token = await resolveOpenListToken(backend, fetchImpl);
@@ -574,6 +710,14 @@ export async function controlRemoteBackendTask(
       return;
     }
     if (!res.ok) throw new Error(`qBittorrent 操作失败（HTTP ${res.status}）`);
+    return;
+  }
+  if (backend.kind === 'thunder') {
+    if (action !== 'remove') {
+      throw new Error('迅雷云离线任务暂不支持暂停/恢复，仅支持移除');
+    }
+    const thunder = new ThunderClient({fetcher: fetchImpl});
+    await thunder.deleteOfflineTask(toThunderServerProxy(backend), rawId, deleteFiles);
     return;
   }
 
