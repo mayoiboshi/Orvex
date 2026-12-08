@@ -4,10 +4,12 @@ SHELL := /bin/bash
 IOS_PROJECT := ios/OrvexRN.xcodeproj
 IOS_WORKSPACE := ios/OrvexRN.xcworkspace
 IOS_SCHEME := OrvexRN
-BUNDLE_ID := dev.orvex.orvex.rn
+BUNDLE_ID_PROD := dev.orvex.orvex.rn
+BUNDLE_ID_TEST := dev.orvex.orvex.rn.test
+BUNDLE_ID := $(BUNDLE_ID_PROD)
 DERIVED_DATA := build/DerivedData
 
-.PHONY: help install-deps vlckit whisper llama libtorrent mobilevlc ios-deps lint typecheck test knowledge-build knowledge-check check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release
+.PHONY: help install-deps vlckit whisper llama libtorrent mobilevlc ios-deps lint typecheck test knowledge-build knowledge-check check disk-check build-ios-simulator build-ios-production test-ios-ui install-device install-device-fast install-device-release resign-lan
 
 help:
 	@printf '%s\n' \
@@ -29,8 +31,9 @@ help:
 	  'make build-ios-production Build Production configuration for the installed iOS Simulator SDK' \
 	  'make test-ios-ui           Run simulator UI tests in Test configuration' \
 	  'make install-device DEVICE=<udid>       Prepare pods, sign, and install Test without launching' \
-	  'make install-device-fast [DEVICE=<udid>]  Fast build & overwrite-install to specified or connected physical devices' \
-	  'make install-device-release [DEVICE=<udid>]  Build Release and overwrite-install Orvex Production without launching'
+	  'make install-device-fast [DEVICE=<udid>]  Fast build & overwrite-install Test (dev.orvex.orvex.rn.test) to connected physical devices' \
+	  'make install-device-release [DEVICE=<udid>]  Build Release and overwrite-install Orvex Production (dev.orvex.orvex.rn) without launching' \
+	  'make resign-lan                          Run LAN 7-day fast resign script for cached snapshots'
 
 install-deps:
 	npm ci
@@ -102,22 +105,32 @@ install-device: disk-check ios-deps
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination 'id=$(DEVICE)' -derivedDataPath $(DERIVED_DATA) \
 	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
-	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID_TEST) build
 	xcrun devicectl device install app --device '$(DEVICE)' \
 	  $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app
+	./scripts/resign-lan.sh --save-snapshot test $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app
 
 install-device-fast: disk-check
 	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework -a -d local_pods/LibTorrent/orvex_libtorrent.xcframework || $(MAKE) ios-deps
 	@targets="$(DEVICE)"; \
 	if [ -z "$$targets" ]; then \
-	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
+	  targets=$$(xcrun devicectl list devices | awk '/physical/ && !/unavailable/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
 	fi; \
 	test -n "$$targets" || (echo 'No connected/available physical iOS device found and DEVICE is unset.' >&2; exit 2); \
 	primary=$$(printf '%s\n' "$$targets" | head -n 1); \
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
 	  -destination "id=$$primary" -derivedDataPath $(DERIVED_DATA) \
 	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
-	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build || exit $$?; \
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID_TEST) build || exit $$?; \
+	for udid in $$targets; do \
+	  if ! security cms -D -i $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app/embedded.mobileprovision 2>/dev/null | grep -q "$$udid"; then \
+	    xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Test -configuration Test \
+	      -destination "id=$$udid" -derivedDataPath $(DERIVED_DATA) \
+	      -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
+	      PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID_TEST) build || exit $$?; \
+	  fi; \
+	done; \
+	./scripts/resign-lan.sh --save-snapshot test $(DERIVED_DATA)/Build/Products/Test-iphoneos/OrvexRN.app || exit $$?; \
 	failed=0; \
 	for udid in $$targets; do \
 	  printf 'Installing OrvexRN-Test to %s...\n' "$$udid"; \
@@ -130,14 +143,23 @@ install-device-release: disk-check
 	@test -d ios/Pods -a -d local_pods/VLCKit/VLCKit.xcframework -a -d local_pods/WhisperCpp/whisper.xcframework -a -d local_pods/LlamaCpp/llama.xcframework -a -d local_pods/LibTorrent/orvex_libtorrent.xcframework || $(MAKE) ios-deps
 	@targets="$(DEVICE)"; \
 	if [ -z "$$targets" ]; then \
-	  targets=$$(xcrun devicectl list devices | awk '/physical/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
+	  targets=$$(xcrun devicectl list devices | awk '/physical/ && !/unavailable/ && /(connected|available)/ {for (i=1; i<=NF; i++) if ($$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$$/) print $$i}'); \
 	fi; \
 	test -n "$$targets" || (echo 'No connected/available physical iOS device found and DEVICE is unset.' >&2; exit 2); \
 	primary=$$(printf '%s\n' "$$targets" | head -n 1); \
 	xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Production -configuration Release \
 	  -destination "id=$$primary" -derivedDataPath $(DERIVED_DATA) \
 	  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
-	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID) build || exit $$?; \
+	  PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID_PROD) build || exit $$?; \
+	for udid in $$targets; do \
+	  if ! security cms -D -i $(DERIVED_DATA)/Build/Products/Release-iphoneos/OrvexRN.app/embedded.mobileprovision 2>/dev/null | grep -q "$$udid"; then \
+	    xcodebuild -quiet -workspace $(IOS_WORKSPACE) -scheme OrvexRN-Production -configuration Release \
+	      -destination "id=$$udid" -derivedDataPath $(DERIVED_DATA) \
+	      -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY='Apple Development' \
+	      PRODUCT_BUNDLE_IDENTIFIER=$(BUNDLE_ID_PROD) build || exit $$?; \
+	  fi; \
+	done; \
+	./scripts/resign-lan.sh --save-snapshot prod $(DERIVED_DATA)/Build/Products/Release-iphoneos/OrvexRN.app || exit $$?; \
 	failed=0; \
 	for udid in $$targets; do \
 	  printf 'Installing Orvex Release to %s...\n' "$$udid"; \
@@ -145,3 +167,6 @@ install-device-release: disk-check
 	    $(DERIVED_DATA)/Build/Products/Release-iphoneos/OrvexRN.app || failed=1; \
 	done; \
 	exit $$failed
+
+resign-lan:
+	./scripts/resign-lan.sh

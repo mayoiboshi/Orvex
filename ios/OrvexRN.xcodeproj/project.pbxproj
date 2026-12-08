@@ -800,7 +800,7 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.orvex.orvex.rn;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.orvex.orvex.rn.test;
 				PRODUCT_NAME = OrvexRN;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OBJC_BRIDGING_HEADER = "OrvexRN/OrvexRN-Bridging-Header.h";
