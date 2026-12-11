@@ -274,30 +274,43 @@ PY
 fi
 
 if [ "$SHOW_STATUS" -eq 1 ]; then
-  python3 - "$STATE_FILE" <<'PY'
-import json, os, sys, time
-path = sys.argv[1]
+  python3 - "$STATE_FILE" "$STATE_DIR/agent.log" <<'PY'
+import datetime, json, os, sys, time
+path, log_path = sys.argv[1:3]
+def fmt_local(epoch, fallback_iso):
+    if epoch:
+        return datetime.datetime.fromtimestamp(int(epoch)).astimezone().strftime("%Y-%m-%d %H:%M")
+    return fallback_iso
 if not os.path.exists(path):
     print("暂无续签状态记录（尚未生成 snapshot 或执行过续签）。")
-    sys.exit(0)
-with open(path, "r", encoding="utf-8") as f:
-    data = json.load(f)
-now = int(time.time())
-print("== 本地快照 ==")
-for var, info in (data.get("snapshots") or {}).items():
-    exp = int(info.get("expiresAtEpoch", 0))
-    rem_h = (exp - now) / 3600.0 if exp else 0.0
-    print(f"  [{var}] {info.get('appId')} | 过期: {info.get('expiresAtIso')} (剩余 {rem_h/24:.1f} 天) | {info.get('appPath')}")
-print("== 已记录设备 ==")
-for udid, dev in (data.get("devices") or {}).items():
-    name = dev.get("name") or udid
-    parts = []
-    for var in ("prod", "test"):
-        if var in dev:
-            exp = int(dev[var].get("expiresAtEpoch", 0))
-            rem_d = (exp - now) / 86400.0 if exp else 0.0
-            parts.append(f"{var}: 剩余 {rem_d:.1f} 天 (至 {dev[var].get('expiresAtIso', '')})")
-    print(f"  {name} ({udid}): " + (" | ".join(parts) if parts else "无记录"))
+else:
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    now = int(time.time())
+    print("== 本地快照 ==")
+    for var, info in (data.get("snapshots") or {}).items():
+        exp = int(info.get("expiresAtEpoch", 0))
+        rem_h = (exp - now) / 3600.0 if exp else 0.0
+        exp_str = fmt_local(exp, info.get("expiresAtIso", ""))
+        print(f"  [{var}] {info.get('appId')} | 过期: {exp_str} (剩余 {rem_h/24:.1f} 天) | {info.get('appPath')}")
+    print("== 已记录设备 ==")
+    for udid, dev in (data.get("devices") or {}).items():
+        name = dev.get("name") or udid
+        parts = []
+        for var in ("prod", "test"):
+            if var in dev:
+                exp = int(dev[var].get("expiresAtEpoch", 0))
+                rem_d = (exp - now) / 86400.0 if exp else 0.0
+                exp_str = fmt_local(exp, dev[var].get("expiresAtIso", ""))
+                parts.append(f"{var}: 剩余 {rem_d:.1f} 天 (至 {exp_str})")
+        print(f"  {name} ({udid}): " + (" | ".join(parts) if parts else "无记录"))
+if os.path.exists(log_path):
+    with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+        lines = [line.rstrip("\n") for line in f if line.strip()]
+    if lines:
+        print("== 最近巡检日志 ==")
+        for line in lines[-5:]:
+            print(f"  {line}")
 PY
   exit 0
 fi
@@ -681,7 +694,7 @@ resign_and_install_variant() {
   done <<< "$targets_tsv"
 
   if [ "${#udids[@]}" -eq 0 ]; then
-    echo "⚠️ 当前无在线物理设备（跳过 $label）"
+    echo "⚠️ 当前无在线物理设备（跳过 ${label}）"
     return 1
   fi
 
@@ -821,7 +834,17 @@ run_main() {
 OUTPUT=""
 EXIT_CODE=0
 OUTPUT="$(run_main)" || EXIT_CODE=$?
-printf '%s\n' "$OUTPUT"
+if [ "$DAEMON_RUN" -eq 1 ]; then
+  log_ts="$(date '+%Y-%m-%d %H:%M:%S')"
+  log_src="schedule"
+  [ -n "$DAEMON_REQ_ID" ] && log_src="shortcut"
+  while IFS= read -r out_line; do
+    [ -z "$out_line" ] && continue
+    printf '[%s] [%s] %s\n' "$log_ts" "$log_src" "$out_line"
+  done <<< "$OUTPUT"
+else
+  printf '%s\n' "$OUTPUT"
+fi
 
 if [ -n "$DAEMON_REQ_ID" ]; then
   res_tmp="$TRIGGER_OUT_DIR/result.json.tmp.$$"

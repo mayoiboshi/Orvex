@@ -90,4 +90,4 @@ PLIST
 
 launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH"
-echo "已安装并启用 Aqua LaunchAgent：$AGENT_LABEL（默认续签: $VARIANT，每 6 小时检查 + 监听快捷指令触发）"
+echo "已安装并启用 Aqua LaunchAgent：${AGENT_LABEL}（默认续签: ${VARIANT}，每 6 小时检查 + 监听快捷指令触发）"

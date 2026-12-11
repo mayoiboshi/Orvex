@@ -39,4 +39,17 @@ describe('dual-app bundle identifiers & LAN auto-resign contracts', () => {
       execFileSync('bash', ['-n', full], {stdio: 'pipe'});
     }
   });
+
+  test('resign scripts brace variables before non-ASCII characters for macOS Bash 3.2', () => {
+    const unbracedBeforeNonAscii = /\$[A-Za-z_][A-Za-z0-9_]*[^\x20-\x7e\t\r\n]/;
+    for (const rel of ['scripts/resign-lan.sh', 'scripts/install-lan-resign-agent.sh']) {
+      expect(read(rel)).not.toMatch(unbracedBeforeNonAscii);
+    }
+  });
+
+  test('resign-lan.sh prefixes daemon logs with timestamps and displays recent logs in status', () => {
+    const script = read('scripts/resign-lan.sh');
+    expect(script).toContain("date '+%Y-%m-%d %H:%M:%S'");
+    expect(script).toContain('最近巡检日志');
+  });
 });
