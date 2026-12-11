@@ -46,4 +46,10 @@ describe('dual-app bundle identifiers & LAN auto-resign contracts', () => {
       expect(read(rel)).not.toMatch(unbracedBeforeNonAscii);
     }
   });
+
+  test('resign-lan.sh prefixes daemon logs with timestamps and displays recent logs in status', () => {
+    const script = read('scripts/resign-lan.sh');
+    expect(script).toContain("date '+%Y-%m-%d %H:%M:%S'");
+    expect(script).toContain('最近巡检日志');
+  });
 });
