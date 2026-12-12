@@ -62,10 +62,8 @@
 - (void)showSubtitlePanelPage:(NSString *)page
 {
   [self resetTapTransportFeedback];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    [self cancelActiveGestureRestoringRate:YES];
-    [self hideVolumeFeedback];
-  }
+  [self cancelActiveGestureRestoringRate:YES];
+  [self hideVolumeFeedback];
   if (!_isFullscreen || !_fullscreenPresented || _player.media == nil) return;
   if ([page isEqual:@"local"] && ![self subtitleExternalActionsAllowed]) return;
   if (![_controlPopoverKind isEqualToString:@"subtitlePanel"]) {

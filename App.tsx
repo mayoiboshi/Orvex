@@ -87,6 +87,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   const portraitPlayer = Platform.OS === 'ios' && !Platform.isPad && height >= width;
   const wide = width >= 760;
   const systemTabs = Platform.OS === 'ios' && !Platform.isPad;
+  const nativeSettings = Platform.OS === 'ios';
   const [settingsDepth, setSettingsDepth] = useState(0);
   const [nativeTabInset, setNativeTabInset] = useState(0);
   const [tabBarHeight, setTabBarHeight] = useState(wide ? 48 : 72);
@@ -587,7 +588,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
             importantForAccessibility={rootInactive ? 'no-hide-descendants' : 'auto'}
           >
             <ThumbnailVisibilityViewport
-              root={!(systemTabs && tab === 'settings')}
+              root={!(nativeSettings && tab === 'settings')}
               rootBottomInset={rootSourceBottomInset}
               pointerEvents={rootInactive ? 'none' : 'auto'}
               accessibilityElementsHidden={rootInactive}
@@ -607,11 +608,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                     : rootSourceBottomInset + 24,
                   paddingHorizontal: pageInset,
                 },
-                systemTabs && tab === 'settings' ? styles.nativeSettingsContent : null,
+                nativeSettings && tab === 'settings' ? styles.nativeSettingsContent : null,
               ]}
               showsVerticalScrollIndicator={false}
             >
-              {!(systemTabs && tab === 'settings') && tab !== 'explore' ? (
+              {!(nativeSettings && tab === 'settings') && tab !== 'explore' ? (
                 tab === 'home' ? (
                   <PageHeaderV2
                     title="Orvex"
@@ -840,7 +841,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               ) : (
                 <ErrorBoundary dark={dark} title="设置页面遇到问题" actionLabel="返回首页" onRecover={() => { setSettingsDepth(0); setTab('home'); }}>
                   <SettingsPage
-                    nativeSettings={systemTabs}
+                    nativeSettings={nativeSettings}
                     onDetailChange={setSettingsDepth}
                     bottomInset={rootSourceBottomInset}
                     detailBottomInset={floatingPlayerVisible ? bottomOverlayInset : 0}
@@ -1101,7 +1102,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               onBottomInset={setNativeTabInset}
               onSelect={id => { setSettingsDepth(0); setSelectedWorkKey(null); setTab(id as Tab); }}
             />
-          ) : !playerOpen ? (
+          ) : !playerOpen && !(nativeSettings && tab === 'settings' && settingsDepth > 0) ? (
             <View
               testID="bottom-tab-bar"
               onLayout={event => setTabBarHeight(event.nativeEvent.layout.height)}
@@ -1126,6 +1127,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                     wide={wide}
                     largeText={fontScale >= 1.5 && !wide}
                     onPress={() => {
+                      setSettingsDepth(0);
                       setSelectedWorkKey(null);
                       setTab(item.id);
                     }}

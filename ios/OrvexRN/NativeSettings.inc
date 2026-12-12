@@ -242,7 +242,7 @@ static UIImage *OrvexSettingsIconImage(NSString *symbolName, BOOL destructive, B
   self.tableView.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 20, 0, 20);
   self.tableView.rowHeight = UITableViewAutomaticDimension;
   self.tableView.estimatedRowHeight = 60;
-  self.tableView.cellLayoutMarginsFollowReadableWidth = NO;
+  self.tableView.cellLayoutMarginsFollowReadableWidth = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad);
   if (self.nodePath.count == 0) {
     if (@available(iOS 15.0, *)) {
       self.tableView.sectionHeaderTopPadding = 8;

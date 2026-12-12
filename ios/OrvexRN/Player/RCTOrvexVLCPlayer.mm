@@ -346,11 +346,9 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
       if (reason == VLCMediaPlayerStoppingReasonEndOfStream && !host->_playbackErrorObserved &&
           player.state != VLCMediaPlayerStateError && !host->_naturalEndReached) {
         host->_subtitlePlaybackPaused = NO;
-        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-          [host stopSystemVolumeObservation];
-          [host hideVolumeFeedback];
-          [host cancelActiveGestureRestoringRate:YES];
-        }
+        [host stopSystemVolumeObservation];
+        [host hideVolumeFeedback];
+        [host cancelActiveGestureRestoringRate:YES];
         [host completeNaturalPlaybackEnd];
       }
     });
@@ -472,7 +470,7 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
 }
 - (void)showSpeedPopover { [self showControlPopover:@"rate"]; }
 - (void)showSubtitlePopover {
-  if (_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showSubtitlePanelPage:@"root"];
+  if (_isFullscreen) [self showSubtitlePanelPage:@"root"];
   else [self showControlPopover:@"subtitle"];
 }
 - (void)showAudioPopover { [self showControlPopover:@"audio"]; }
@@ -573,11 +571,9 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
   _sourceOpeningPending = NO;
   OrvexTestDiagnostic(@"media_open_requested");
   _phonePauseRequested = NO;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    [self stopSystemVolumeObservation];
-    [self hideVolumeFeedback];
-    _skipIntroButton.hidden = YES;
-  }
+  [self stopSystemVolumeObservation];
+  [self hideVolumeFeedback];
+  _skipIntroButton.hidden = YES;
   [self cancelActiveGestureRestoringRate:YES];
   [self restoreBrightness];
   [self teardownDanmaku];
@@ -1162,12 +1158,10 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
         [self emitControlEvent:@"controlFailed" requestId:requestId value:nil error:@"无效的播放状态"];
         return;
       }
-      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-        self->_phonePauseRequested = !playing.boolValue;
-        if (!playing.boolValue) {
-          [self cancelActiveGestureRestoringRate:YES];
-          [self hideVolumeFeedback];
-        }
+      self->_phonePauseRequested = !playing.boolValue;
+      if (!playing.boolValue) {
+        [self cancelActiveGestureRestoringRate:YES];
+        [self hideVolumeFeedback];
       }
       if (playing.boolValue && self->_naturalEndReached) {
         // The completed input is terminal. Reuse the same new-session replay
@@ -1477,12 +1471,10 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
   // both the command and its gesture feedback, never a post-command readback.
   BOOL requestedPause = _player.isPlaying;
   NSString *requestedAction = nil;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) _phonePauseRequested = requestedPause;
+  _phonePauseRequested = requestedPause;
   if (requestedPause) {
-    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-      [self cancelActiveGestureRestoringRate:YES];
-      [self hideVolumeFeedback];
-    }
+    [self cancelActiveGestureRestoringRate:YES];
+    [self hideVolumeFeedback];
     [_player pause];
     requestedAction = @"暂停";
     [self updatePlaybackIcon];
@@ -1491,7 +1483,7 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
     requestedAction = @"播放";
     [self updatePlaybackIcon];
   }
-  if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || _tapFeedbackPolicy.stateCallbackMayRevealControls()) {
+  if (_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
     if (_isFullscreen) [self showFullscreenControlsAndScheduleHide];
     else [self showInlineControlsAndScheduleHide];
   }
@@ -1733,18 +1725,16 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
   if (observedState == VLCMediaPlayerStateEnded && self->_playbackErrorObserved) return;
 #endif
   [self observeSubtitleTransportState:observedState];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    if ([self phoneVolumeObservationAllowed]) [self startSystemVolumeObservation];
-    else {
-      [self stopSystemVolumeObservation];
-      [self hideVolumeFeedback];
-      [self cancelActiveGestureRestoringRate:YES];
-    }
+  if ([self phoneVolumeObservationAllowed]) [self startSystemVolumeObservation];
+  else {
+    [self stopSystemVolumeObservation];
+    [self hideVolumeFeedback];
+    [self cancelActiveGestureRestoringRate:YES];
   }
   switch (observedState) {
     case VLCMediaPlayerStatePlaying:
       [self advanceResumeRestoreObservedAt:0 position:0];
-      if (!(UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && self->_gestureTemporaryRateActive) &&
+      if (!self->_gestureTemporaryRateActive &&
           fabs(self->_preferredRate - 1.0f) > 0.001f &&
           fabs(self->_player.rate - self->_preferredRate) > 0.01f) {
         self->_activeControlType = @"rate";
@@ -1766,7 +1756,7 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
       [self syncDanmakuPlaybackForceSeek:NO];
       [self updateDanmakuVisibilityAndChrome];
       [self updateStatsHUDVisibilityAndTimer];
-      if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
+      if (self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
         if (self->_isFullscreen) [self showFullscreenControlsAndScheduleHide];
         else [self showInlineControlsAndScheduleHide];
       }
@@ -1779,7 +1769,7 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
       [self updatePlaybackIcon];
       [self syncDanmakuPlaybackForceSeek:NO];
       [self updateStatsHUDVisibilityAndTimer];
-      if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone || self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
+      if (self->_tapFeedbackPolicy.stateCallbackMayRevealControls()) {
         if (self->_isFullscreen) [self showFullscreenControlsAndScheduleHide];
         else [self showInlineControlsAndScheduleHide];
       }

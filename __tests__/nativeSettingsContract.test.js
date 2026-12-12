@@ -9,14 +9,17 @@ test('settings uses a local actual UIKit stack and opaque grouped content, not a
   expect(native).toContain('configureWithOpaqueBackground');
   expect(native).toContain('UIAccessibilityIsReduceTransparencyEnabled');
 });
-test('model refresh preserves stack and scroll, pop restoration waits for didShow and settings is phone only', () => {
+test('model refresh preserves stack and scroll, pop restoration waits for didShow and settings supports both iPhone and iPad', () => {
   const updates = native.split('- (void)updateProps:')[1].split('- (void)prepareForRecycle')[0];
   expect(updates).not.toMatch(/setViewControllers|pushViewController|popViewController/);
   expect(updates).toContain('setContentOffset:offset animated:NO');
   expect(native).toContain('didShowViewController:');
   expect(native).toContain('depth:viewController == _root ? 0 : 1');
-  expect(app).toContain('nativeSettings={systemTabs}');
+  expect(native).toContain('cellLayoutMarginsFollowReadableWidth = (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad)');
+  expect(app).toContain("const nativeSettings = Platform.OS === 'ios'");
+  expect(app).toContain('nativeSettings={nativeSettings}');
   expect(app).toContain("hidden={playerOpen || (tab === 'settings' && settingsDepth > 0)}");
+  expect(app).toContain("!(nativeSettings && tab === 'settings' && settingsDepth > 0)");
   expect(app).toContain('setSettingsDepth(0); setSelectedWorkKey(null); setTab');
 });
 

@@ -50,7 +50,7 @@ test('foreground hardware volume HUD remains active when paused as well as playi
 });
 test('late volume readback after gesture end is not suppressed as a duplicate gesture', () => {
   const body = method('- (void)observeValueForKeyPath:');
-  expect(body).toContain('? strongSelf->_volumeRouteFeedbackUntil : strongSelf->_ignoreVolumeFeedbackUntil');
+  expect(body).toContain('NSProcessInfo.processInfo.systemUptime >= strongSelf->_volumeRouteFeedbackUntil');
   expect(body).not.toContain('_gestureAxis == OrvexGestureAxisVolume');
 });
 

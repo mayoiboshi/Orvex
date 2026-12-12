@@ -683,7 +683,6 @@ using namespace facebook::react;
 - (void)didMoveToWindow
 {
   [super didMoveToWindow];
-  if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone) return;
   if ([self phoneVolumeObservationAllowed]) [self startSystemVolumeObservation];
   else {
     [self stopSystemVolumeObservation];
@@ -696,8 +695,7 @@ using namespace facebook::react;
 - (void)layoutSubviews
 {
   [super layoutSubviews];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && !_isFullscreen &&
-      !CGSizeEqualToSize(_gestureLayoutSize, self.bounds.size)) {
+  if (!_isFullscreen && !CGSizeEqualToSize(_gestureLayoutSize, self.bounds.size)) {
     [self resetTapTransportFeedback];
     _gestureLayoutSize = self.bounds.size;
     [self cancelActiveGestureRestoringRate:YES];
@@ -787,7 +785,7 @@ using namespace facebook::react;
     [weakSelf closeEpisodePickerOverlay];
     [weakSelf closeControlPopover];
   };
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self cancelActiveGestureRestoringRate:YES];
+  [self cancelActiveGestureRestoringRate:YES];
   [self resetTapTransportFeedback];
   _isFullscreen = YES;
   [self updatePortraitPersistentChrome];
@@ -824,7 +822,7 @@ using namespace facebook::react;
       return;
     }
     if (!strongSelf->_portraitFullscreenTransition) [strongSelf attachFullscreenContent];
-    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && [strongSelf phoneVolumeObservationAllowed]) {
+    if ([strongSelf phoneVolumeObservationAllowed]) {
       [strongSelf ensureSystemVolumeViewAttached];
     }
     // Portrait-origin iPhone full screen stays landscape until its explicit exit.
@@ -1190,7 +1188,7 @@ using namespace facebook::react;
   _isExitingFullscreen = YES;
   _landscapeStatus.enabled = NO;
   _landscapeStatus.hidden = YES;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && _systemVolumeView != nil) {
+  if (_systemVolumeView != nil) {
     if ([self phoneVolumeObservationAllowed]) [self ensureSystemVolumeViewAttached];
     else [_systemVolumeView removeFromSuperview];
   }
@@ -1576,11 +1574,10 @@ using namespace facebook::react;
 
 - (void)fullscreenLayoutDidChange
 {
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && [self phoneVolumeObservationAllowed]) {
+  if ([self phoneVolumeObservationAllowed]) {
     [self ensureSystemVolumeViewAttached];
   }
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-      !CGSizeEqualToSize(_gestureLayoutSize, _fullscreenController.view.bounds.size)) {
+  if (!CGSizeEqualToSize(_gestureLayoutSize, _fullscreenController.view.bounds.size)) {
     [self resetTapTransportFeedback];
     _gestureLayoutSize = _fullscreenController.view.bounds.size;
     [self cancelActiveGestureRestoringRate:YES];

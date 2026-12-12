@@ -20,7 +20,7 @@ inline bool OrvexGestureBlocked(bool locked, bool menu, bool portraitSettings, b
 // Only the physical navigation/cutout gutters are excluded. Overlay controls
 // own their real UIKit hit areas; their x column is not a dead strip.
 inline int OrvexReachableDoubleTap(double x, double width, double safeLeft, double safeRight, bool phone) {
-  if (!phone) return 0; // iPad retains its existing double-tap play/pause behavior.
+  (void)phone; // Both iPhone and iPad support edge double-tap seek (±10s) and center play/pause.
   if (!std::isfinite(x) || !std::isfinite(width) || width <= 0 || x < 0 || x > width) return 2;
   const double left = std::max(24.0, std::isfinite(safeLeft) ? safeLeft : 0.0);
   const double right = std::max(0.0, std::isfinite(safeRight) ? safeRight : 0.0);

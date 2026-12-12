@@ -4,12 +4,15 @@ const path = require('path');
 const {readNativeComponentsSource, readNativeFile} = require('../scripts/readNativeSource');
 const source = readNativeComponentsSource();
 const subtitlePanelMm = readNativeFile('Player/RCTOrvexVLCPlayer+SubtitlePanel.mm');
+const popoversMm = readNativeFile('Player/RCTOrvexVLCPlayer+Popovers.mm');
 const styleHeader = fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.h'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../ios/OrvexRN/OrvexSubtitleStyle.mm'), 'utf8');
 const implementation = source.slice(source.indexOf('@implementation RCTOrvexVLCPlayer'));
 const method = signature => implementation.slice(implementation.indexOf(signature)).split(/\n- \(/)[0];
 // Source contracts only; UIKit touch/VoiceOver and actual subtitle rendering need device review.
-test('two-level subtitle UI is scoped to iPhone fullscreen, and menus never stop playback', () => {
-  expect(method('- (void)showSubtitlePopover')).toContain('_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone');
+test('two-level subtitle UI is enabled for fullscreen playback on both iPhone and iPad, and menus never stop playback', () => {
+  expect(method('- (void)showSubtitlePopover')).toContain('if (_isFullscreen) [self showSubtitlePanelPage:@"root"]');
+  expect(method('- (void)showSubtitlePopover')).not.toContain('UIUserInterfaceIdiomPhone');
+  expect(popoversMm).toContain('if (strongSelf->_isFullscreen) {\n        [strongSelf showSubtitlePanelPage:@"style"];');
   for (const name of ['showSubtitlePanelPage:', 'renderSubtitlePanel\n', 'closeControlPopover\n']) {
     expect(method(`- (void)${name}`)).not.toMatch(/\[_player (?:play|pause|stop|setTime)/);
   }

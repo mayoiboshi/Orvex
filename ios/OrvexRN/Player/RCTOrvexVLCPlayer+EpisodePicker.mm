@@ -86,10 +86,8 @@ using namespace facebook::react;
 - (void)showEpisodePicker
 {
   [self resetTapTransportFeedback];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    [self cancelActiveGestureRestoringRate:YES];
-    [self hideVolumeFeedback];
-  }
+  [self cancelActiveGestureRestoringRate:YES];
+  [self hideVolumeFeedback];
   [self closeControlPopover];
   if (!_isFullscreen || !_fullscreenPresented || _episodeQueueItems.count < 1 ||
       ![_episodeQueueSessionId isEqualToString:_sessionId] || _episodePickerOverlay != nil) return;

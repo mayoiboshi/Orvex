@@ -77,12 +77,12 @@ test('background, scene, hidden player, recycle and deallocation stop owned reso
   }
 });
 
-test('only phone HUD width changes, with unchanged centering, height and lifetime', () => {
+test('compact centered HUD width, centering, height and lifetime apply uniformly across devices', () => {
   const volume = player.slice(player.indexOf('- (void)layoutVolumeFeedback\n'), player.indexOf('- (void)showVolumeFeedback:'));
-  expect(volume).toContain('UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone');
+  expect(volume).not.toContain('UI_USER_INTERFACE_IDIOM');
   expect(volume).toContain('OrvexCompactFeedbackWidth');
   expect(volume).toContain('centeredFeedbackFrameInHost:host width:width height:38');
-  expect(volume).toContain('insets.top + 8.0, width, 38.0');
+  expect(volume).not.toContain('insets.top + 8.0');
   expect(player).toContain('_volumeFeedbackLabel.lineBreakMode = NSLineBreakByTruncatingTail');
   expect(player).toContain('scheduledTimerWithTimeInterval:1.1');
 });

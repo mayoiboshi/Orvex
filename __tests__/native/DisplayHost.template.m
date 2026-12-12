@@ -132,8 +132,9 @@ int main(void){@autoreleasepool{
  [p restoreBrightness];check(fabs(UIScreen.mainScreen.brightness-0.42)<0.00001,@"clamped writes restore original");
  p=fixture();testIdiom=UIUserInterfaceIdiomPad;p->_isFullscreen=YES;
  p->_fullscreenController.view.window=activeWindow(external);
- check([p currentDisplayScreen]==UIScreen.mainScreen,@"iPad keeps original inline screen selection");
- p.window=nil;check([p currentDisplayScreen]==nil,@"iPad does not gain iPhone fullscreen fallback");
+ rejects(p,@"iPad external fullscreen cannot fall back to inline main screen");
+ p->_fullscreenController.view.window=activeWindow(UIScreen.mainScreen);p.window=nil;
+ check([p currentDisplayScreen]==UIScreen.mainScreen,@"iPad fullscreen resolves active fullscreen display host");
  NSLog(@"PASS %lu display-host/brightness assertions; UIKit/screen mocked, production methods verbatim",(unsigned long)assertions);
  return 0;
 }}

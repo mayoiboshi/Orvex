@@ -396,10 +396,8 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
 - (void)showDanmakuPanelPage:(NSString *)page
 {
   [self resetTapTransportFeedback];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    [self cancelActiveGestureRestoringRate:YES];
-    [self hideVolumeFeedback];
-  }
+  [self cancelActiveGestureRestoringRate:YES];
+  [self hideVolumeFeedback];
   if (_player.media == nil) return;
   if (![_controlPopoverKind isEqualToString:@"danmakuPanel"]) {
     [self closeControlPopover];

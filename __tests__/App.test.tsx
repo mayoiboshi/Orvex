@@ -2835,7 +2835,7 @@ test('landscape picker offers only the current work on a queue-less resume, then
 });
 
 
-test('iPad settings keeps its existing inline groups and controls', async () => {
+test('iPad settings uses NativeSettings with AI subtitles and hides floating bottom bar on detail push', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(NativePlatform, 'isPad');
   Object.defineProperty(NativePlatform, 'isPad', {configurable: true, get: () => true});
   let renderer!: ReactTestRenderer.ReactTestRenderer;
@@ -2843,10 +2843,18 @@ test('iPad settings keeps its existing inline groups and controls', async () => 
     await ReactTestRenderer.act(async () => {renderer = ReactTestRenderer.create(<App/>); await new Promise<void>(resolve => setImmediate(resolve));});
     const settings = renderer.root.findAllByProps({accessibilityLabel: '设置'}).find(node => typeof node.props.onPress === 'function')!;
     await ReactTestRenderer.act(() => settings.props.onPress());
-    expect(renderer.root.findAllByProps({testID: 'native-settings'})).toHaveLength(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '减少透明效果'}).length).toBeGreaterThan(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '触控手势'}).length).toBeGreaterThan(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '开源许可'}).length).toBeGreaterThan(0);
+    const nativeSettings = renderer.root.findByProps({testID: 'native-settings'});
+    const categories = JSON.parse(nativeSettings.props.modelJson) as Array<{id: string; title: string}>;
+    expect(categories.some(cat => cat.id === 'aiSubtitles' && cat.title === 'AI 字幕')).toBe(true);
+    expect(renderer.root.findByProps({testID: 'bottom-tab-bar'})).toBeTruthy();
+    await ReactTestRenderer.act(() => {
+      nativeSettings.props.onSettingsEvent({nativeEvent: {type: 'navigation', id: '', value: false, depth: 1}});
+    });
+    expect(renderer.root.findAllByProps({testID: 'bottom-tab-bar'})).toHaveLength(0);
+    await ReactTestRenderer.act(() => {
+      nativeSettings.props.onSettingsEvent({nativeEvent: {type: 'navigation', id: '', value: false, depth: 0}});
+    });
+    expect(renderer.root.findByProps({testID: 'bottom-tab-bar'})).toBeTruthy();
   } finally {
     if (renderer) await ReactTestRenderer.act(() => renderer.unmount());
     if (descriptor) Object.defineProperty(NativePlatform, 'isPad', descriptor); else delete (NativePlatform as unknown as {isPad?: boolean}).isPad;

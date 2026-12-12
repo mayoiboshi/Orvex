@@ -20,7 +20,7 @@ test('phone double toggle owns a separate .9 second badge outside controls', () 
   expect(tap).toContain('_tapFeedbackPolicy.begin()');
   expect(tap).toContain('_fullscreenControlsAnimationGeneration += 1');
   expect(tap).toContain('[_controlsContainer.layer removeAllAnimations]');
-  expect(tap).toContain('if (phone) [self showTapTransportFeedback:requestedAction]');
+  expect(tap).toContain('[self showTapTransportFeedback:requestedAction]');
   const hud = method('- (void)showTapTransportFeedback:');
   expect(hud).toContain('scheduledTimerWithTimeInterval:0.9');
   expect(hud).toContain('acceptsTimer(sequence)');

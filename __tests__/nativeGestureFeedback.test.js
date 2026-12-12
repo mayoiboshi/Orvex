@@ -8,7 +8,7 @@ const method = signature => implementation.slice(implementation.indexOf(signatur
 test('double tap uses the one toggle command decision, not asynchronous state readback', () => {
   const tap = method('- (void)handleGestureDoubleTap:');
   expect(tap).toContain('NSString *requestedAction = [self togglePlaybackWithRequestedAction]');
-  expect(tap).toContain('[self showGestureFeedback:requestedAction persistent:NO]');
+  expect(tap).toContain('[self showTapTransportFeedback:requestedAction]');
   expect(tap).not.toContain('_player.isPlaying');
   expect(tap.match(/togglePlaybackWithRequestedAction/g)).toHaveLength(1);
   const toggle = method('- (NSString *)togglePlaybackWithRequestedAction\n');
