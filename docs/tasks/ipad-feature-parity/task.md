@@ -24,6 +24,7 @@
 - [x] 更新契约测试、宿主测试并通过 `make check` 及双设备真机安装
 - [x] 跟进修复：iPad 全屏无动画同帧迁移消除黑屏闪烁 + 移除长按松手触发的 `scheduleAudioVideoResyncIfNeeded` 关键帧回跳（新增 `fullscreenRotationContract.test.js` iPad 契约校验，全量 652 tests 通过并重装双设备）
 - [x] 跟进修复 2：修复「播完自动下一集」（补齐继续观看/同系列/同目录队列解析、远端合集与纯编号队列接续、解耦 `playbackEndMode` 回调守卫）与长按倍速升档主线程去阻塞/缓冲提升（全量 `make check` 121 suites / 654 tests 通过并重装双设备）
+- [x] 跟进修复 3：解除同目录本地字幕 `loadDirectorySubtitle:` 在 VLCKit 4.x 下要求 `[self subtitleInventoryParseCompleted] && _subtitleInventoryResolved` 的死锁，改为实时内嵌轨就绪或本地解析完成任一满足即可挂载目录字幕（全量 `make check` 121 suites / 654 tests 通过并重装双设备）
 
 ## 验收与交接
 

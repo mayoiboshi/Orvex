@@ -101,7 +101,7 @@ test('local candidates revalidate authorization and async callbacks against late
 test('unresolved registered slaves cannot masquerade as a later candidate', () => {
   const load = method('- (void)loadDirectorySubtitle:');
   expect(load).toContain('_subtitleDirectoryQuarantined');
-  expect(load).toContain('[self subtitleInventoryParseCompleted]');
+  expect(load).toContain('[self subtitleInventoryParseCompleted] || _subtitleInventoryResolved');
   expect(implementation).toContain('return _player.media.parsedStatus == VLCMediaParsedStatusDone;');
   expect(load).toContain('VLCMediaTracksInformationId');
   expect(method('- (void)cancelPendingExternalSubtitlePicker\n')).toContain('_pendingSubtitleRegistered');
