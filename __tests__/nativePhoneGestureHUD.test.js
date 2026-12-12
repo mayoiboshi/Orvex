@@ -74,15 +74,13 @@ test('long-press speed HUD supports horizontal adjustment, downward lock and alt
   expect(longPress).toContain('_gestureSpeedLockArmed');
   expect(longPress).toContain('hideSpeedBoostHUD');
   expect(longPress).toContain('emitControlEvent:@"controlRequested"');
-  expect(longPress).toContain('scheduleAudioVideoResyncIfNeeded');
+  expect(longPress).not.toContain('player.time =');
   expect(method('- (void)cancelActiveGestureRestoringRate:')).toContain('[self hideSpeedBoostHUD]');
 });
 
-test('timeline scrubbing defers VLC seeks and rate changes coalesce A/V resync', () => {
-  const resync = method('- (void)scheduleAudioVideoResyncIfNeeded\n');
-  expect(resync).toContain('_avResyncGeneration');
-  expect(resync).toContain('owner->_resumeManualSubmittedAt != manualSeekAt');
-  expect(resync).toContain('player.time = [VLCTime timeWithInt:curMs]');
+test('timeline scrubbing defers VLC seeks and rate restoration avoids forced keyframe re-seek', () => {
+  expect(player).not.toContain('scheduleAudioVideoResyncIfNeeded');
+  expect(method('- (void)cancelActiveGestureRestoringRate:')).not.toContain('player.time =');
   const seek = method('- (void)seekToValue:');
   expect(seek).toContain('if (_isSeeking)');
   expect(method('- (void)endSeeking\n')).toContain('[self seekToValue:_timeline]');

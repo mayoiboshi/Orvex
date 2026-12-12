@@ -225,7 +225,6 @@ using namespace facebook::react;
       [self emitControlEvent:@"controlRequested" requestId:@"" value:OrvexFormatRateValue(chosenRate) error:nil];
       NSString *lockedText = [NSString stringWithFormat:@"已锁定 %@×", OrvexFormatRateValue(chosenRate)];
       [self showTapTransportFeedback:lockedText];
-      [self scheduleAudioVideoResyncIfNeeded];
     } else if (_gestureTemporaryRateActive) {
       float restoreRate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
       if (fabs(_player.rate - restoreRate) > 0.01f) _player.rate = restoreRate;
@@ -233,35 +232,8 @@ using namespace facebook::react;
       [self syncDanmakuPlaybackForceSeek:NO];
       NSString *restoredText = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(self->_player.rate)];
       [self showTapTransportFeedback:restoredText];
-      [self scheduleAudioVideoResyncIfNeeded];
     }
   }
-}
-
-- (void)scheduleAudioVideoResyncIfNeeded
-{
-  _avResyncGeneration += 1;
-  NSUInteger resyncGen = _avResyncGeneration;
-  NSUInteger viewGen = _viewGeneration;
-  NSString *session = [_sessionId copy];
-  VLCMediaPlayer *player = _player;
-  NSTimeInterval manualSeekAt = _resumeManualSubmittedAt;
-  if (!player || !session.length) return;
-  __weak RCTOrvexVLCPlayer *weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    RCTOrvexVLCPlayer *owner = weakSelf;
-    if (!owner || owner->_avResyncGeneration != resyncGen ||
-        owner->_viewGeneration != viewGen || ![owner->_sessionId isEqualToString:session] ||
-        owner->_player != player || player.media == nil || !player.isPlaying || !player.isSeekable ||
-        owner->_isSeeking || owner->_gestureLongPressActive || owner->_naturalEndReached ||
-        owner->_resumeManualSubmittedAt != manualSeekAt) {
-      return;
-    }
-    int curMs = player.time.intValue;
-    if (curMs > 0) {
-      player.time = [VLCTime timeWithInt:curMs];
-    }
-  });
 }
 
 - (void)handleGesturePan:(UIPanGestureRecognizer *)recognizer
@@ -455,7 +427,6 @@ using namespace facebook::react;
       _player.rate = restoreTarget;
     }
     _gestureTemporaryRateActive = NO;
-    [self scheduleAudioVideoResyncIfNeeded];
   } else {
     _gestureTemporaryRateActive = NO;
   }

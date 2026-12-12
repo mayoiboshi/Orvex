@@ -1251,8 +1251,8 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
         [self emitControlEvent:@"controlFailed" requestId:requestId value:OrvexFormatRateValue(actualRate) error:@"VLC 未应用所选速度"];
       } else {
         [self emitControlEvent:@"controlApplied" requestId:requestId value:OrvexFormatRateValue(actualRate) error:nil];
-        if (rateChanged && self->_player.isPlaying) {
-          [self scheduleAudioVideoResyncIfNeeded];
+        if (rateChanged) {
+          [self syncDanmakuPlaybackForceSeek:NO];
         }
       }
       return;
@@ -1924,7 +1924,6 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
   _onlineSubtitleSearchGeneration += 1; _onlineSubtitleDownloadGeneration += 1;
   _subtitleStyleReloadGeneration += 1;
   VLCMediaPlayer *playerToStop = nil;
-  _avResyncGeneration += 1;
   @synchronized(self) {
     playerToStop = _player;
     _player = nil;

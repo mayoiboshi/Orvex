@@ -54,3 +54,12 @@ test('exit projects a fixed drawable uniformly and safely fades fill or unknown 
   const animation = exit.slice(exit.indexOf('projection.center ='), exit.indexOf('// Atomically reparent'));
   expect(animation).not.toMatch(/video\.(frame|bounds|transform)\s*=/);
 });
+
+test('iPad fullscreen enter and exit reparent live video without animated black gap', () => {
+  expect(entry).toContain('BOOL padFullscreenTransition = (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad);');
+  expect(entry).toContain('else if (padFullscreenTransition) [self attachFullscreenContent];');
+  expect(entry).toContain('animated:!padFullscreenTransition');
+  expect(entry).toContain('if (!padFullscreenTransition &&');
+  expect(exit).toContain('} else if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {');
+  expect(exit.slice(exit.indexOf('UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad'))).toContain('[self restoreContentToHost];\n        [controller dismissViewControllerAnimated:NO completion:finishExit];');
+});

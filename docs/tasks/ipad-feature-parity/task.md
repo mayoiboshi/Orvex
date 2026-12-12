@@ -22,12 +22,13 @@
 - [x] iPad 设置页接入 `NativeSettings`、宽屏可读宽度与子页底栏隐藏
 - [x] 播放器双击、锁屏拦截、手势与居中 HUD 对齐
 - [x] 更新契约测试、宿主测试并通过 `make check` 及双设备真机安装
+- [x] 跟进修复：iPad 全屏无动画同帧迁移消除黑屏闪烁 + 移除长按松手触发的 `scheduleAudioVideoResyncIfNeeded` 关键帧回跳（新增 `fullscreenRotationContract.test.js` iPad 契约校验，全量 652 tests 通过并重装双设备）
 
 ## 验收与交接
 
 | 标准/场景 | 环境与版本 | 准确命令/操作 | 通过/失败/未验证 | 截图或报告链接 |
 | --- | --- | --- | --- | --- |
-| 静态检查与全量单测 | macOS / Jest | `make check`（`tsc --noEmit`、`eslint .`、121 suites / 651 tests、`knowledge:check`、`git diff --check`） | 通过 | — |
+| 静态检查与全量单测 | macOS / Jest | `make check`（`tsc --noEmit`、`eslint .`、121 suites / 652 tests、`knowledge:check`、`git diff --check`） | 通过 | — |
 | 手势策略宿主单测 | macOS / clang++ | `bash scripts/test-gesture-policy.sh` | 通过 | — |
 | 显示宿主与亮度读写单测 | macOS / ObjC host | `python3 scripts/test-display-host.py`（92 assertions） | 通过 | — |
 | 历史 EOF 宿主探针 | macOS / clang++ | `python3 scripts/test-player-eof.py` | Not Tested（既有旧 stub 缺 `applySavedVideoAdjustToPlayer` 等后续 selector，与本分支无关） | — |

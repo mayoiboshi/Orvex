@@ -805,8 +805,10 @@ using namespace facebook::react;
 
   OrvexFullscreenViewController *fullscreenController = _fullscreenController;
   UIInterfaceOrientation entrySourceOrientation = _orientationBeforeFullscreen;
+  BOOL padFullscreenTransition = (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad);
   if (_portraitFullscreenTransition) [self attachFullscreenContent];
-  [presenter presentViewController:fullscreenController animated:YES completion:^{
+  else if (padFullscreenTransition) [self attachFullscreenContent];
+  [presenter presentViewController:fullscreenController animated:!padFullscreenTransition completion:^{
     RCTOrvexVLCPlayer *strongSelf = weakSelf;
     if (strongSelf == nil) {
       // Presentation may itself rotate; restore the origin even if the player died.
@@ -821,7 +823,10 @@ using namespace facebook::react;
       [strongSelf exitFullscreenAnimated:NO notify:NO];
       return;
     }
-    if (!strongSelf->_portraitFullscreenTransition) [strongSelf attachFullscreenContent];
+    if (!strongSelf->_portraitFullscreenTransition &&
+        strongSelf->_videoView.superview != fullscreenController.view) {
+      [strongSelf attachFullscreenContent];
+    }
     if ([strongSelf phoneVolumeObservationAllowed]) {
       [strongSelf ensureSystemVolumeViewAttached];
     }
@@ -831,8 +836,8 @@ using namespace facebook::react;
     [strongSelf emitFullscreenChanged:YES];
     strongSelf->_fullscreenAnnounced = YES;
     [strongSelf showFullscreenControlsAndScheduleHide];
-    if (!strongSelf->_portraitFullscreenTransition ||
-        !UIInterfaceOrientationIsLandscape(scene.effectiveGeometry.interfaceOrientation)) {
+    if (!padFullscreenTransition && (!strongSelf->_portraitFullscreenTransition ||
+        !UIInterfaceOrientationIsLandscape(scene.effectiveGeometry.interfaceOrientation))) {
       // Single recovery request only if UIKit ignored the preferred entry geometry.
       // A denial leaves the live player reachable; never re-present or retry in a loop.
       [strongSelf requestLandscapeForScene:scene];
@@ -1204,7 +1209,9 @@ using namespace facebook::react;
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   void (^finishExit)(void) = ^{
     // Keep orientation restoration independent of the player view's lifetime.
-    OrvexRequestSceneOrientation(scene, orientationBeforeFullscreen);
+    if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPad) {
+      OrvexRequestSceneOrientation(scene, orientationBeforeFullscreen);
+    }
     RCTOrvexVLCPlayer *strongSelf = weakSelf;
     if (strongSelf == nil || strongSelf->_fullscreenController != controller) return;
     BOOL sameExitSession=strongSelf->_viewGeneration==exitGeneration && [strongSelf->_sessionId isEqual:exitSession];
@@ -1365,9 +1372,14 @@ using namespace facebook::react;
       dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
           dispatch_get_main_queue(), completeRotation);
     }
-  } else if (animated) {
-    [controller dismissViewControllerAnimated:YES completion:finishExit];
-  } else {
+    } else if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+      [UIView performWithoutAnimation:^{
+        [self restoreContentToHost];
+        [controller dismissViewControllerAnimated:NO completion:finishExit];
+      }];
+    } else if (animated) {
+      [controller dismissViewControllerAnimated:YES completion:finishExit];
+    } else {
     [self restoreContentToHost];
     [controller dismissViewControllerAnimated:NO completion:finishExit];
   }
