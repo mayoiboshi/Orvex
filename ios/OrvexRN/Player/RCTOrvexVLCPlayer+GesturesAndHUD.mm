@@ -117,8 +117,14 @@ using namespace facebook::react;
     [host addSubview:_speedBoostHUD];
   }
   _speedBoostHUD.transform = CGAffineTransformIdentity;
-  CGSize size = [_speedBoostHUD systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
   CGFloat hostW = CGRectGetWidth(host.bounds);
+  if (_speedBoostHUD.superview == host && _speedBoostHUD.bounds.size.width > 0 &&
+      fabs(_speedBoostHUDHostWidth - hostW) < 0.5) {
+    [host bringSubviewToFront:_speedBoostHUD];
+    return;
+  }
+  _speedBoostHUDHostWidth = hostW;
+  CGSize size = [_speedBoostHUD systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
   CGFloat maxW = MAX(120.0, hostW - 16.0);
   CGFloat scale = (size.width > maxW && size.width > 0) ? (maxW / size.width) : 1.0;
   CGFloat topY = MAX(10.0, host.safeAreaInsets.top + 8.0);
@@ -137,6 +143,20 @@ using namespace facebook::react;
   _speedBoostHUD.center = CGPointMake(hostW / 2.0, topY + (size.height * scale) / 2.0);
   _speedBoostHUD.transform = CGAffineTransformMakeScale(scale, scale);
   [host bringSubviewToFront:_speedBoostHUD];
+}
+
+- (void)scheduleDeferredDanmakuRateSyncForSession:(NSString *)session generation:(NSUInteger)generation
+{
+  if (_danmakuOverlayView == nil ||
+      (_danmakuOverlayView.hidden && (_danmakuHeatmapView == nil || _danmakuHeatmapView.hidden))) {
+    return;
+  }
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+    [owner syncDanmakuPlaybackForceSeek:NO];
+  });
 }
 
 - (void)hideSpeedBoostHUD
@@ -166,11 +186,14 @@ using namespace facebook::react;
     _gestureSpeedCurrentIndex = initialIndex;
     _gestureSpeedLockArmed = NO;
     _player.rate = presets[initialIndex].floatValue;
-    [self syncDanmakuPlaybackForceSeek:NO];
-    if (_speedSelectionFeedback == nil) _speedSelectionFeedback = [UISelectionFeedbackGenerator new];
-    [_speedSelectionFeedback prepare];
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+      if (_speedSelectionFeedback == nil) _speedSelectionFeedback = [UISelectionFeedbackGenerator new];
+      if (_speedImpactFeedback == nil) _speedImpactFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+      [_speedSelectionFeedback prepare];
+      [_speedImpactFeedback impactOccurred];
+    }
     [self showSpeedBoostHUDWithIndex:initialIndex lockArmed:NO];
+    [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
     return;
   }
   if (![self gestureSessionIsCurrent]) {
@@ -188,15 +211,18 @@ using namespace facebook::react;
     if (targetIndex != _gestureSpeedCurrentIndex) {
       _gestureSpeedCurrentIndex = targetIndex;
       _player.rate = presets[targetIndex].floatValue;
-      [self syncDanmakuPlaybackForceSeek:NO];
-      [_speedSelectionFeedback selectionChanged];
+      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+        [_speedSelectionFeedback selectionChanged];
+      }
       [self showSpeedBoostHUDWithIndex:targetIndex lockArmed:_gestureSpeedLockArmed];
+      [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
     }
     BOOL nextLocked = _gestureSpeedLockArmed ? (dy > 32.0) : (dy >= 56.0);
     if (nextLocked != _gestureSpeedLockArmed) {
       _gestureSpeedLockArmed = nextLocked;
-      if (nextLocked) {
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+      if (nextLocked && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+        if (_speedImpactFeedback == nil) _speedImpactFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+        [_speedImpactFeedback impactOccurred];
       }
       [self showSpeedBoostHUDWithIndex:_gestureSpeedCurrentIndex lockArmed:_gestureSpeedLockArmed];
     }
@@ -219,7 +245,7 @@ using namespace facebook::react;
       _gestureTemporaryRateActive = NO;
       if (fabs(_player.rate - chosenRate) > 0.01f) _player.rate = chosenRate;
       _preferredRate = chosenRate;
-      [self syncDanmakuPlaybackForceSeek:NO];
+      [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
       [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(chosenRate)] forState:UIControlStateNormal];
       self->_activeControlType = @"rate";
       [self emitControlEvent:@"controlRequested" requestId:@"" value:OrvexFormatRateValue(chosenRate) error:nil];
@@ -229,7 +255,7 @@ using namespace facebook::react;
       float restoreRate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
       if (fabs(_player.rate - restoreRate) > 0.01f) _player.rate = restoreRate;
       _gestureTemporaryRateActive = NO;
-      [self syncDanmakuPlaybackForceSeek:NO];
+      [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
       NSString *restoredText = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(self->_player.rate)];
       [self showTapTransportFeedback:restoredText];
     }

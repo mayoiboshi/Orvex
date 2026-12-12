@@ -673,10 +673,9 @@ static NSURL *OrvexBuildAuthorizedRemoteURL(NSURL *cleanURL, NSString *authKey, 
   // that implicit scan: app-authorized directory/manual/remembered routes own slaves.
   [media addOption:@":sub-autodetect-file=0"];
   if (url.isFileURL) {
-    [media addOption:@":file-caching=300"];
-    [media addOption:@":clock-jitter=0"];
+    [media addOption:@":file-caching=1000"];
   } else {
-    [media addOption:@":network-caching=1500"];
+    [media addOption:@":network-caching=2500"];
     [media addOption:@":http-reconnect=1"];
     if (_sourceHttpUserAgent.length > 0) {
       NSString *cleanUA = [[_sourceHttpUserAgent stringByReplacingOccurrencesOfString:@"\r" withString:@""]

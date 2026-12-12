@@ -144,7 +144,9 @@
   NSInteger _gestureSpeedBaseIndex;
   NSInteger _gestureSpeedCurrentIndex;
   BOOL _gestureSpeedLockArmed;
+  CGFloat _speedBoostHUDHostWidth;
   UISelectionFeedbackGenerator *_speedSelectionFeedback;
+  UIImpactFeedbackGenerator *_speedImpactFeedback;
   NSInteger _gestureAxis;
   CGPoint _gestureStartPoint;
   NSString *_gestureSessionId;

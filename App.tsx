@@ -34,7 +34,7 @@ import {folderAccess} from './src/media/folderAccess';
 import {homeRecentGridLayout} from './src/media/homeRecentGrid';
 import {addImportedMedia, checkpointPlayback, isContinuingPlayback, type ImportedMedia} from './src/media/libraryState';
 import {setMiniPlaybackFrame} from './src/media/miniPlaybackStore';
-import {nextExplicitEpisodeIndex} from './src/media/playbackQueue';
+import {resolveEndPlaybackTarget} from './src/media/playbackQueue';
 import {attachReferenceAccess} from './src/media/referenceAccess';
 import {AnimeMetadataSheet} from './src/metadata/AnimeMetadataSheet';
 import {MetadataProviderModal} from './src/metadata/MetadataProviderModal';
@@ -310,27 +310,19 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
       playbackRequest && playbackRequest.media.id === event.mediaId &&
       currentSessionIdRef.current === event.sessionId
     ) {
-      if (endMode === 'singleLoop') {
-        openPlayer(playbackRequest.media, 0, playbackRequest.queue, playbackRequest.queueIndex, true, playbackRequest.queueKind);
-      } else if (endMode === 'next' && queue && queueIndex !== undefined) {
-        const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
-        if (nextIndex !== null) {
-          openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
-        }
-      } else if (endMode === 'listLoop') {
-        if (queue && queueIndex !== undefined && queue.length > 0) {
-          const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
-          if (nextIndex !== null) {
-            openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
-          } else if (queueIndex + 1 < queue.length) {
-            openPlayer(queue[queueIndex + 1], undefined, queue, queueIndex + 1, true, playbackRequest.queueKind);
-          } else {
-            openPlayer(queue[0], 0, queue, 0, true, playbackRequest.queueKind);
-          }
-        } else {
-          openPlayer(playbackRequest.media, 0, playbackRequest.queue, playbackRequest.queueIndex, true, playbackRequest.queueKind);
-        }
-      }
+      const target = resolveEndPlaybackTarget({
+        endMode,
+        media: playbackRequest.media,
+        queue,
+        queueIndex,
+        queueKind: playbackRequest.queueKind,
+        isRemote: Boolean(isRemote),
+        availableMedia: () => catalog.libraryRef.current.media
+          .filter(item => item.available !== false)
+          .map(item => attachReferenceAccess(item, catalog.libraryRef.current, catalog.folderIndexRef.current, catalog.referenceGrantsRef.current)),
+        metadataRecords: metadata.metadataSnapshot.state.records,
+      });
+      if (target) openPlayer(target.media, target.positionMs, target.queue, target.queueIndex, true, target.queueKind);
     }
   };
 
@@ -783,7 +775,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   onCancelFolderScan={catalog.cancelFolderScan}
                   onScanFolderRoot={catalog.scanFolderRoot}
                   onReauthorizeFolderRoot={catalog.reauthorizeFolderRoot}
-                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client} openListClient={mediaServers.openListClient} webdavClient={mediaServers.webdavClient} thunderClient={mediaServers.thunderClient} onReauthorizeThunder={mediaServers.reauthorizeThunderServer} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx)}
+                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client} openListClient={mediaServers.openListClient} webdavClient={mediaServers.webdavClient} thunderClient={mediaServers.thunderClient} onReauthorizeThunder={mediaServers.reauthorizeThunderServer} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx, false, q ? 'collection' : undefined)}
                   selectedRemoteServerId={selectedRemoteServerId} onSelectRemoteServerId={setSelectedRemoteServerId} onSelectRemoteItem={setSelectedRemoteItem} onOpenMediaServers={() => setMediaServerModalVisible(true)}
                   onRemoveFolderRoot={catalog.removeFolderRoot}
                   media={catalog.availableLibraryMedia}
@@ -1188,7 +1180,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
           <ErrorBoundary dark={dark} title="弹幕设置遇到问题" actionLabel="关闭" onRecover={() => setDanmakuModalVisible(false)}>
             <DanmakuSettingsModal visible={danmakuModalVisible} dark={dark} foreground={foreground} secondary={secondary} accent={accent} onClose={() => { setDanmakuModalVisible(false); danmaku.reload(); }} />
           </ErrorBoundary>
-          <MediaServerOverlays mediaServers={mediaServers} modalVisible={mediaServerModalVisible} onCloseModal={() => setMediaServerModalVisible(false)} selectedItem={selectedRemoteItem} onCloseItem={() => setSelectedRemoteItem(null)} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx)} dark={dark} foreground={foreground} secondary={secondary} accent={accent} />
+          <MediaServerOverlays mediaServers={mediaServers} modalVisible={mediaServerModalVisible} onCloseModal={() => setMediaServerModalVisible(false)} selectedItem={selectedRemoteItem} onCloseItem={() => setSelectedRemoteItem(null)} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx, false, q ? 'collection' : undefined)} dark={dark} foreground={foreground} secondary={secondary} accent={accent} />
         </View>
       </ThumbnailVisibilityProvider>
     </OrvexGlassSurfaceProvider>

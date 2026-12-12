@@ -2896,6 +2896,45 @@ test('natural EOF is terminal despite late progress; replay creates a zero-start
   } finally {await ReactTestRenderer.act(()=>r.unmount());}
 });
 
+test('auto-next advances to the next episode even when playback started from Home continue watching', async () => {
+  const files = [
+    {id: '00000000-0000-4000-8000-000000009911', name: 'Continue Show S01E01.mkv', relativePath: 'Imports/00000000-0000-4000-8000-000000009911/Continue Show S01E01.mkv', importedAtMs: 1},
+    {id: '00000000-0000-4000-8000-000000009912', name: 'Continue Show S01E02.mkv', relativePath: 'Imports/00000000-0000-4000-8000-000000009912/Continue Show S01E02.mkv', importedAtMs: 2},
+  ];
+  await AsyncStorage.setItem('@orvex/library/v1', JSON.stringify({
+    schemaVersion: 1,
+    media: files,
+    history: [{mediaId: files[0].id, positionMs: 15000, durationMs: 90000, updatedAtMs: 10}],
+  }));
+  await AsyncStorage.setItem('@orvex/settings/player-controls/v1', JSON.stringify({
+    rate: 1, fit: 'full', reopen: 'resume', autoNext: true, endMode: 'next', touchGestures: true,
+  }));
+  await ReactTestRenderer.act(async () => {Dimensions.set({window: {...initialTestWindow, width: 1024, height: 768}});});
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {r = ReactTestRenderer.create(<App />); await new Promise<void>(resolve => setImmediate(resolve));});
+  const player = () => r.root.findByProps({testID: 'mock-orvex-vlc-player'});
+  try {
+    const resumeBtn = r.root.findAllByProps({accessibilityLabel: '继续播放'}).find(node => typeof node.props.onPress === 'function');
+    expect(resumeBtn).toBeDefined();
+    await ReactTestRenderer.act(async () => {resumeBtn!.props.onPress();});
+    const firstSession = player().props.sessionId;
+    expect(player().props.sourceMediaId).toBe(files[0].id);
+    await ReactTestRenderer.act(async () => {
+      player().props.onPlaybackEvent({
+        sessionId: firstSession,
+        generation: '1',
+        mediaId: files[0].id,
+        type: 'ended',
+        positionMs: 90000,
+        durationMs: 90000,
+        isPlaying: false,
+      });
+    });
+    expect(player().props.sourceMediaId).toBe(files[1].id);
+    expect(player().props.sessionId).not.toBe(firstSession);
+  } finally {await ReactTestRenderer.act(() => r.unmount());}
+});
+
 test.each([true, false])('mini player default-on exit preserves session, then closes safely (playing=%s)', async playing => {
   const NativeSettingsView = require('../specs/OrvexSettingsNativeComponent').default;
   const media = {id: '00000000-0000-4000-8000-000000004101', name: 'Mini session.mkv', relativePath: 'Imports/00000000-0000-4000-8000-000000004101/Mini session.mkv', importedAtMs: 1};

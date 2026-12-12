@@ -1,5 +1,5 @@
 import type {ImportedMedia} from './libraryState';
-import {nextExplicitEpisodeIndex} from './playbackQueue';
+import {nextExplicitEpisodeIndex, resolveAutoNextIndex} from './playbackQueue';
 
 const media = (id: number, name: string): ImportedMedia => ({
   id: `media-${id}`,
@@ -50,5 +50,27 @@ describe('confirmed work playback queue', () => {
     ];
     expect(nextExplicitEpisodeIndex(mixed, 0)).toBeNull();
     expect(nextExplicitEpisodeIndex([media(1, 'Alpha E01.mkv'), media(2, 'Beta E02.mkv')], 0)).toBeNull();
+  });
+
+  it('resolveAutoNextIndex advances sequentially for remote/collection queues and same-folder directories', () => {
+    const bareRemote = [
+      {...media(1, '第一话.mkv'), sourceKind: 'remote' as const},
+      {...media(2, '第二话.mkv'), sourceKind: 'remote' as const},
+    ];
+    expect(resolveAutoNextIndex(bareRemote, 0, {queueKind: 'collection', isRemote: true})).toBe(1);
+    expect(resolveAutoNextIndex(bareRemote, 0, {isRemote: true})).toBe(1);
+    expect(resolveAutoNextIndex(bareRemote, 1, {queueKind: 'collection', isRemote: true})).toBeNull();
+
+    const sameDir = [
+      {...media(3, '01.mkv'), sourceKind: 'folder' as const, folderRootId: 'root-1', folderPath: 'Season1/01.mkv'},
+      {...media(4, '02.mkv'), sourceKind: 'folder' as const, folderRootId: 'root-1', folderPath: 'Season1/02.mkv'},
+    ];
+    expect(resolveAutoNextIndex(sameDir, 0, {queueKind: 'folder-directory'})).toBe(1);
+
+    const diffDir = [
+      {...media(5, '01.mkv'), sourceKind: 'folder' as const, folderRootId: 'root-1', folderPath: 'Season1/01.mkv'},
+      {...media(6, '02.mkv'), sourceKind: 'folder' as const, folderRootId: 'root-1', folderPath: 'Season2/02.mkv'},
+    ];
+    expect(resolveAutoNextIndex(diffDir, 0, {queueKind: 'folder-directory'})).toBeNull();
   });
 });

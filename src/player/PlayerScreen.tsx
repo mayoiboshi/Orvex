@@ -614,20 +614,22 @@ export function PlayerPage({
     if (typeof event.isPlaying === 'boolean') setPortraitPlaying(event.isPlaying);
     if (typeof event.durationMs === 'number' && Number.isFinite(event.durationMs) && event.durationMs > 0) setPortraitDuration(event.durationMs);
     if (event.type === 'controlRequested') {
-      if (event.sessionId !== activeSessionId || event.generation !== sessionGeneration.current) return;
       const type = event.controlType;
       const raw = event.controlValue ?? '';
+      if (type === 'playbackEndMode' && (raw === 'pause' || raw === 'next' || raw === 'listLoop' || raw === 'singleLoop')) {
+        const mode = raw as PlaybackEndMode;
+        updatePlayerPreferences({endMode: mode, autoNext: mode === 'next' || mode === 'listLoop'}).catch(() => undefined);
+        return;
+      }
+      if (type === 'autoMiniWindow') {
+        onAutoMiniWindowChange(raw === 'true');
+        return;
+      }
+      if (event.sessionId !== activeSessionId || event.generation !== sessionGeneration.current) return;
       if (type === 'replay') {onPlaybackEvent(event);}
       else if (type === 'subtitleDirectoryScan' && event.generation) {scanSubtitleDirectory(raw, event.generation).catch(() => {});}
       else if (type === 'subtitleDirectoryInvalidate') {subtitleDirectoryController.current?.invalidate(); subtitleScanSequence.current += 1; setSubtitleScanResult(null);}
       else if (type === 'fit' && (raw === 'full' || raw === 'stretch' || raw === 'fill')) sendCommand(type, raw);
-      else if (type === 'playbackEndMode' && (raw === 'pause' || raw === 'next' || raw === 'listLoop' || raw === 'singleLoop')) {
-        const mode = raw as PlaybackEndMode;
-        updatePlayerPreferences({endMode: mode, autoNext: mode === 'next' || mode === 'listLoop'}).catch(() => undefined);
-      }
-      else if (type === 'autoMiniWindow') {
-        onAutoMiniWindowChange(raw === 'true');
-      }
       else if (type === 'externalSubtitlePick') sendCommand(type, '');
       else if (type === 'subtitleDelay' && Number.isFinite(Number(raw))) submitSubtitleDelay(Number(raw));
       else if (type && ['rate', 'audioTrack', 'subtitleTrack', 'audioAuto', 'subtitleAuto'].includes(type)) {

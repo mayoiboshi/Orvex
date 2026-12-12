@@ -165,6 +165,12 @@ static void ApplyDanmakuCardStyle(UIView *view, BOOL selected, BOOL accentDestru
     [_danmakuOverlayView pauseRendering];
     return;
   }
+  BOOL danmakuHidden = _danmakuOverlayView.hidden &&
+      (_danmakuHeatmapView == nil || _danmakuHeatmapView.hidden);
+  if (danmakuHidden) {
+    [_danmakuOverlayView pauseRendering];
+    return;
+  }
   double timeSec = (!_player.isPlaying && _pausedSeekTargetMs != nil)
       ? (_pausedSeekTargetMs.doubleValue / 1000.0)
       : (MAX(0.0, (double)_player.time.intValue) / 1000.0);

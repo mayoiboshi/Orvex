@@ -85,6 +85,6 @@ test('timeline scrubbing defers VLC seeks and rate restoration avoids forced key
   expect(seek).toContain('if (_isSeeking)');
   expect(method('- (void)endSeeking\n')).toContain('[self seekToValue:_timeline]');
   const open = method('- (void)openResolvedURL:');
-  expect(open).toContain(':file-caching=300');
-  expect(open).toContain(':clock-jitter=0');
+  expect(open).toContain(':file-caching=1000');
+  expect(open).not.toContain(':clock-jitter=0');
 });
