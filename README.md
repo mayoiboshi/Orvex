@@ -1,6 +1,17 @@
-# Orvex RN
+# Orvex
 
-Orvex 的独立 React Native 影音播放器。当前面向 iPhone 和 iPad，重点是本地媒体管理、多源资源探索与下载、字幕与 AI 字幕、120Hz 弹幕、局域网投屏与续播。Flutter 版是另一个项目，不共享应用数据。此处不声明 Android 或桌面版已交付。
+> iOS / iPadOS 26 影音播放器 · 本地与 Emby / Jellyfin / WebDAV / OpenList 媒体库 · VLCKit 播放、字幕与端侧 AI 字幕、120Hz 弹幕、局域网投屏 · 源码公开，禁止商用、禁止修改与再分发 · PolyForm Strict 1.0.0
+
+Orvex 的独立 React Native 影音播放器（仓库原名 `orvex_rn`）。当前面向 iPhone 和 iPad，重点是本地媒体管理、多源资源探索与下载、字幕与 AI 字幕、120Hz 弹幕、局域网投屏与续播。Flutter 版是另一个项目，不共享应用数据。此处不声明 Android 或桌面版已交付。
+
+## 许可
+
+本项目以 [PolyForm Strict License 1.0.0](LICENSE) 发布（源码可见，**并非 OSI 定义的开源许可**）：
+
+- 允许：个人学习、研究、测试、私人娱乐，以及教育、公益、政府等非商业机构的**非商业**使用。
+- 禁止：**商业用途**、**修改或基于本软件制作衍生作品**、**分发本软件**（含再发布构建产物）。
+- 第三方组件（如 VLCKit、whisper.cpp、llama.cpp、libtorrent、React Native 等）保留各自原有许可，不受上述条款覆盖；清单见应用内「开源许可」与 `src/about/openSourceLicenses.json`。
+- 如需商业或其他授权，请通过 GitHub 联系作者。
 
 ## 当前状态
 

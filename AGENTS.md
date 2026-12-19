@@ -2,7 +2,7 @@
 
 ## 项目边界
 
-- 本仓库是 Orvex 的独立 React Native 实现，代码与 Git 仓库位于 `orvex_rn`（Xcode 工程 `OrvexRN`）。独立的 Flutter 源仓库是产品理念、历史里程碑与学习笔记的来源；不得从本仓库反向修改它。
+- 本仓库是 Orvex 的独立 React Native 实现，代码与 Git 仓库位于本地目录 `orvex_rn`（GitHub 仓库名 `Orvex`，Xcode 工程 `OrvexRN`；许可 PolyForm Strict 1.0.0，见 `LICENSE`）。独立的 Flutter 源仓库是产品理念、历史里程碑与学习笔记的来源；不得从本仓库反向修改它。
 - 当前只交付 **iPhone 与 iPad**，最低系统为 **iOS/iPadOS 26**。正式版产品标识为 `dev.orvex.orvex.rn`（显示名 `Orvex`，`OrvexRN-Production` Release），开发测试版产品标识为 `dev.orvex.orvex.rn.test`（显示名 `OrvexRN Test`，`OrvexRN-Test` Test），两版可在同一真机并存且沙盒/Keychain 互不干扰（并与 Flutter 版并存）。
 - 固定基线为 **React Native 0.88.1、New Architecture、VLCKit 4.x（`local_pods/VLCKit`，基于 `3d0f0fa7` 含 ASS 回退/样式覆盖/实时更新与 seek 热加载/系统画中画合成补丁）以及端侧 `WhisperCpp` / `LlamaCpp`（均为 iOS 26+ `arm64` 本地 XCFramework）**。JS 依赖使用稳定版；原生 VLCKit/Whisper/Llama 均通过 `scripts/build-*.sh` 锁定修订与补丁哈希构建。
 - iOS/iPadOS 界面采用 Apple 原生 Liquid Glass API；普通半透明/模糊效果不得标作 Liquid Glass。清晰区分 React Native 页面、UIKit/SwiftUI 原生控件与播放器视图的职责。

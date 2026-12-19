@@ -1,6 +1,7 @@
 {
   "name": "OrvexRN",
   "version": "1.0.0",
+  "license": "PolyForm-Strict-1.0.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
