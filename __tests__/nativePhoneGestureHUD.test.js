@@ -50,7 +50,7 @@ test('foreground hardware volume HUD remains active when paused as well as playi
 });
 test('late volume readback after gesture end is not suppressed as a duplicate gesture', () => {
   const body = method('- (void)observeValueForKeyPath:');
-  expect(body).toContain('? strongSelf->_volumeRouteFeedbackUntil : strongSelf->_ignoreVolumeFeedbackUntil');
+  expect(body).toContain('NSProcessInfo.processInfo.systemUptime >= strongSelf->_volumeRouteFeedbackUntil');
   expect(body).not.toContain('_gestureAxis == OrvexGestureAxisVolume');
 });
 
@@ -74,19 +74,17 @@ test('long-press speed HUD supports horizontal adjustment, downward lock and alt
   expect(longPress).toContain('_gestureSpeedLockArmed');
   expect(longPress).toContain('hideSpeedBoostHUD');
   expect(longPress).toContain('emitControlEvent:@"controlRequested"');
-  expect(longPress).toContain('scheduleAudioVideoResyncIfNeeded');
+  expect(longPress).not.toContain('player.time =');
   expect(method('- (void)cancelActiveGestureRestoringRate:')).toContain('[self hideSpeedBoostHUD]');
 });
 
-test('timeline scrubbing defers VLC seeks and rate changes coalesce A/V resync', () => {
-  const resync = method('- (void)scheduleAudioVideoResyncIfNeeded\n');
-  expect(resync).toContain('_avResyncGeneration');
-  expect(resync).toContain('owner->_resumeManualSubmittedAt != manualSeekAt');
-  expect(resync).toContain('player.time = [VLCTime timeWithInt:curMs]');
+test('timeline scrubbing defers VLC seeks and rate restoration avoids forced keyframe re-seek', () => {
+  expect(player).not.toContain('scheduleAudioVideoResyncIfNeeded');
+  expect(method('- (void)cancelActiveGestureRestoringRate:')).not.toContain('player.time =');
   const seek = method('- (void)seekToValue:');
   expect(seek).toContain('if (_isSeeking)');
   expect(method('- (void)endSeeking\n')).toContain('[self seekToValue:_timeline]');
   const open = method('- (void)openResolvedURL:');
-  expect(open).toContain(':file-caching=300');
-  expect(open).toContain(':clock-jitter=0');
+  expect(open).toContain(':file-caching=1000');
+  expect(open).not.toContain(':clock-jitter=0');
 });

@@ -111,7 +111,7 @@ using namespace facebook::react;
     [self renderSubtitlePanel]; return;
   }
 #if ORVEX_MODERN_PRODUCTION_MEDIA_PARSE
-  BOOL intrinsicTracksReady = [self subtitleInventoryParseCompleted] && _subtitleInventoryResolved;
+  BOOL intrinsicTracksReady = [self subtitleInventoryParseCompleted] || _subtitleInventoryResolved;
 #else
   BOOL intrinsicTracksReady = [self subtitleInventoryParseCompleted];
   for (NSDictionary *track in _player.media.tracksInformation) {

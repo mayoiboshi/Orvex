@@ -30,7 +30,7 @@ test('phone volume and transport badges share a center anchor without changing t
 test('paused temporary volume mounting is removed on terminal and interrupted gesture teardown', () => {
   for (const name of ['- (void)handleGesturePan:', '- (void)cancelActiveGestureRestoringRate:']) {
     const body = method(name);
-    expect(body).toContain('UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && ![self phoneVolumeObservationAllowed]');
+    expect(body).toContain('![self phoneVolumeObservationAllowed]');
     expect(body).toContain('[_systemVolumeView removeFromSuperview]');
   }
   const pan = method('- (void)handleGesturePan:');

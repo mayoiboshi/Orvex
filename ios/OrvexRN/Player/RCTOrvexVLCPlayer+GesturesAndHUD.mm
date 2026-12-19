@@ -72,29 +72,25 @@ using namespace facebook::react;
     }
     return;
   }
-  BOOL phone = UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone;
-  if (phone) {
-    [self cancelActiveGestureRestoringRate:YES];
-    _tapFeedbackPolicy.begin();
-    [_fullscreenHideTimer invalidate]; _fullscreenHideTimer = nil;
-    // Freeze only the controls' current presentation; an old fade completion must
-    // not undo the visibility the user saw before the double tap.
-    if ([self usesPortraitChrome]) {
-      // Double tap preserves the user's semantic visibility, not a stale fade.
-      [self setPortraitControlsVisible:!_controlsContainer.hidden];
-    } else {
-      CALayer *presentation = _controlsContainer.layer.presentationLayer;
-      CGFloat alpha = presentation ? presentation.opacity : _controlsContainer.alpha;
-      _fullscreenControlsAnimationGeneration += 1;
-      [_controlsContainer.layer removeAllAnimations];
-      _controlsContainer.alpha = alpha < 0.05 ? 0 : 1;
-      _controlsContainer.userInteractionEnabled = _controlsContainer.alpha > 0;
-      _controlsContainer.accessibilityElementsHidden = _controlsContainer.alpha == 0;
-    }
+  [self cancelActiveGestureRestoringRate:YES];
+  _tapFeedbackPolicy.begin();
+  [_fullscreenHideTimer invalidate]; _fullscreenHideTimer = nil;
+  // Freeze only the controls' current presentation; an old fade completion must
+  // not undo the visibility the user saw before the double tap.
+  if ([self usesPortraitChrome]) {
+    // Double tap preserves the user's semantic visibility, not a stale fade.
+    [self setPortraitControlsVisible:!_controlsContainer.hidden];
+  } else {
+    CALayer *presentation = _controlsContainer.layer.presentationLayer;
+    CGFloat alpha = presentation ? presentation.opacity : _controlsContainer.alpha;
+    _fullscreenControlsAnimationGeneration += 1;
+    [_controlsContainer.layer removeAllAnimations];
+    _controlsContainer.alpha = alpha < 0.05 ? 0 : 1;
+    _controlsContainer.userInteractionEnabled = _controlsContainer.alpha > 0;
+    _controlsContainer.accessibilityElementsHidden = _controlsContainer.alpha == 0;
   }
   NSString *requestedAction = [self togglePlaybackWithRequestedAction];
-  if (phone) [self showTapTransportFeedback:requestedAction];
-  else [self showGestureFeedback:requestedAction persistent:NO];
+  [self showTapTransportFeedback:requestedAction];
 }
 
 - (NSArray<NSNumber *> *)dynamicSpeedPresets
@@ -121,8 +117,14 @@ using namespace facebook::react;
     [host addSubview:_speedBoostHUD];
   }
   _speedBoostHUD.transform = CGAffineTransformIdentity;
-  CGSize size = [_speedBoostHUD systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
   CGFloat hostW = CGRectGetWidth(host.bounds);
+  if (_speedBoostHUD.superview == host && _speedBoostHUD.bounds.size.width > 0 &&
+      fabs(_speedBoostHUDHostWidth - hostW) < 0.5) {
+    [host bringSubviewToFront:_speedBoostHUD];
+    return;
+  }
+  _speedBoostHUDHostWidth = hostW;
+  CGSize size = [_speedBoostHUD systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
   CGFloat maxW = MAX(120.0, hostW - 16.0);
   CGFloat scale = (size.width > maxW && size.width > 0) ? (maxW / size.width) : 1.0;
   CGFloat topY = MAX(10.0, host.safeAreaInsets.top + 8.0);
@@ -143,6 +145,20 @@ using namespace facebook::react;
   [host bringSubviewToFront:_speedBoostHUD];
 }
 
+- (void)scheduleDeferredDanmakuRateSyncForSession:(NSString *)session generation:(NSUInteger)generation
+{
+  if (_danmakuOverlayView == nil ||
+      (_danmakuOverlayView.hidden && (_danmakuHeatmapView == nil || _danmakuHeatmapView.hidden))) {
+    return;
+  }
+  __weak RCTOrvexVLCPlayer *weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    RCTOrvexVLCPlayer *owner = weakSelf;
+    if (!owner || owner->_viewGeneration != generation || ![owner->_sessionId isEqualToString:session]) return;
+    [owner syncDanmakuPlaybackForceSeek:NO];
+  });
+}
+
 - (void)hideSpeedBoostHUD
 {
   [_speedBoostHUD stopAnimations];
@@ -155,7 +171,7 @@ using namespace facebook::react;
   if (recognizer.state == UIGestureRecognizerStateBegan) {
     [self resetTapTransportFeedback];
     if (!_player.isPlaying || _gestureTemporaryRateActive || [self phoneGestureBlocked] ||
-        (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && _gestureAxis != OrvexGestureAxisUndecided)) return;
+        _gestureAxis != OrvexGestureAxisUndecided) return;
     _gestureSessionId = [_sessionId copy];
     _gestureViewGeneration = _viewGeneration;
     _gestureLongPressActive = YES;
@@ -170,11 +186,14 @@ using namespace facebook::react;
     _gestureSpeedCurrentIndex = initialIndex;
     _gestureSpeedLockArmed = NO;
     _player.rate = presets[initialIndex].floatValue;
-    [self syncDanmakuPlaybackForceSeek:NO];
-    if (_speedSelectionFeedback == nil) _speedSelectionFeedback = [UISelectionFeedbackGenerator new];
-    [_speedSelectionFeedback prepare];
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+      if (_speedSelectionFeedback == nil) _speedSelectionFeedback = [UISelectionFeedbackGenerator new];
+      if (_speedImpactFeedback == nil) _speedImpactFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+      [_speedSelectionFeedback prepare];
+      [_speedImpactFeedback impactOccurred];
+    }
     [self showSpeedBoostHUDWithIndex:initialIndex lockArmed:NO];
+    [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
     return;
   }
   if (![self gestureSessionIsCurrent]) {
@@ -192,15 +211,18 @@ using namespace facebook::react;
     if (targetIndex != _gestureSpeedCurrentIndex) {
       _gestureSpeedCurrentIndex = targetIndex;
       _player.rate = presets[targetIndex].floatValue;
-      [self syncDanmakuPlaybackForceSeek:NO];
-      [_speedSelectionFeedback selectionChanged];
+      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+        [_speedSelectionFeedback selectionChanged];
+      }
       [self showSpeedBoostHUDWithIndex:targetIndex lockArmed:_gestureSpeedLockArmed];
+      [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
     }
     BOOL nextLocked = _gestureSpeedLockArmed ? (dy > 32.0) : (dy >= 56.0);
     if (nextLocked != _gestureSpeedLockArmed) {
       _gestureSpeedLockArmed = nextLocked;
-      if (nextLocked) {
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+      if (nextLocked && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+        if (_speedImpactFeedback == nil) _speedImpactFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+        [_speedImpactFeedback impactOccurred];
       }
       [self showSpeedBoostHUDWithIndex:_gestureSpeedCurrentIndex lockArmed:_gestureSpeedLockArmed];
     }
@@ -223,61 +245,30 @@ using namespace facebook::react;
       _gestureTemporaryRateActive = NO;
       if (fabs(_player.rate - chosenRate) > 0.01f) _player.rate = chosenRate;
       _preferredRate = chosenRate;
-      [self syncDanmakuPlaybackForceSeek:NO];
+      [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
       [_speedButton setTitle:[NSString stringWithFormat:@"%@×", OrvexFormatRateValue(chosenRate)] forState:UIControlStateNormal];
       self->_activeControlType = @"rate";
       [self emitControlEvent:@"controlRequested" requestId:@"" value:OrvexFormatRateValue(chosenRate) error:nil];
       NSString *lockedText = [NSString stringWithFormat:@"已锁定 %@×", OrvexFormatRateValue(chosenRate)];
-      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showTapTransportFeedback:lockedText];
-      else [self showGestureFeedback:lockedText persistent:NO];
-      [self scheduleAudioVideoResyncIfNeeded];
+      [self showTapTransportFeedback:lockedText];
     } else if (_gestureTemporaryRateActive) {
       float restoreRate = _gestureRestoreRate > 0 ? _gestureRestoreRate : 1.0f;
       if (fabs(_player.rate - restoreRate) > 0.01f) _player.rate = restoreRate;
       _gestureTemporaryRateActive = NO;
-      [self syncDanmakuPlaybackForceSeek:NO];
+      [self scheduleDeferredDanmakuRateSyncForSession:_gestureSessionId generation:_gestureViewGeneration];
       NSString *restoredText = [NSString stringWithFormat:@"%@×", OrvexFormatRateValue(self->_player.rate)];
-      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showTapTransportFeedback:restoredText];
-      else [self showGestureFeedback:restoredText persistent:NO];
-      [self scheduleAudioVideoResyncIfNeeded];
+      [self showTapTransportFeedback:restoredText];
     }
   }
-}
-
-- (void)scheduleAudioVideoResyncIfNeeded
-{
-  _avResyncGeneration += 1;
-  NSUInteger resyncGen = _avResyncGeneration;
-  NSUInteger viewGen = _viewGeneration;
-  NSString *session = [_sessionId copy];
-  VLCMediaPlayer *player = _player;
-  NSTimeInterval manualSeekAt = _resumeManualSubmittedAt;
-  if (!player || !session.length) return;
-  __weak RCTOrvexVLCPlayer *weakSelf = self;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    RCTOrvexVLCPlayer *owner = weakSelf;
-    if (!owner || owner->_avResyncGeneration != resyncGen ||
-        owner->_viewGeneration != viewGen || ![owner->_sessionId isEqualToString:session] ||
-        owner->_player != player || player.media == nil || !player.isPlaying || !player.isSeekable ||
-        owner->_isSeeking || owner->_gestureLongPressActive || owner->_naturalEndReached ||
-        owner->_resumeManualSubmittedAt != manualSeekAt) {
-      return;
-    }
-    int curMs = player.time.intValue;
-    if (curMs > 0) {
-      player.time = [VLCTime timeWithInt:curMs];
-    }
-  });
 }
 
 - (void)handleGesturePan:(UIPanGestureRecognizer *)recognizer
 {
   if (!_touchGesturesEnabled || !_playerVisible || _player == nil || _player.media == nil ||
       _episodePickerOverlay != nil) return;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-      (_controlsLocked || _episodePickerOverlay != nil || _controlPopover != nil ||
-       _portraitSettingsOpen || self.portraitEdgeTransitionActive ||
-       (recognizer.state == UIGestureRecognizerStateBegan && _isSeeking))) {
+  if (_controlsLocked || _episodePickerOverlay != nil || _controlPopover != nil ||
+      _portraitSettingsOpen || self.portraitEdgeTransitionActive ||
+      (recognizer.state == UIGestureRecognizerStateBegan && _isSeeking)) {
     [self cancelActiveGestureRestoringRate:YES];
     return;
   }
@@ -330,8 +321,7 @@ using namespace facebook::react;
           [self showGestureFeedback:@"亮度请使用系统控制" persistent:NO];
         } else {
           _gestureAxis = OrvexGestureAxisBrightness;
-          if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showVolumeFeedback:[NSString stringWithFormat:@"亮度 %.0f%%", _gestureStartBrightness]];
-          else [self showGestureFeedback:[NSString stringWithFormat:@"亮度 %.0f%%", _gestureStartBrightness] persistent:YES];
+          [self showVolumeFeedback:[NSString stringWithFormat:@"亮度 %.0f%%", _gestureStartBrightness]];
         }
       } else {
         _gestureAxis = OrvexGestureAxisVolume;
@@ -353,23 +343,10 @@ using namespace facebook::react;
       UIScreen *screen = [self currentDisplayScreen];
       if (screen != nil) {
         double target = MAX(5.0, MIN(100.0, _gestureStartBrightness - translation.y / height * 100.0));
-        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-          if (![self setDisplayBrightnessPercent:target]) return;
-          _gestureCurrentLevel = screen.brightness * 100.0;
-          [self emitDisplayLevelChanged:@"brightness" value:[NSString stringWithFormat:@"%.0f", _gestureCurrentLevel]];
-          [self showVolumeFeedback:[NSString stringWithFormat:@"亮度 %.0f%%", _gestureCurrentLevel]];
-        } else {
-          screen.brightness = target / 100.0;
-          _gestureCurrentLevel = target;
-          _brightnessScreen = screen;
-          if (!_hasOriginalBrightness) {
-            _originalBrightness = _gestureStartBrightness / 100.0;
-            _hasOriginalBrightness = YES;
-          }
-          _brightnessAvailable = YES;
-          [self emitDisplayLevelChanged:@"brightness" value:[NSString stringWithFormat:@"%.0f", target]];
-          [self showGestureFeedback:[NSString stringWithFormat:@"亮度 %.0f%%", target] persistent:YES];
-        }
+        if (![self setDisplayBrightnessPercent:target]) return;
+        _gestureCurrentLevel = screen.brightness * 100.0;
+        [self emitDisplayLevelChanged:@"brightness" value:[NSString stringWithFormat:@"%.0f", _gestureCurrentLevel]];
+        [self showVolumeFeedback:[NSString stringWithFormat:@"亮度 %.0f%%", _gestureCurrentLevel]];
       }
     } else if (_gestureAxis == OrvexGestureAxisVolume) {
       double target = MAX(0.0, MIN(100.0, _gestureStartVolume - translation.y / height * 100.0));
@@ -427,7 +404,7 @@ using namespace facebook::react;
     _gestureVolumeType = nil;
     // A paused finger adjustment may mount the public slider temporarily. Do
     // not leave it in the foreground when hardware observation is not allowed.
-    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && ![self phoneVolumeObservationAllowed])
+    if (![self phoneVolumeObservationAllowed])
       [_systemVolumeView removeFromSuperview];
     if (changedLevel && recognizer.state == UIGestureRecognizerStateEnded) {
       NSString *label = completedAxis == OrvexGestureAxisBrightness
@@ -435,8 +412,7 @@ using namespace facebook::react;
           : [NSString stringWithFormat:@"%@ %.0f%%",
               [completedVolumeType isEqualToString:@"systemVolume"] ? @"系统音量" : @"音量",
               completedLevel];
-      if (completedAxis == OrvexGestureAxisVolume || UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) [self showVolumeFeedback:label];
-      else [self showGestureFeedback:label persistent:NO];
+      [self showVolumeFeedback:label];
     } else if (didRecognizeGesture && completedAxis != OrvexGestureAxisUnsupported &&
         recognizer.state == UIGestureRecognizerStateEnded) {
       [self showGestureFeedback:@"" persistent:NO];
@@ -456,7 +432,7 @@ using namespace facebook::react;
 
 - (void)cancelActiveGestureRestoringRate:(BOOL)restoreRate
 {
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && ![self phoneVolumeObservationAllowed])
+  if (![self phoneVolumeObservationAllowed])
     [_systemVolumeView removeFromSuperview];
   [_gestureFeedbackTimer invalidate];
   _gestureFeedbackTimer = nil;
@@ -477,7 +453,6 @@ using namespace facebook::react;
       _player.rate = restoreTarget;
     }
     _gestureTemporaryRateActive = NO;
-    [self scheduleAudioVideoResyncIfNeeded];
   } else {
     _gestureTemporaryRateActive = NO;
   }
@@ -487,7 +462,6 @@ using namespace facebook::react;
 
 - (void)resetTapTransportFeedback
 {
-  if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone) return;
   _tapFeedbackPolicy.reset();
   [_tapFeedbackTimer invalidate]; _tapFeedbackTimer = nil;
   _tapFeedbackLabel.hidden = YES;
@@ -586,28 +560,19 @@ using namespace facebook::react;
     [host addSubview:_volumeFeedbackLabel];
   }
   UIEdgeInsets insets = host.safeAreaInsets;
-  CGFloat width = MIN(260.0, MAX(180.0, CGRectGetWidth(host.bounds) - 32.0));
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    // Keep the existing centered, 38-point badge; only its horizontal padding
-    // follows content like the pause/play feedback. Long fallback text truncates.
-    CGFloat textWidth = [_volumeFeedbackLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, 38)].width;
-    width = OrvexCompactFeedbackWidth(CGRectGetWidth(host.bounds), insets.left, insets.right, textWidth);
-  }
-  _volumeFeedbackLabel.frame = UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone
-      ? [self centeredFeedbackFrameInHost:host width:width height:38]
-      : CGRectMake((CGRectGetWidth(host.bounds) - width) / 2.0, insets.top + 8.0, width, 38.0);
+  CGFloat textWidth = [_volumeFeedbackLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, 38)].width;
+  CGFloat width = OrvexCompactFeedbackWidth(CGRectGetWidth(host.bounds), insets.left, insets.right, textWidth);
+  _volumeFeedbackLabel.frame = [self centeredFeedbackFrameInHost:host width:width height:38];
   [host bringSubviewToFront:_volumeFeedbackLabel];
 }
 
 - (void)showVolumeFeedback:(NSString *)text
 {
   if (!_playerVisible || text.length == 0 || _volumeFeedbackLabel == nil) return;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    if (OrvexHUDDuplicate(_volumeFeedbackLabel.hidden, _volumeFeedbackTimer != nil, [_volumeFeedbackLabel.text isEqualToString:text])) return;
-    _volumeHUDGeneration += 1;
-    [_volumeFeedbackLabel.layer removeAllAnimations];
-  }
+  if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+  if (OrvexHUDDuplicate(_volumeFeedbackLabel.hidden, _volumeFeedbackTimer != nil, [_volumeFeedbackLabel.text isEqualToString:text])) return;
+  _volumeHUDGeneration += 1;
+  [_volumeFeedbackLabel.layer removeAllAnimations];
   [_volumeFeedbackTimer invalidate];
   _volumeFeedbackLabel.text = text;
   _volumeFeedbackLabel.accessibilityLabel = text;
@@ -624,7 +589,6 @@ using namespace facebook::react;
 
 - (void)fadeVolumeFeedback
 {
-  if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone) { [self hideVolumeFeedback]; return; }
   _volumeFeedbackTimer = nil;
   NSUInteger generation = _volumeHUDGeneration;
   [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.18 animations:^{
@@ -654,9 +618,8 @@ using namespace facebook::react;
 
 - (BOOL)phoneGestureBlocked
 {
-  return UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-      OrvexGestureBlocked(_controlsLocked, _episodePickerOverlay != nil || _controlPopover != nil,
-          _portraitSettingsOpen, _isSeeking, self.portraitEdgeTransitionActive);
+  return OrvexGestureBlocked(_controlsLocked, _episodePickerOverlay != nil || _controlPopover != nil,
+      _portraitSettingsOpen, _isSeeking, self.portraitEdgeTransitionActive);
 }
 
 - (BOOL)phoneVolumeObservationAllowed
@@ -669,7 +632,6 @@ using namespace facebook::react;
 
 - (void)phoneAudioInterrupted:(NSNotification *)notification
 {
-  if (UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPhone) return;
   BOOL began = [notification.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeBegan;
   __weak RCTOrvexVLCPlayer *weakSelf = self;
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -713,7 +675,7 @@ using namespace facebook::react;
 #else
   // Fullscreen video lives in the presented controller, not necessarily the RN
   // source window. Never substitute a global/foreign window when detached.
-  UIView *host = UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone ? [self activePlaybackDisplayHost] : self;
+  UIView *host = [self activePlaybackDisplayHost];
   UIScreen *screen = host.window.windowScene.screen;
   return screen == UIScreen.mainScreen ? screen : nil;
 #endif
@@ -722,7 +684,7 @@ using namespace facebook::react;
 - (void)ensureSystemVolumeViewAttached
 {
   if (![self systemVolumeAvailable]) return;
-  UIView *volumeHost = UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone ? [self activePlaybackDisplayHost] : self;
+  UIView *volumeHost = [self activePlaybackDisplayHost];
   if (!volumeHost.window) return;
   if (_systemVolumeView == nil) {
     _systemVolumeView = [[MPVolumeView alloc] initWithFrame:CGRectMake(0, 0, 160, 44)];
@@ -735,12 +697,10 @@ using namespace facebook::react;
     _systemVolumeView.accessibilityElementsHidden = YES;
     _systemVolumeView.isAccessibilityElement = NO;
   }
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    // Reuse the same public view in the actual foreground player host. Hardware
-    // HUD suppression is system behavior, not guaranteed by this placement.
-    BOOL active = [self phoneVolumeObservationAllowed];
-    _systemVolumeView.alpha = active ? 0.00001 : 1.0;
-  }
+  // Reuse the same public view in the actual foreground player host. Hardware
+  // HUD suppression is system behavior, not guaranteed by this placement.
+  BOOL active = [self phoneVolumeObservationAllowed];
+  _systemVolumeView.alpha = active ? 0.00001 : 1.0;
   if (_systemVolumeView.superview != volumeHost) {
     [_systemVolumeView removeFromSuperview];
     [volumeHost insertSubview:_systemVolumeView atIndex:0];
@@ -842,7 +802,7 @@ using namespace facebook::react;
 - (void)startSystemVolumeObservation
 {
   if (_sessionId.length == 0 || _player == nil || _player.media == nil) return;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && ![self phoneVolumeObservationAllowed]) return;
+  if (![self phoneVolumeObservationAllowed]) return;
   if ([self systemVolumeAvailable]) {
     [self ensureSystemVolumeViewAttached];
     if (!_observingSystemVolume) {
@@ -900,16 +860,14 @@ using namespace facebook::react;
       double currentVolume = strongSelf->_audioSession.outputVolume;
       double oldValue = oldNumber != nil ? oldNumber.doubleValue : currentVolume;
       double newValue = newNumber != nil ? newNumber.doubleValue : currentVolume;
-      if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone &&
-          !OrvexVolumeCallbackCurrent(strongSelf->_observingSystemVolume, strongSelf->_volumeObservationEpoch.load(), observationEpoch,
+      if (!OrvexVolumeCallbackCurrent(strongSelf->_observingSystemVolume, strongSelf->_volumeObservationEpoch.load(), observationEpoch,
               strongSelf->_viewGeneration, generation, strongSelf->_sessionId.length > 0,
               [strongSelf phoneVolumeObservationAllowed])) return;
       if (strongSelf->_playerVisible && strongSelf->_sessionId.length > 0) {
         [strongSelf emitDisplayLevelChanged:@"systemVolume"
                                      value:[NSString stringWithFormat:@"%.0f", [strongSelf currentOutputVolumePercent]]];
         if (fabs(oldValue - newValue) > 0.001 && strongSelf->_player.media != nil &&
-            NSProcessInfo.processInfo.systemUptime >= (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone
-                ? strongSelf->_volumeRouteFeedbackUntil : strongSelf->_ignoreVolumeFeedbackUntil)) {
+            NSProcessInfo.processInfo.systemUptime >= strongSelf->_volumeRouteFeedbackUntil) {
           [strongSelf showVolumeFeedback:[NSString stringWithFormat:@"系统音量 %.0f%%", [strongSelf currentOutputVolumePercent]]];
         }
       }

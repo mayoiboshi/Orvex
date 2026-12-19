@@ -34,7 +34,7 @@ import {folderAccess} from './src/media/folderAccess';
 import {homeRecentGridLayout} from './src/media/homeRecentGrid';
 import {addImportedMedia, checkpointPlayback, isContinuingPlayback, type ImportedMedia} from './src/media/libraryState';
 import {setMiniPlaybackFrame} from './src/media/miniPlaybackStore';
-import {nextExplicitEpisodeIndex} from './src/media/playbackQueue';
+import {resolveEndPlaybackTarget} from './src/media/playbackQueue';
 import {attachReferenceAccess} from './src/media/referenceAccess';
 import {AnimeMetadataSheet} from './src/metadata/AnimeMetadataSheet';
 import {MetadataProviderModal} from './src/metadata/MetadataProviderModal';
@@ -87,6 +87,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
   const portraitPlayer = Platform.OS === 'ios' && !Platform.isPad && height >= width;
   const wide = width >= 760;
   const systemTabs = Platform.OS === 'ios' && !Platform.isPad;
+  const nativeSettings = Platform.OS === 'ios';
   const [settingsDepth, setSettingsDepth] = useState(0);
   const [nativeTabInset, setNativeTabInset] = useState(0);
   const [tabBarHeight, setTabBarHeight] = useState(wide ? 48 : 72);
@@ -309,27 +310,19 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
       playbackRequest && playbackRequest.media.id === event.mediaId &&
       currentSessionIdRef.current === event.sessionId
     ) {
-      if (endMode === 'singleLoop') {
-        openPlayer(playbackRequest.media, 0, playbackRequest.queue, playbackRequest.queueIndex, true, playbackRequest.queueKind);
-      } else if (endMode === 'next' && queue && queueIndex !== undefined) {
-        const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
-        if (nextIndex !== null) {
-          openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
-        }
-      } else if (endMode === 'listLoop') {
-        if (queue && queueIndex !== undefined && queue.length > 0) {
-          const nextIndex = nextExplicitEpisodeIndex(queue, queueIndex);
-          if (nextIndex !== null) {
-            openPlayer(queue[nextIndex], undefined, queue, nextIndex, true, playbackRequest.queueKind);
-          } else if (queueIndex + 1 < queue.length) {
-            openPlayer(queue[queueIndex + 1], undefined, queue, queueIndex + 1, true, playbackRequest.queueKind);
-          } else {
-            openPlayer(queue[0], 0, queue, 0, true, playbackRequest.queueKind);
-          }
-        } else {
-          openPlayer(playbackRequest.media, 0, playbackRequest.queue, playbackRequest.queueIndex, true, playbackRequest.queueKind);
-        }
-      }
+      const target = resolveEndPlaybackTarget({
+        endMode,
+        media: playbackRequest.media,
+        queue,
+        queueIndex,
+        queueKind: playbackRequest.queueKind,
+        isRemote: Boolean(isRemote),
+        availableMedia: () => catalog.libraryRef.current.media
+          .filter(item => item.available !== false)
+          .map(item => attachReferenceAccess(item, catalog.libraryRef.current, catalog.folderIndexRef.current, catalog.referenceGrantsRef.current)),
+        metadataRecords: metadata.metadataSnapshot.state.records,
+      });
+      if (target) openPlayer(target.media, target.positionMs, target.queue, target.queueIndex, true, target.queueKind);
     }
   };
 
@@ -587,7 +580,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
             importantForAccessibility={rootInactive ? 'no-hide-descendants' : 'auto'}
           >
             <ThumbnailVisibilityViewport
-              root={!(systemTabs && tab === 'settings')}
+              root={!(nativeSettings && tab === 'settings')}
               rootBottomInset={rootSourceBottomInset}
               pointerEvents={rootInactive ? 'none' : 'auto'}
               accessibilityElementsHidden={rootInactive}
@@ -607,11 +600,11 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                     : rootSourceBottomInset + 24,
                   paddingHorizontal: pageInset,
                 },
-                systemTabs && tab === 'settings' ? styles.nativeSettingsContent : null,
+                nativeSettings && tab === 'settings' ? styles.nativeSettingsContent : null,
               ]}
               showsVerticalScrollIndicator={false}
             >
-              {!(systemTabs && tab === 'settings') && tab !== 'explore' ? (
+              {!(nativeSettings && tab === 'settings') && tab !== 'explore' ? (
                 tab === 'home' ? (
                   <PageHeaderV2
                     title="Orvex"
@@ -782,7 +775,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                   onCancelFolderScan={catalog.cancelFolderScan}
                   onScanFolderRoot={catalog.scanFolderRoot}
                   onReauthorizeFolderRoot={catalog.reauthorizeFolderRoot}
-                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client} openListClient={mediaServers.openListClient} webdavClient={mediaServers.webdavClient} thunderClient={mediaServers.thunderClient} onReauthorizeThunder={mediaServers.reauthorizeThunderServer} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx)}
+                  mediaServers={mediaServers.servers} mediaServerViewsById={mediaServers.viewsByServerId} mediaServerRuntimeById={mediaServers.runtimeById} mediaServerClient={mediaServers.client} openListClient={mediaServers.openListClient} webdavClient={mediaServers.webdavClient} thunderClient={mediaServers.thunderClient} onReauthorizeThunder={mediaServers.reauthorizeThunderServer} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx, false, q ? 'collection' : undefined)}
                   selectedRemoteServerId={selectedRemoteServerId} onSelectRemoteServerId={setSelectedRemoteServerId} onSelectRemoteItem={setSelectedRemoteItem} onOpenMediaServers={() => setMediaServerModalVisible(true)}
                   onRemoveFolderRoot={catalog.removeFolderRoot}
                   media={catalog.availableLibraryMedia}
@@ -840,7 +833,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               ) : (
                 <ErrorBoundary dark={dark} title="设置页面遇到问题" actionLabel="返回首页" onRecover={() => { setSettingsDepth(0); setTab('home'); }}>
                   <SettingsPage
-                    nativeSettings={systemTabs}
+                    nativeSettings={nativeSettings}
                     onDetailChange={setSettingsDepth}
                     bottomInset={rootSourceBottomInset}
                     detailBottomInset={floatingPlayerVisible ? bottomOverlayInset : 0}
@@ -1101,7 +1094,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
               onBottomInset={setNativeTabInset}
               onSelect={id => { setSettingsDepth(0); setSelectedWorkKey(null); setTab(id as Tab); }}
             />
-          ) : !playerOpen ? (
+          ) : !playerOpen && !(nativeSettings && tab === 'settings' && settingsDepth > 0) ? (
             <View
               testID="bottom-tab-bar"
               onLayout={event => setTabBarHeight(event.nativeEvent.layout.height)}
@@ -1126,6 +1119,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
                     wide={wide}
                     largeText={fontScale >= 1.5 && !wide}
                     onPress={() => {
+                      setSettingsDepth(0);
                       setSelectedWorkKey(null);
                       setTab(item.id);
                     }}
@@ -1186,7 +1180,7 @@ function HomeScreen({systemDark}: {systemDark: boolean}) {
           <ErrorBoundary dark={dark} title="弹幕设置遇到问题" actionLabel="关闭" onRecover={() => setDanmakuModalVisible(false)}>
             <DanmakuSettingsModal visible={danmakuModalVisible} dark={dark} foreground={foreground} secondary={secondary} accent={accent} onClose={() => { setDanmakuModalVisible(false); danmaku.reload(); }} />
           </ErrorBoundary>
-          <MediaServerOverlays mediaServers={mediaServers} modalVisible={mediaServerModalVisible} onCloseModal={() => setMediaServerModalVisible(false)} selectedItem={selectedRemoteItem} onCloseItem={() => setSelectedRemoteItem(null)} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx)} dark={dark} foreground={foreground} secondary={secondary} accent={accent} />
+          <MediaServerOverlays mediaServers={mediaServers} modalVisible={mediaServerModalVisible} onCloseModal={() => setMediaServerModalVisible(false)} selectedItem={selectedRemoteItem} onCloseItem={() => setSelectedRemoteItem(null)} onPlayRemote={(m, pos, q, idx) => openPlayer(m, pos, q, idx, false, q ? 'collection' : undefined)} dark={dark} foreground={foreground} secondary={secondary} accent={accent} />
         </View>
       </ThumbnailVisibilityProvider>
     </OrvexGlassSurfaceProvider>

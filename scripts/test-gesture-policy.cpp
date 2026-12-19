@@ -9,12 +9,11 @@ int main() {
       for (double x : {left, width*.25-.01, width*.25, width*.5, width*.75-.01, width*.75, width-inset}) {
         const int expected = x < left || x > width-inset ? 2 : x < width*.25 ? -1 : x >= width*.75 ? 1 : 0;
         assert(OrvexReachableDoubleTap(x,width,inset,inset,true)==expected);
+        assert(OrvexReachableDoubleTap(x,width,inset,inset,false)==expected);
       }
       assert(OrvexReachableDoubleTap(left-.01,width,inset,inset,true)==2);
       assert(OrvexReachableDoubleTap(width-inset+.01,width,inset,inset,true)==2);
     }
-    for (double x : {0., width*.1, width*.5, width*.9, width})
-      assert(OrvexReachableDoubleTap(x,width,0,0,false)==0); // iPad unchanged
   }
   assert(OrvexReachableDoubleTap(-1,390,0,0,true)==2);
   assert(OrvexReachableDoubleTap(391,390,0,0,true)==2);

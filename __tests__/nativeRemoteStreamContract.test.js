@@ -14,7 +14,7 @@ describe('native remote stream & external subtitle contracts', () => {
     expect(player).toContain('hasPrefix:@"http://"');
     expect(player).toContain('hasPrefix:@"https://"');
     expect(player).toContain('if (url.isFileURL)');
-    expect(player).toContain(':network-caching=1500');
+    expect(player).toContain(':network-caching=2500');
   });
 
   test('RCTOrvexVLCPlayer accepts addRemoteSubtitles command and mounts HTTP subtitle slaves', () => {

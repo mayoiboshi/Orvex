@@ -144,8 +144,9 @@
   NSInteger _gestureSpeedBaseIndex;
   NSInteger _gestureSpeedCurrentIndex;
   BOOL _gestureSpeedLockArmed;
-  NSUInteger _avResyncGeneration;
+  CGFloat _speedBoostHUDHostWidth;
   UISelectionFeedbackGenerator *_speedSelectionFeedback;
+  UIImpactFeedbackGenerator *_speedImpactFeedback;
   NSInteger _gestureAxis;
   CGPoint _gestureStartPoint;
   NSString *_gestureSessionId;
@@ -470,7 +471,6 @@
 - (void)showSpeedBoostHUDWithIndex:(NSInteger)index lockArmed:(BOOL)lockArmed;
 - (void)layoutSpeedBoostHUD;
 - (void)hideSpeedBoostHUD;
-- (void)scheduleAudioVideoResyncIfNeeded;
 - (void)resetTapTransportFeedback;
 - (CGRect)centeredFeedbackFrameInHost:(UIView *)host width:(CGFloat)width height:(CGFloat)height;
 - (void)layoutTapTransportFeedback;

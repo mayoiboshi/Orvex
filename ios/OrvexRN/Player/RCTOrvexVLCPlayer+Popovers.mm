@@ -101,10 +101,8 @@ using namespace facebook::react;
 - (void)showControlPopover:(NSString *)kind animated:(BOOL)animated toggleIfSame:(BOOL)toggleIfSame
 {
   [self resetTapTransportFeedback];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
-    [self cancelActiveGestureRestoringRate:YES];
-    [self hideVolumeFeedback];
-  }
+  [self cancelActiveGestureRestoringRate:YES];
+  [self hideVolumeFeedback];
   if (_player.media == nil) return;
   BOOL same = [_controlPopoverKind isEqualToString:kind];
   CGPoint oldScrollOffset = CGPointZero;
@@ -569,7 +567,7 @@ using namespace facebook::react;
     [subEntryBtn addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
       RCTOrvexVLCPlayer *strongSelf = weakSelf;
       if (!strongSelf || strongSelf->_viewGeneration != generation || ![strongSelf->_sessionId isEqualToString:session]) return;
-      if (strongSelf->_isFullscreen && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone) {
+      if (strongSelf->_isFullscreen) {
         [strongSelf showSubtitlePanelPage:@"style"];
       } else {
         [strongSelf showControlPopover:@"subtitle"];

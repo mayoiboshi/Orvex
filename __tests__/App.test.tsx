@@ -2835,7 +2835,7 @@ test('landscape picker offers only the current work on a queue-less resume, then
 });
 
 
-test('iPad settings keeps its existing inline groups and controls', async () => {
+test('iPad settings uses NativeSettings with AI subtitles and hides floating bottom bar on detail push', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(NativePlatform, 'isPad');
   Object.defineProperty(NativePlatform, 'isPad', {configurable: true, get: () => true});
   let renderer!: ReactTestRenderer.ReactTestRenderer;
@@ -2843,10 +2843,18 @@ test('iPad settings keeps its existing inline groups and controls', async () => 
     await ReactTestRenderer.act(async () => {renderer = ReactTestRenderer.create(<App/>); await new Promise<void>(resolve => setImmediate(resolve));});
     const settings = renderer.root.findAllByProps({accessibilityLabel: '设置'}).find(node => typeof node.props.onPress === 'function')!;
     await ReactTestRenderer.act(() => settings.props.onPress());
-    expect(renderer.root.findAllByProps({testID: 'native-settings'})).toHaveLength(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '减少透明效果'}).length).toBeGreaterThan(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '触控手势'}).length).toBeGreaterThan(0);
-    expect(renderer.root.findAllByProps({accessibilityLabel: '开源许可'}).length).toBeGreaterThan(0);
+    const nativeSettings = renderer.root.findByProps({testID: 'native-settings'});
+    const categories = JSON.parse(nativeSettings.props.modelJson) as Array<{id: string; title: string}>;
+    expect(categories.some(cat => cat.id === 'aiSubtitles' && cat.title === 'AI 字幕')).toBe(true);
+    expect(renderer.root.findByProps({testID: 'bottom-tab-bar'})).toBeTruthy();
+    await ReactTestRenderer.act(() => {
+      nativeSettings.props.onSettingsEvent({nativeEvent: {type: 'navigation', id: '', value: false, depth: 1}});
+    });
+    expect(renderer.root.findAllByProps({testID: 'bottom-tab-bar'})).toHaveLength(0);
+    await ReactTestRenderer.act(() => {
+      nativeSettings.props.onSettingsEvent({nativeEvent: {type: 'navigation', id: '', value: false, depth: 0}});
+    });
+    expect(renderer.root.findByProps({testID: 'bottom-tab-bar'})).toBeTruthy();
   } finally {
     if (renderer) await ReactTestRenderer.act(() => renderer.unmount());
     if (descriptor) Object.defineProperty(NativePlatform, 'isPad', descriptor); else delete (NativePlatform as unknown as {isPad?: boolean}).isPad;
@@ -2886,6 +2894,45 @@ test('natural EOF is terminal despite late progress; replay creates a zero-start
     await emit({type:'controlRequested',controlType:'replay',controlValue:'10000',positionMs:0,durationMs:60000});
     expect(player().props.startPositionMs).toBe(10000); // deliberate post-EOF seek preserved
   } finally {await ReactTestRenderer.act(()=>r.unmount());}
+});
+
+test('auto-next advances to the next episode even when playback started from Home continue watching', async () => {
+  const files = [
+    {id: '00000000-0000-4000-8000-000000009911', name: 'Continue Show S01E01.mkv', relativePath: 'Imports/00000000-0000-4000-8000-000000009911/Continue Show S01E01.mkv', importedAtMs: 1},
+    {id: '00000000-0000-4000-8000-000000009912', name: 'Continue Show S01E02.mkv', relativePath: 'Imports/00000000-0000-4000-8000-000000009912/Continue Show S01E02.mkv', importedAtMs: 2},
+  ];
+  await AsyncStorage.setItem('@orvex/library/v1', JSON.stringify({
+    schemaVersion: 1,
+    media: files,
+    history: [{mediaId: files[0].id, positionMs: 15000, durationMs: 90000, updatedAtMs: 10}],
+  }));
+  await AsyncStorage.setItem('@orvex/settings/player-controls/v1', JSON.stringify({
+    rate: 1, fit: 'full', reopen: 'resume', autoNext: true, endMode: 'next', touchGestures: true,
+  }));
+  await ReactTestRenderer.act(async () => {Dimensions.set({window: {...initialTestWindow, width: 1024, height: 768}});});
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {r = ReactTestRenderer.create(<App />); await new Promise<void>(resolve => setImmediate(resolve));});
+  const player = () => r.root.findByProps({testID: 'mock-orvex-vlc-player'});
+  try {
+    const resumeBtn = r.root.findAllByProps({accessibilityLabel: '继续播放'}).find(node => typeof node.props.onPress === 'function');
+    expect(resumeBtn).toBeDefined();
+    await ReactTestRenderer.act(async () => {resumeBtn!.props.onPress();});
+    const firstSession = player().props.sessionId;
+    expect(player().props.sourceMediaId).toBe(files[0].id);
+    await ReactTestRenderer.act(async () => {
+      player().props.onPlaybackEvent({
+        sessionId: firstSession,
+        generation: '1',
+        mediaId: files[0].id,
+        type: 'ended',
+        positionMs: 90000,
+        durationMs: 90000,
+        isPlaying: false,
+      });
+    });
+    expect(player().props.sourceMediaId).toBe(files[1].id);
+    expect(player().props.sessionId).not.toBe(firstSession);
+  } finally {await ReactTestRenderer.act(() => r.unmount());}
 });
 
 test.each([true, false])('mini player default-on exit preserves session, then closes safely (playing=%s)', async playing => {
