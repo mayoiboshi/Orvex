@@ -21,7 +21,7 @@
 
 ## D4：GitHub 远端协作与分支交付闭环（已更新）
 
-- 经用户明确授权已配置 GitHub 远端 `origin`（`git@github.com:mayoiboshi/orvex_rn.git`）。新功能在 `feature/*`（含原型），缺陷修复在 `bugfix/*`，杂项与架构整理在 `chores/*` 进行；真机验收通过后合入 `main` 并推送 `origin/main`。
+- 经用户明确授权已配置 GitHub 远端 `origin`（`git@github.com:mayoiboshi/Orvex.git`，原仓库名 `orvex_rn`，2026-12 重命名；本地工作目录仍为 `orvex_rn`）。新功能在 `feature/*`（含原型），缺陷修复在 `bugfix/*`，杂项与架构整理在 `chores/*` 进行；真机验收通过后合入 `main` 并推送 `origin/main`。
 - 不将个人开发凭据、签名私钥、本机缓存、构建产物或私人媒体提交入库；不得继承 Flutter App 的设备安装授权而覆盖其 App。
 
 ## D5：版本化 RN 媒体库（单文件复制策略已被 D10 取代）
