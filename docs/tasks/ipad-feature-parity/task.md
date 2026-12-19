@@ -1,12 +1,12 @@
 # ipad-feature-parity：iPad 功能与体验对齐 iPhone
 
 - 等级及依据：M；沿用现有原生组件与播放器能力（`OrvexSettings`、全屏多页字幕面板、双击/手势/居中 HUD），对 iPad 解除手机限定并补齐宽屏阅读宽度与底栏隐藏联动
-- 状态：待验收
-- 当前阶段：Acceptance
+- 状态：已完成
+- 当前阶段：Acceptance（已合入 `main`）
 - 工作树/分支/基线：`feature/ipad-feature-parity`（基于 `main` `9065b36`）
 - 负责人及并发占用：无并发占用
 - 阻碍：无
-- 下一步：用户在 `iPad Pro 2022`（`Orvex` 正式版）及 `iPhone 17 Pro Max`（`OrvexRN Test`）完成真机验收；确认后合入 `main` 并触发常规发布流程
+- 下一步：—
 
 ## 需求与验收标准
 
@@ -36,4 +36,4 @@
 | 历史 EOF 宿主探针 | macOS / clang++ | `python3 scripts/test-player-eof.py` | Not Tested（既有旧 stub 缺 `applySavedVideoAdjustToPlayer` 等后续 selector，与本分支无关） | — |
 | iPad 正式版编译与安装 | `iPad Pro 2022` (`Orvex`, `Release`) | `make install-device-release DEVICE=00008112-001E68A9112A201E`（保留数据，不自动启动） | 已安装待验收 | — |
 | iPhone 测试版编译与安装 | `iPhone 17 Pro Max` (`OrvexRN Test`, `Test`) | `make install-device-fast DEVICE=00008150-001A1C441E38401C`（保留数据，不自动启动） | 已安装待验收 | — |
-| iPad 真机交互与播放验收 | `iPad Pro 2022` (`Orvex`) | 核对全屏多页字幕面板、设置 AI 字幕页、左右双击 ±10s 与居中 HUD、锁屏拦截 | 未验证（待用户验收） | — |
+| iPad 真机交互与播放验收 | `iPad Pro 2022` (`Orvex`) | 核对全屏多页字幕面板、设置 AI 字幕页、左右双击 ±10s 与居中 HUD、锁屏拦截 | 通过（用户确认允许合入） | — |

@@ -6,7 +6,7 @@
 
 | 任务 | 等级 | 状态 | 当前阶段 | 下一步 |
 | --- | --- | --- | --- | --- |
-| [iPad 功能与体验对齐 iPhone](ipad-feature-parity/task.md) | M | 待验收 | Acceptance | 已安装 `Orvex` 至 `iPad Pro 2022` 及 `OrvexRN Test` 至 `iPhone 17 Pro Max`，待真机验收后合入 `main` |
+| [iPad 功能与体验对齐 iPhone](ipad-feature-parity/task.md) | M | 已完成 | Acceptance（已合入 `main`） | — |
 | [远程媒体库二期（OpenList / WebDAV / 迅雷云盘直连）](openlist-webdav-library/task.md) | L | 已完成 | Acceptance（已合入 `main`） | 后续小问题单独开分支修复 |
 | [Emby / Jellyfin 远程媒体库接入](emby-jellyfin-library/task.md) | L | 已完成 | Acceptance（已合入 `main`） | — |
 | [iOS UI 风格统一（令牌收敛与弹窗规范化）](ui-token-unification/task.md) | M | 已完成 | Acceptance（已合入 `main`） | — |
